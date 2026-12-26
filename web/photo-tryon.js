@@ -459,5 +459,39 @@ async function render(source,key,items,adjustments={}){
  }
  return {canvas:c,boxes,untracked:false,estimated,missing,meshes}
 }
-globalThis.ClosettePhotoFit={analyze,render,drawPiece,fabricSurface,sourceFor};
+// A deliberately simple emergency preview, not a second neural model. The
+// letterbox is relative to the original photograph; no background photo is
+// pasted onto the body. The pose renderer replaces this as soon as possible.
+async function quick(source,key,items,adjustments={}){
+ const b=await image(source,780),c=make(b.w,b.h),g=c.getContext("2d"),boxes={};
+ const placements={tee:[.50,.335,.47,.29],tank:[.50,.335,.34,.29],long:[.50,.37,.57,.36],jacket:[.50,.37,.58,.36],bra:[.50,.275,.33,.13],pants:[.50,.703,.35,.47],short:[.50,.57,.35,.23],skirt:[.50,.59,.42,.29],dress:[.50,.48,.48,.58],jumpsuit:[.50,.55,.49,.73],shoes:[.50,.958,.30,.075],sock:[.50,.91,.23,.13]};
+ for(const item of items){
+  try{
+   const kind=ClosetteGarmentFit.expectedKind(item),cat=item.category,viewRecord=key==="front"?item:item.garmentViews?.[key],a=adjustments[item.id]||{};
+   let place=placements[kind]||(cat==="Mütze & Hut"?[.50,.076,.25,.13]:cat==="Brille"?[.50,.11,.21,.045]:cat==="Schal"?[.50,.23,.37,.16]:cat==="Gürtel"?[.50,.47,.33,.06]:cat==="Tasche"?[.75,.46,.24,.25]:[.5,.27,.25,.16]);
+   let [cx,cy,w,h]=place;cx=(cx+(Number(a.x)||0))*b.w;cy=(cy+(Number(a.y)||0))*b.h;w*=Math.min(b.w,b.h*.63)*clamp(Number(a.w)||1,.65,1.55);h*=b.h*clamp(Number(a.h)||1,.65,1.55);
+   // Front/back captured masks are preferred, then the normalized front
+   // silhouette (without its print on an unknown back).
+   const original=viewRecord?.cutout||viewRecord?.fit3d?.preview,front=item.cutout||item.fit3d?.preview;
+   let src=original||front,im=null;
+   if(src){try{im=await load(src);let transparent=0;for(let j=3;j<im.d.length;j+=4)if(im.d[j]<120)transparent++;if(transparent<im.w*im.h*.008)im=null}catch{}}
+   const x=cx-w/2,y=cy-h/2,material=item.color||"#777777";
+   if(im){
+    if(key==="back"&&!original){const shape=make(im.w,im.h),sg=shape.getContext("2d");sg.drawImage(im.c,0,0);sg.globalCompositeOperation="source-in";sg.fillStyle=material;sg.fillRect(0,0,im.w,im.h);g.drawImage(shape,x,y,w,h)}
+    else g.drawImage(im.c,x,y,w,h);
+   }else{
+    // Constrained generic silhouette rather than copying the surroundings or
+    // potentially unrelated body parts from an unsegmented photo.
+    const poly=kind==="pants"?[[.07,0],[.93,0],[.98,1],[.55,1],[.50,.33],[.45,1],[.02,1]]:
+     kind==="short"?[[.06,0],[.94,0],[1,1],[.56,1],[.5,.55],[.44,1],[0,1]]:
+     ["tee","long","jacket"].includes(kind)?[[.34,0],[.42,.09],[.58,.09],[.66,0],[.98,.12],[1,kind==="tee"?.40:.86],[.78,kind==="tee"?.45:.88],[.77,1],[.23,1],[.22,kind==="tee"?.45:.88],[0,kind==="tee"?.40:.86],[.02,.12]]:
+     kind==="skirt"?[[.16,0],[.84,0],[1,1],[0,1]]:[[.12,0],[.88,0],[.98,1],[.02,1]];
+    g.beginPath();poly.forEach(([u,v],j)=>j?g.lineTo(x+u*w,y+v*h):g.moveTo(x+u*w,y+v*h));g.closePath();const shade=g.createLinearGradient(x,y,x+w,y);shade.addColorStop(0,material);shade.addColorStop(.52,material);shade.addColorStop(1,"#555555");g.fillStyle=shade;g.fill();
+   }
+   boxes[item.id]=[x/b.w,y/b.h,w/b.w,h/b.h];
+  }catch(e){console.warn("Closette simple garment preview",e)}
+ }
+ return {canvas:c,boxes,estimated:true,untracked:true,missing:items.filter(i=>!boxes[i.id]).map(i=>i.id)};
+}
+globalThis.ClosettePhotoFit={analyze,render,quick,drawPiece,fabricSurface,sourceFor};
 })();

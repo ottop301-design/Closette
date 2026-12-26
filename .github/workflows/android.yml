@@ -25,7 +25,8 @@ jobs:
           python3 scripts/prepare-ai.py
       - name: Validate source and assemble OTA update
         run: |
-          for f in app avatar catalog local-ai garment-ai garment-align garment-fit garment-type fashion-ai garment-views worn-scan photo-tryon outfit-ai sw; do node --check "web/$f.js"; done
+          for f in app avatar catalog local-ai garment-ai garment-align garment-fit garment-type fashion-ai garment-views worn-scan photo-tryon outfit-ai studio-neural lab-entry sw; do node --check "web/$f.js"; done
+          node --test research/tryon/studio-neural.test.cjs
           python3 scripts/package-update.py
       - name: Publish verified web update
         run: |
