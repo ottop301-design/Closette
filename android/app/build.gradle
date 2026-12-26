@@ -1,0 +1,15 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'de.closette.app'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'de.closette.app'
+        minSdk 26
+        targetSdk 34
+        versionCode 100
+        versionName '1.0.0'
+    }
+    sourceSets { main { assets.srcDirs = ['../../web'] } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+dependencies { implementation 'androidx.core:core:1.13.1' }
