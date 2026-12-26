@@ -6,3 +6,6 @@ GitHub Actions kompiliert eine APK aus dem Android-WebView-Wrapper und `web/`. D
 
 ## Web
 Die eigenständige Web-App befindet sich in `web/`. Keine privaten Kleidungsfotos gehören ins Repository.
+
+## Installation und Aktualisierung
+APK auf Android installieren (ab Android 8). Beim Aktualisieren mit derselben App-ID und Signatur bleiben Daten erhalten. Styling- und Funktionsupdates sind über Profil → Nach Updates suchen verfügbar. Änderungen am Android-Launcher-Symbol selbst benötigen eine neu signierte APK.
