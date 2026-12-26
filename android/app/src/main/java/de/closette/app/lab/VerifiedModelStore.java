@@ -14,7 +14,10 @@ public final class VerifiedModelStore {
         SEGFORMER_PARSER("segformer-q8.onnx", 28837959L,
                 "2b18fbdd196a7ee12702c2fceaa6f812fe70d1154573a43bd62667b9157ee48d"),
         INSTANCES("instance-yolo.onnx", 10994299L,
-                "485bc106721febbd82fe24297e12a9fb49a435a552afff1e6b76308716555f76");
+                "485bc106721febbd82fe24297e12a9fb49a435a552afff1e6b76308716555f76"),
+        MIRROR_PARSE("mirror-parsing.ort",266831600L,"075f84e0ccd78dc200df94e101d200c65fea19c00b5dcace9e628328d8039eb5"),
+        MIRROR_WARP("mirror-warp.ort",117553104L,"ebfd41d1ef7f6ce5a781b02afc6117a5cb58684ec3b9ab5c3376ca6eebcb24d4"),
+        MIRROR_GEN("mirror-gen.ort",175637680L,"f520ccd2e499a8fc53e8a112d41cc6c6a5c4b3095f9ae594b77dec4107da239b");
         public final String filename;
         public final long bytes;
         public final String sha256;

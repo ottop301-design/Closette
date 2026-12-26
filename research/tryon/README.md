@@ -181,3 +181,41 @@ update endpoint remain unchanged. Actual upgrade data preservation still
 requires same signature and device test. The lab workflow runs Java unit tests
 and validates an unsigned APK with ARM64 runtime. No automatic release/OTA
 publication. A future stable version must not ship unlicensed model assets.
+
+## Stage 4 — actual neural upper-body rendering on the Java inference path
+
+`MirrorTryOn.java` runs the three original MIRROR ORT graphs (parsing, clothing
+warping, neural image synthesis) on the same ONNX Runtime Java API used by
+Android. The input is a single clothed person photo and a single top (worn
+photo parsed using FASHN, or previously isolated transparent garment PNG).
+Letterbox, garment mask, and normalized tensors are computed locally. An
+independent FASHN semantic re-parse gates the output; face, hair, hands,
+original pants and shoes are protected. The conservative short-sleeve
+experiment intentionally does not extend into original arms/background, and
+rejects disconnected candidates. Dark-shirt rim correction only targets bright
+edge leakage, not logos inside the garment. This is not a size recommendation.
+
+The native lab supports local person selection followed by repeated top changes;
+it retains the prepared person only in RAM, clears it when models change or the
+activity closes, and shows model initialization and render durations separately.
+No network calls, file uploads, or wardrobe changes in the lab. The exact
+560 MB MIRROR graph files and the 66.8 MB FASHN parser must be independently
+obtained and imported. Original MIRROR research: https://github.com/Ds-Kang/MIRROR
+(research/education license, not a production distribution grant). The original
+checkpoint and FASHN/NVIDIA terms remain constraints on distribution.
+
+The Java implementation is exercised on public demo photos with ONNX Runtime
+1.22.0 desktop CPU, unrelated to user/customer photos. The Android branch does
+not include these photos or weights. The workflow builds an unsigned isolated
+version 1.9.4-lab (194), keeps web version 1.9.2, and does not change `main` or
+the web updater. Real phone latency and visual quality remain release gates;
+no multi-garment, lower-body, outerwear layering or rear-view synthesis yet.
+
+Desktop Java benchmark (same graph API, public demo person and black/white short
+sleeve tops): 23.06 s cold including both garment preparations, warm black 3.18 s,
+warm white 3.50 s. Repeated black output was byte-identical; 46,407 pixels changed,
+zero pixels outside protected semantic classes changed. Visual review shows
+improved dark edges but still visible artifacts near the hem and at occlusions;
+not a production quality pass. No Android performance claim. Local preview
+cache is SHA-256 keyed by decoded clothing image contents, six entries/24 MiB
+maximum, emptied on person/model change or closing. No personal data in Git.

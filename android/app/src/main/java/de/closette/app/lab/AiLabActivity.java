@@ -23,17 +23,22 @@ import java.util.concurrent.Executors;
 
 /** Internal non-production lab. Nothing is written to the wardrobe or uploaded. */
 public final class AiLabActivity extends Activity {
-    private static final int MODEL_PICK=301,PHOTO_PICK=302;
+    private static final int MODEL_PICK=301,PHOTO_PICK=302,PERSON_PICK=303,TOP_PICK=304;
     private static final int BG=0xfff6f5f2, INK=0xff24382b, MUTED=0xff667369, WHITE=0xffffffff;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private volatile boolean closed=false;
     private LocalParser parser;
     private LocalInstances instances;
+    private MirrorTryOn mirror;
+    private MirrorTryOn.Person person;
+    private final PreviewCache previewCache=new PreviewCache();
+    private boolean personReady;
     private VerifiedModelStore store;
     private VerifiedModelStore.Model loaded;
     private LinearLayout result;
     private TextView status,modelState;
-    private Button modelButton,photoButton,clearButton,selfTestButton;
+    private Button modelButton,photoButton,clearButton,selfTestButton,personButton,topButton;
+    private TextView tryOnState;
     private boolean busy;
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
@@ -44,12 +49,17 @@ public final class AiLabActivity extends Activity {
         Button back=button("‹  Zurück zu Closette",false);back.setOnClickListener(v->finish());page.addView(back,lp());
         TextView title=text("closette.",34,INK,true);page.addView(title);
         page.addView(text("Lokales KI-Labor",24,INK,true));
-        page.addView(text("Interner Testbuild: Kleidungs-Erkennung und Freistellung, noch keine neue virtuelle Anprobe. Deine Schrankdaten bleiben unverändert.",15,MUTED,false),lp());
+        page.addView(text("Interner Testbuild. Kleidungs-Erkennung und experimentelle neuronale Anprobe für einzelne Oberteile. Keine Änderungen an deinem Schrank.",15,MUTED,false),lp());
         modelState=text("",15,INK,true);page.addView(modelState,lp());
         modelButton=button("Geprüftes Modell importieren",true);page.addView(modelButton,lp());modelButton.setOnClickListener(v->pick(MODEL_PICK,"*/*"));
         photoButton=button("Outfitfoto auswählen und erkennen",true);page.addView(photoButton,lp());photoButton.setOnClickListener(v->pick(PHOTO_PICK,"image/*"));
         selfTestButton=button("KI-Laufzeit testen",false);page.addView(selfTestButton,lp());selfTestButton.setOnClickListener(v->selfTest());
         clearButton=button("Testmodelle löschen",false);page.addView(clearButton,lp());clearButton.setOnClickListener(v->clearModels());
+        page.addView(text("Neuronale Anprobe · Test",21,INK,true),lp());
+        page.addView(text("Experiment für ein einzelnes Oberteil, frontal. Wähle ein Körperfoto, auf dem du ein T-Shirt trägst, und ein Foto eines Oberteils (getragen oder freigestelltes PNG). Keine Hosen, Rückseiten oder Schichten. Forschungsmodelle müssen vorher lokal importiert werden.",14,MUTED,false),lp());
+        tryOnState=text("",14,MUTED,false);page.addView(tryOnState,lp());
+        personButton=button("1 · Körperfoto auswählen",false);page.addView(personButton,lp());personButton.setOnClickListener(v->pick(PERSON_PICK,"image/*"));
+        topButton=button("2 · Oberteil ausprobieren",true);page.addView(topButton,lp());topButton.setOnClickListener(v->pick(TOP_PICK,"image/*"));
         status=text("Bereit. Fotoverarbeitung ausschließlich im Gerätespeicher.",15,MUTED,false);page.addView(status,lp());
         result=new LinearLayout(this);result.setOrientation(LinearLayout.VERTICAL);page.addView(result,lp());
         setContentView(scroll);refresh();
@@ -68,10 +78,14 @@ public final class AiLabActivity extends Activity {
         if(store.present(VerifiedModelStore.Model.SEGFORMER_PARSER))return VerifiedModelStore.Model.SEGFORMER_PARSER;
         return null;
     }
+    private boolean mirrorAvailable(){return store.present(VerifiedModelStore.Model.FASHN_PARSER)&&store.present(VerifiedModelStore.Model.MIRROR_PARSE)&&store.present(VerifiedModelStore.Model.MIRROR_WARP)&&store.present(VerifiedModelStore.Model.MIRROR_GEN);}
     private void refresh(){
         VerifiedModelStore.Model m=preferred();
         modelState.setText(m==null?"Kein Testmodell installiert":("Lokales Modell: "+(m==VerifiedModelStore.Model.FASHN_PARSER?"FASHN Human Parser":"SegFormer")+(store.present(VerifiedModelStore.Model.INSTANCES)?" + Kleidungs-Instanzen":"")));
         photoButton.setEnabled(!busy&&m!=null);modelButton.setEnabled(!busy);clearButton.setEnabled(!busy);selfTestButton.setEnabled(!busy);
+        int modelCount=0;for(VerifiedModelStore.Model kind:new VerifiedModelStore.Model[]{VerifiedModelStore.Model.FASHN_PARSER,VerifiedModelStore.Model.MIRROR_PARSE,VerifiedModelStore.Model.MIRROR_WARP,VerifiedModelStore.Model.MIRROR_GEN})if(store.present(kind))modelCount++;
+        tryOnState.setText(modelCount+"/4 Forschungsmodelle vorhanden (FASHN + 3 MIRROR-Dateien)."+(personReady?" Körperfoto vorbereitet.":""));
+        personButton.setEnabled(!busy&&mirrorAvailable());topButton.setEnabled(!busy&&mirrorAvailable()&&personReady);
     }
     private void start(String note){busy=true;status.setText(note);refresh();}
     private void done(String note){if(closed)return;busy=false;status.setText(note);refresh();}
@@ -84,15 +98,15 @@ public final class AiLabActivity extends Activity {
         super.onActivityResult(request,resultCode,data);
         if(resultCode!=RESULT_OK||data==null||data.getData()==null||busy)return;
         Uri uri=data.getData();
-        if(request==MODEL_PICK)importModel(uri);else if(request==PHOTO_PICK)scan(uri);
+        if(request==MODEL_PICK)importModel(uri);else if(request==PHOTO_PICK)scan(uri);else if(request==PERSON_PICK)selectPerson(uri);else if(request==TOP_PICK)tryTop(uri);
     }
     private void importModel(Uri uri){
-        start("Modell wird lokal geprüft und gespeichert …");
+        personReady=false;start("Modell wird lokal geprüft und gespeichert …");
         worker.execute(()->{
             try(InputStream in=getContentResolver().openInputStream(uri)){
                 if(in==null)throw new IOException("Datei nicht verfügbar.");
                 VerifiedModelStore.Model kind=store.importFile(in);closeParser();
-                post(()->done(kind==VerifiedModelStore.Model.INSTANCES?"Instanzmodell geprüft. Mit einem Human-Parser lassen sich getrennte Kleiderlagen vorschlagen.":"Modellprüfung erfolgreich. Jetzt kannst du ein Outfitfoto auswählen."));
+                post(()->done(kind==VerifiedModelStore.Model.INSTANCES?"Instanzmodell geprüft. Mit einem Human-Parser lassen sich getrennte Kleiderlagen vorschlagen.":"Modellprüfung erfolgreich: "+kind.filename+". "));
             }catch(Exception e){post(()->done("Import fehlgeschlagen: "+safeError(e)));}
         });
     }
@@ -107,7 +121,7 @@ public final class AiLabActivity extends Activity {
                 source=decode(uri);
                 if(parser==null||loaded!=requested){closeParser();parser=new LocalParser(store.require(requested),requested);loaded=requested;}
                 long ready=SystemClock.elapsedRealtime();
-                int[] ids=parser.predict(source);
+                int[] ids=parser.predict(pixels(source));
                 java.util.List<MaskOps.Instance> detected=java.util.Collections.emptyList();
                 if(store.present(VerifiedModelStore.Model.INSTANCES)){
                     if(instances==null)instances=new LocalInstances(store.require(VerifiedModelStore.Model.INSTANCES));
@@ -137,6 +151,26 @@ public final class AiLabActivity extends Activity {
             }catch(Exception e){post(()->done("Lokale Analyse fehlgeschlagen: "+safeError(e)));}
             finally{if(source!=null)source.recycle();if(overlay!=null)overlay.recycle();}
         });
+    }
+    private MirrorTryOn.Image pixels(Bitmap bitmap){int w=bitmap.getWidth(),h=bitmap.getHeight();int[] data=new int[w*h];bitmap.getPixels(data,0,w,0,0,w,h);return new MirrorTryOn.Image(w,h,data);}
+    private MirrorTryOn.Image readPixels(Uri uri)throws Exception{Bitmap b=decode(uri);try{return pixels(b);}finally{b.recycle();}}
+    private void ensureMirror()throws Exception{
+        if(mirror!=null)return;
+        if(!mirrorAvailable())throw new IOException("Vier Testmodelle erforderlich");
+        if(parser==null||loaded!=VerifiedModelStore.Model.FASHN_PARSER){closeParser();parser=new LocalParser(store.require(VerifiedModelStore.Model.FASHN_PARSER),VerifiedModelStore.Model.FASHN_PARSER);loaded=VerifiedModelStore.Model.FASHN_PARSER;}
+        mirror=new MirrorTryOn(store.require(VerifiedModelStore.Model.MIRROR_PARSE),store.require(VerifiedModelStore.Model.MIRROR_WARP),store.require(VerifiedModelStore.Model.MIRROR_GEN),parser::predict);
+    }
+    private void selectPerson(Uri uri){
+        personReady=false;start("Lade die Modelle und analysiere den Körper lokal …");result.removeAllViews();
+        worker.execute(()->{try{long t=SystemClock.elapsedRealtime();person=null;previewCache.clear();ensureMirror();person=mirror.preparePerson(readPixels(uri));post(()->{personReady=true;done(String.format(Locale.GERMAN,"Körperfoto vorbereitet · %.2f s. Wähle jetzt ein Oberteil.",(SystemClock.elapsedRealtime()-t)/1000.));});}catch(Exception|OutOfMemoryError e){person=null;post(()->done("Körperfoto konnte nicht vorbereitet werden: "+(e instanceof Exception?safeError((Exception)e):"Nicht genug Arbeitsspeicher")));}});
+    }
+    private void tryTop(Uri uri){
+        start("Berechne die neuronale Anprobe lokal …");result.removeAllViews();
+        worker.execute(()->{long start=SystemClock.elapsedRealtime();try{if(mirror==null||person==null)throw new IOException("Körperfoto bitte erneut wählen");MirrorTryOn.Image input=readPixels(uri);String key=PreviewCache.fingerprint(input);MirrorTryOn.Image rendered=previewCache.get(key);boolean cached=rendered!=null;if(!cached){MirrorTryOn.Garment cloth=mirror.prepareGarment(input);rendered=mirror.render(person,cloth);previewCache.put(key,rendered);}
+            Bitmap image=Bitmap.createBitmap(rendered.pixels,rendered.w,rendered.h,Bitmap.Config.ARGB_8888);
+            long elapsed=SystemClock.elapsedRealtime()-start;
+            post(()->{result.addView(text("Experimentelles Ergebnis · nur Oberteil",19,INK,true));addImage(image,dp(480));done(String.format(Locale.GERMAN,"%.2f s %s. Kontrolliere insbesondere Kragen und Ärmel. Kein Passformversprechen.",elapsed/1000.,cached?"(aus RAM)":"(neu berechnet)"));});
+        }catch(Exception|OutOfMemoryError e){post(()->done("Keine sichere Anprobe: "+(e instanceof Exception?safeError((Exception)e):"Nicht genug Arbeitsspeicher")));}});
     }
     private void addImage(Bitmap bitmap,int height){ImageView view=new ImageView(this);view.setAdjustViewBounds(true);view.setScaleType(ImageView.ScaleType.FIT_CENTER);view.setImageBitmap(bitmap);result.addView(view,new LinearLayout.LayoutParams(-1,height));}
     private Bitmap decode(Uri uri)throws Exception{
@@ -190,10 +224,10 @@ public final class AiLabActivity extends Activity {
         });
     }
     private void clearModels(){
-        start("Lösche Testmodelle …");result.removeAllViews();
+        personReady=false;start("Lösche Testmodelle …");result.removeAllViews();
         worker.execute(()->{try{closeParser();store.clear();post(()->done("Testmodelle gelöscht. Dein Schrank bleibt unverändert."));}catch(Exception e){post(()->done("Löschen fehlgeschlagen."));}});
     }
-    private void closeParser()throws OrtException{try{if(parser!=null)parser.close();}finally{parser=null;loaded=null;if(instances!=null){try{instances.close();}finally{instances=null;}}}}
+    private void closeParser()throws OrtException{person=null;previewCache.clear();try{if(mirror!=null)mirror.close();}finally{mirror=null;try{if(parser!=null)parser.close();}finally{parser=null;loaded=null;if(instances!=null){try{instances.close();}finally{instances=null;}}}}}
     private void post(Runnable work){runOnUiThread(()->{if(!closed)work.run();});}
     private static String safeError(Exception e){String m=e.getMessage();return m==null?"Unbekannter Fehler":m.replaceAll("[\\r\\n]+"," ").substring(0,Math.min(m.replaceAll("[\\r\\n]+"," ").length(),160));}
     @Override protected void onDestroy(){closed=true;worker.execute(()->{try{closeParser();}catch(Exception ignored){}});worker.shutdown();super.onDestroy();}

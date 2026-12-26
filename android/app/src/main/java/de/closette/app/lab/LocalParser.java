@@ -1,6 +1,5 @@
 package de.closette.app.lab;
 
-import android.graphics.Bitmap;
 import ai.onnxruntime.*;
 import java.io.File;
 import java.nio.FloatBuffer;
@@ -29,12 +28,10 @@ public final class LocalParser implements AutoCloseable {
         }
         inputName="pixel_values";
     }
-    public int[] predict(Bitmap source) throws Exception {
-        int w=source.getWidth(),h=source.getHeight();
-        if(w<1||h<1||w>1200||h>1200)throw new IllegalArgumentException("Image too large");
-        Bitmap resized=Bitmap.createScaledBitmap(source,inputWidth,inputHeight,true);
-        int n=inputWidth*inputHeight;int[] pixels=new int[n];resized.getPixels(pixels,0,inputWidth,0,0,inputWidth,inputHeight);
-        if(resized!=source)resized.recycle();
+    public int[] predict(MirrorTryOn.Image source) throws Exception {
+        int w=source.w,h=source.h;
+        int n=inputWidth*inputHeight;int[] pixels=new int[n];
+        for(int y=0;y<inputHeight;y++)for(int x=0;x<inputWidth;x++)pixels[y*inputWidth+x]=MirrorTryOn.sample(source.pixels,w,h,(x+.5)*w/inputWidth-.5,(y+.5)*h/inputHeight-.5);
         float[] values=new float[n*3];
         for(int i=0;i<n;i++){int p=pixels[i];
             values[i]=(((p>>16)&255)/255f-.485f)/.229f;
