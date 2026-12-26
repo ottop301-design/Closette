@@ -30,13 +30,17 @@ quantizer=importlib.util.module_from_spec(spec);spec.loader.exec_module(quantize
 clothes=quantizer.quantize(clothes)
 assert hashlib.sha256(clothes).hexdigest()=="770a83d00ec4e79618bc41da5445478e6a10f798e03562d8d0a4971e65ac59f0"
 classifier=get("https://storage.googleapis.com/mediapipe-models/image_classifier/efficientnet_lite0/int8/1/efficientnet_lite0.tflite","bc2ffe19c1118de0c0c2a9088992da5589722656e0fba81421385300a4a34b16")
+spec=importlib.util.spec_from_file_location("closette_embedder",root/"scripts"/"make-embedder.py")
+embed_module=importlib.util.module_from_spec(spec);spec.loader.exec_module(embed_module)
+embed=embed_module.embedder(classifier)
+assert hashlib.sha256(embed).hexdigest()=="75227d4bf7f81e051002c0775e5ed2b549c4f6d78faeaa48649fce9481e4e844"
 pose=get("https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task","59929e1d1ee95287735ddd833b19cf4ac46d29bc7afddbbf6753c459690d574a")
 with tarfile.open(fileobj=io.BytesIO(pkg),mode="r:gz") as archive:
     for source,dest in [("package/vision_bundle.mjs","vision-bundle.js"),("package/wasm/vision_wasm_internal.js","vision-wasm.js")]:
         (output/dest).write_bytes(archive.extractfile(source).read())
     wasm=archive.extractfile("package/wasm/vision_wasm_internal.wasm").read()
-for name, data in [("ai-runtime.png",wasm),("ai-clothes.png",clothes),("ai-pose.png",pose),("ai-type.png",classifier)]:
+for name, data in [("ai-runtime.png",wasm),("ai-clothes.png",clothes),("ai-pose.png",pose),("ai-type.png",classifier),("ai-embed.png",embed)]:
     (output/name).write_bytes(packed_png(data))
 for name in ["vision-wasm.json","clothes-model.json"]:
     (output/name).unlink(missing_ok=True)
-print("Local AI assets:", sum((output/f).stat().st_size for f in ["vision-bundle.js","vision-wasm.js","ai-runtime.png","ai-clothes.png","ai-pose.png","ai-type.png"]))
+print("Local AI assets:", sum((output/f).stat().st_size for f in ["vision-bundle.js","vision-wasm.js","ai-runtime.png","ai-clothes.png","ai-pose.png","ai-type.png","ai-embed.png"]))

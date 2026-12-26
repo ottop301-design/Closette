@@ -173,7 +173,7 @@ function buildCloth(slot,item,detail,gender){
  meshDetail=detail;
  if(slot==="top"){
    const long=kind==="long"||kind==="jacket",tank=kind==="tank",dress=kind==="dress";
-   const hem=kind==="jacket"?clamp(.970-(length-1)*.34,.88,1.02):clamp(1.015-(length-1)*.30,.94,1.075);
+   const learnedLength=Number(item.autoLength),hasLength=learnedLength>=.70&&learnedLength<=1.45;const hem=hasLength?clamp(1.425-.43*learnedLength-(length-1)*.34,kind==="jacket"?.78:.87,1.13):kind==="jacket"?clamp(.970-(length-1)*.34,.88,1.02):clamp(1.015-(length-1)*.30,.94,1.075);
    const from=dress?.99:hem,rows=shellRows(bodyRows(torsoRows,gender,"torso"),from,1.425,room+(kind==="jacket"?.018:long?.009:.004),1.014+Math.max(0,wide-1)*.10);
    // Shoulder line bends into the collar; the front has a shallow neckline.
    rings(m,rows,mat,50,([x,y,z],a,j)=>[x,y-(j===rows.length-1?Math.max(0,Math.sin(a))*.020:0),z+Math.max(0,Math.sin(a))*(gender==="female"?.013*Math.exp(-1*((y-1.244)/.06)**2):.004)]);
@@ -422,7 +422,7 @@ function paint(){
  gl.drawArrays(gl.TRIANGLES,0,vertexCount);
 }
 function clothingColors(opts={}){let c=opts.clothes||{};return {top:col(c.top,[.73,.75,.73]),bottom:col(c.bottom,[.39,.43,.42]),shoes:col(c.shoes,[.87,.86,.81]),long:!!c.long}}
-function meshKey(){return [settings.gender||"female",meshRevision,...slots.map(k=>{const g=settings.garments?.[k];return g?[g.id,g.kind,g.color,g.fit?.width,g.fit?.height].join(":"):""} )].join("|")}
+function meshKey(){return [settings.gender||"female",meshRevision,...slots.map(k=>{const g=settings.garments?.[k];return g?[g.id,g.kind,g.color,g.fit?.width,g.fit?.height,g.autoLength].join(":"):""} )].join("|")}
 function refreshGender(){
  let desired=settings.gender||"female",key=meshKey();if(meshGender===key)return;meshGender=key;
  if(mode==="webgl"){geometry=buildGeometry(1,desired,settings);vertexCount=geometry.length/10;gl.bindBuffer(gl.ARRAY_BUFFER,gpuBuffer);gl.bufferData(gl.ARRAY_BUFFER,geometry,gl.STATIC_DRAW)}

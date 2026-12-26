@@ -97,7 +97,7 @@ function poseSpec(im,pose,offset,original,item){
  const topCenter=add(sc,mul(down,min)),hemCenter=add(sc,mul(down,max));
  const topA=sub(topCenter,mul(upperAxis,upperWidth*.5)),topB=add(topCenter,mul(upperAxis,upperWidth*.5));
  const bottomA=sub(hemCenter,mul(hipAxis,hipWidth*.5)),bottomB=add(hemCenter,mul(hipAxis,hipWidth*.5));
- return {quad:[topA,topB,bottomA,bottomB],arms:pair,width:shoulderWidth,down,side,kind,method:"pose"};
+ return {quad:[topA,topB,bottomA,bottomB],arms:pair,width:shoulderWidth,down,side,kind,method:"pose",bodyLength:clamp((max-min)/Math.max(body,1),.70,1.45)};
 }
 function silhouetteSpec(im,item){
  const b=bbox(im),centers=[],widths=[];
@@ -180,7 +180,7 @@ function writeAtlas(im,spec,item){
   }
  }
  ctx.putImageData(out,0,0);
- return {version:2,atlas:c.toDataURL("image/webp",.92),kind,method:spec.method,coverage:observed/(TW*H)};
+ return {version:3,atlas:c.toDataURL("image/webp",.92),kind,method:spec.method,coverage:observed/(TW*H),bodyLength:spec.bodyLength||null};
 }
 async function normalize(item,manual=null){
  const source=item.cutout||item.photo;if(!source)throw Error("Kein Kleidungsfoto vorhanden.");
@@ -204,5 +204,23 @@ async function normalize(item,manual=null){
  if(result.coverage<.12&&spec.method==="pose"){const fallback=silhouetteSpec(cut,item);return writeAtlas(cut,manual?manualSpec(cut,item,manual,fallback):fallback,item)}
  return result;
 }
-globalThis.ClosetteGarmentFit={normalize,register,expectedKind};
+// Infer whether a tap is on the torso or the legs before segmentation.
+async function guessRegion(source,seed){
+ if(!source||!Array.isArray(seed)||seed.length!==2)return null;
+ try{
+  const orig=await load(source,1000),model=await poseEngine(),poses=model.detect(orig.canvas).landmarks;
+  const point=[seed[0]*orig.w,seed[1]*orig.h];let best=null;
+  for(const p of poses){
+   if([11,12,23,24].some(i=>(p[i]?.visibility??0)<.42))continue;
+   const P=i=>[p[i].x*orig.w,p[i].y*orig.h],s=mid(P(11),P(12)),h=mid(P(23),P(24)),d=sub(h,s),len=length(d),width=length(sub(P(11),P(12)));
+   if(len<18||width<12)continue;
+   const along=dot(sub(point,s),unit(d))/len,across=Math.abs(dot(sub(point,s),right(unit(d))))/width;
+   if(along<-.35||along>3.1||across>1.3)continue;
+   const score=across+.15*Math.abs(along-.7);
+   if(!best||score<best.score)best={score,category:along>1.10?"Lange Hose":"T-Shirt"};
+  }
+  return best?.category||null;
+ }catch(e){return null}
+}
+globalThis.ClosetteGarmentFit={normalize,register,expectedKind,guessRegion};
 })();

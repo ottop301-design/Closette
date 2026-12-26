@@ -26,7 +26,7 @@ async function compose(item,slot,kind){
   if(r<=l||b<=t)continue;
   ctx.drawImage(c,l,t,r-l,b-t,x+1,y+1,TW-2,TH-2);used++;
  }
- return used?{version:1,photo:canvas.toDataURL("image/webp",.92),flags,count:used}:null
+ return used?{version:2,photo:canvas.toDataURL("image/webp",.92),flags,count:used}:null
 }
 globalThis.ClosetteGarmentViews={keys,record,compose,fittedKind};
 })();

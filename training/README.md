@@ -1,0 +1,6 @@
+# Closette 1.8 fashion classifier
+Frozen EfficientNet-Lite0 features, with a newly trained multinomial classification layer. Public Fashionpedia dataset: https://github.com/cvdfoundation/fashionpedia . Only CC BY 2.0 and Public Domain Mark images are used. The source lists document image identifiers, original image URLs and licenses. No training images are included in this repository. Private user images are not used in training.
+ 
+Training inputs are the Fashionpedia train/validation images (train.zip, val.zip) and instance annotations (train.json, val.json), and the frozen embedder.tflite produced by scripts/make-embedder.py (see scripts/prepare-ai.py). Run train-fashion.py in the directory containing these files, with Python, numpy, Pillow, ijson, scikit-learn and ai-edge-litert installed. The original run selected the available ZIP members during the training download; exact source selection is documented in sources-*.csv. The supplied web/fashion-head.json is the actual trained head.
+
+5,160 training garment instances from 3,565 images, 384 validation garment instances from the validation split. Top-1 65.36%, top-3 84.38%, balanced accuracy 61.04%. Results are not a guarantee of accuracy on individual photos or categories; some rare categories lack sufficient validation examples.
