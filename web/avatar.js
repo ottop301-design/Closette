@@ -1,4 +1,4 @@
-/* Closette — original parametric low-poly fashion figure, rendered locally.
+/* Closette — original parametric fashion mannequin, rendered locally.
    The mesh is built once, then rotated continuously by a WebGL shader. */
 (() => {
 "use strict";
@@ -10,11 +10,10 @@ const mats={
  seam:{rgb:[.32,.36,.35],tag:4.1}, shoes:{rgb:[.87,.86,.81],tag:5},
  sole:{rgb:[.74,.73,.68],tag:5.1}, eye:{rgb:[.77,.72,.64],tag:0},
  iris:{rgb:[.27,.20,.16],tag:0}, pupil:{rgb:[.08,.07,.07],tag:0},
- lip:{rgb:[.46,.24,.20],tag:0}, shade:{rgb:[.85,.57,.45],tag:0}, eyeCurve:{rgb:[.19,.12,.10],tag:0}, hairLight:{rgb:[.34,.23,.16],tag:2.1}, arm:{rgb:[.85,.67,.53],tag:6}
+ lip:{rgb:[.64,.40,.34],tag:0}, shade:{rgb:[.78,.53,.42],tag:0}, eyeCurve:{rgb:[.19,.12,.10],tag:0}, hairLight:{rgb:[.34,.23,.16],tag:2.1}, arm:{rgb:[.85,.67,.53],tag:6}
 };
 const skinColor=[.85,.67,.53];
 const hairs={espresso:[.20,.145,.12],black:[.095,.09,.09],chestnut:[.39,.23,.14],blonde:[.72,.55,.31],auburn:[.49,.22,.13]};
-const builds={slim:.93,balanced:1,full:1.10};
 const genders=["female","male","neutral"];
 const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
 const num=v=>{let n=Number(String(v??"").replace(",","."));return Number.isFinite(n)&&n>0?n:0};
@@ -24,8 +23,7 @@ const col=(hex,fallback)=>/^#[0-9a-f]{6}$/i.test(hex||"")?[1,3,5].map(i=>parseIn
 function proportions(opts={}){
  const m=opts.measures||{},photo=opts.photoShape||{},gender=opts.gender||"female",height=num(m.height),hs=clamp(height?height/170:1,.80,1.21);
  const preset=gender==="male"?{chest:1.11,waist:1.13,hips:.93,shoulder:1.13}:gender==="neutral"?{chest:1.04,waist:1.05,hips:.98,shoulder:1.04}:{chest:1,waist:1,hips:1,shoulder:1};
- const build=builds[opts.build]||1;
- function scale(key,measure,baseline){const val=num(m[measure]);return clamp(val?val/(baseline*hs):num(photo[key])||preset[key]*build,.72,1.40)}
+ function scale(key,measure,baseline){const val=num(m[measure]);return clamp(val?val/(baseline*hs):num(photo[key])||preset[key],.72,1.40)}
  return {chest:scale("chest","chest",90),waist:scale("waist","waist",74),hips:scale("hips","hips",98),shoulder:scale("shoulder","shoulder",39),depth:clamp(num(photo.depth)||1,.80,1.25),height:hs,leg:clamp(num(m.inseam)?num(m.inseam)/77:hs,.78,1.23),camera:2.12+(.80*(hs-1)),center:(2.12+.80*(hs-1))/2-.015};
 }
 function xScale(y,a){
@@ -100,7 +98,7 @@ function buildGeometry(detail=1,gender="female"){
  rings(m,[[.988,0,.002,.137,.085],[1.000,0,.005,.137,.086],[1.045,0,.006,.123,.082],[1.095,0,.004,.115,.080],[1.145,0,.003,.125,.089],[1.205,0,.013,.145,.104],[1.255,0,.014,.152,.106],[1.315,0,.002,.165,.091],[1.359,0,-.001,.183,.076],[1.389,0,-.002,.175,.064],[1.415,0,.001,.122,.058],[1.438,0,.002,.067,.048],[1.448,0,.003,.053,.041]],mats.tee,56);
  rings(m,[[.989,0,.002,.1375,.0855],[1.004,0,.005,.138,.0865]],mats.trim,48);
  // Neck and subtle collar band.
- rings(m,[[1.421,0,.006,.053,.048],[1.459,0,.008,.054,.047],[1.502,0,.009,.055,.047],[1.536,0,.007,.064,.052]],mats.skin,32);
+ rings(m,[[1.421,0,.006,.050,.047],[1.459,0,.008,.041,.039],[1.490,0,.008,.038,.036],[1.510,0,.009,.043,.039]],mats.skin,32);
  rings(m,[[1.430,0,.004,.068,.050],[1.441,0,.004,.060,.046],[1.448,0,.004,.054,.043]],mats.trim,40);
  for(const side of [-1,1]){
   const X=x=>side*x;
@@ -109,52 +107,63 @@ function buildGeometry(detail=1,gender="female"){
   // Short sleeve drapes over the arm and overlaps the shirt seamlessly.
   rings(m,[[1.214,X(.183),-.007,.053,.056],[1.234,X(.180),-.006,.055,.056],[1.285,X(.174),-.002,.057,.058],[1.337,X(.165),-.003,.053,.054],[1.372,X(.157),-.005,.040,.042],[1.392,X(.149),-.003,.016,.018]],mats.tee,38);
   rings(m,[[1.212,X(.183),-.007,.0545,.0565],[1.224,X(.182),-.007,.055,.057]],mats.trim,34);
-  ell(m,[X(.263),.817,.007],[.027,.049,.023],mats.skin,30,18,side*-.20);
+  ell(m,[X(.263),.824,.007],[.023,.036,.014],mats.skin,30,18,side*-.20);
+  for(let f=0;f<4;f++){const dx=(f-1.5)*.010;ell(m,[X(.263+dx),.792+.005*Math.abs(f-1.2),.010],[.0062,.024-.003*Math.abs(f-1.2),.008],mats.skin,12,10,side*-.14);}
   // Thumb tucked close to the palm; fingers remain simplified as in a designer doll.
-  ell(m,[X(.242),.816,.014],[.010,.027,.014],mats.skin,18,12,side*.18);
+  ell(m,[X(.242),.818,.017],[.007,.019,.009],mats.skin,18,12,side*.18);
  }
- // Rounded designer-toy face: larger head, soft cheeks, button nose and a gentle smile.
- rings(m,[[1.478,0,.021,.005,.009],[1.490,0,.031,.040,.042],[1.510,0,.024,.069,.061],[1.545,0,.016,.093,.083],[1.590,0,.012,.111,.098],[1.640,0,.006,.125,.110],[1.692,0,.000,.124,.110],[1.748,0,-.006,.116,.103],[1.786,0,-.012,.094,.084],[1.818,0,-.014,.060,.055],[1.833,0,-.014,.004,.004]],mats.skin,64);
+ // Adult fashion mannequin: roughly seven-and-a-half head lengths, restrained facial detail.
+ // A sculpted continuous face avoids the oversized toy head and balloon features.
+ const headRows=[[1.481,0,.026,.008,.015],[1.493,0,.026,.030,.037],[1.511,0,.019,.052,.054],[1.537,0,.007,.066,.070],[1.565,0,.002,.075,.078],[1.593,0,-.002,.077,.081],[1.622,0,-.005,.074,.081],[1.653,0,-.009,.070,.078],[1.681,0,-.013,.061,.069],[1.710,0,-.014,.042,.049],[1.727,0,-.015,.004,.006]];
+ const faceWarp=([x,y,z],a)=>{
+   const front=Math.max(0,Math.sin(a));const brow=Math.exp(-1*((y-1.621)/.011)**2)*.0035;
+   const socket=Math.exp(-1*((y-1.604)/.012)**2)*Math.exp(-1*((Math.abs(x)-.030)/.014)**2)*.0045;
+   const cheeks=Math.exp(-1*((y-1.58)/.016)**2)*Math.exp(-1*((Math.abs(x)-.043)/.018)**2)*.004;
+   return [x,y,z+front*(brow-socket+cheeks)];
+ };
+ rings(m,headRows,mats.skin,72,faceWarp);
  for(const side of [-1,1]){
-  ell(m,[side*.119,1.622,-.002],[.023,.040,.023],mats.skin,32,20);
-  ell(m,[side*.124,1.623,.015],[.011,.023,.007],mats.shade,24,14);
-  // Raised closed-eye arcs, gently smiling, and sculpted brow shapes.
-  const eye=[],brow=[];
-  for(let j=0;j<=16;j++){let t=j/16,x=side*.051+(t-.5)*.064;
-   eye.push([x,1.688+.014*Math.sin(t*PI),.114-.24*Math.abs(x)*Math.abs(x)/.10]);
-   brow.push([x,1.733+.008*Math.sin(t*PI),.105-.28*Math.abs(x)*Math.abs(x)/.10]);
+  const X=x=>side*x;
+  ell(m,[X(.074),1.586,-.006],[.012,.025,.013],mats.skin,30,20,side*-.13);
+  ell(m,[X(.080),1.588,.003],[.005,.014,.005],mats.shade,20,14);
+  // Narrow, open eyes and softly defined lids; realistic scale at full-body size.
+  const eyeCenter=X(.029);
+  ell(m,[eyeCenter,1.606,.073],[.017,.006,.007],mats.eye,32,14);
+  ell(m,[eyeCenter,1.606,.079],[.005,.005,.0028],mats.iris,24,16);
+  ell(m,[eyeCenter,1.606,.0812],[.0024,.0028,.0014],mats.pupil,20,14);
+  const lid=[],brow=[];
+  for(let j=0;j<=16;j++){const t=j/16,x=eyeCenter+(t-.5)*.033;
+   lid.push([x,1.606+.006*Math.sin(t*PI),.075-.11*Math.abs(x)*Math.abs(x)/.07]);
+   brow.push([x,1.624+.0035*Math.sin(t*PI),.077-.22*Math.abs(x)*Math.abs(x)/.07]);
   }
-  tube(m,eye,.0048,mats.eyeCurve,12);tube(m,brow,.006,mats.brows,12);
-  // Cheek shape is softly rounded without resembling any actual person.
-  ell(m,[side*.074,1.624,.086],[.022,.011,.008],mats.shade,26,14);
+  tube(m,lid,.0015,mats.eyeCurve,10);tube(m,brow,.0022,mats.brows,10);
  }
- ell(m,[0,1.646,.112],[.029,.026,.027],mats.skin,40,25);
- const smile=[];for(let j=0;j<=28;j++){const x=(j/28-.5)*.104,t=Math.abs(x/.052);smile.push([x,1.584+.026*t*t,.115-.25*x*x/.10])}
- tube(m,smile,.0031,mats.lip,14);
- // Sculpted hair shell. The design has a rounded swept silhouette, not a copied character.
+ rings(m,[[1.566,0,.078,.008,.004],[1.571,0,.089,.012,.007],[1.578,0,.092,.012,.011],[1.592,0,.079,.010,.008],[1.613,0,.076,.007,.006],[1.626,0,.075,.004,.003]],mats.skin,32);
+ for(const side of [-1,1])ell(m,[side*.008,1.571,.084],[.006,.004,.006],mats.skin,22,12);
+ const lips=[];for(let j=0;j<=24;j++){const x=(j/24-.5)*.038,t=Math.abs(x/.019);lips.push([x,1.550+.0022*t*t,.075-.09*x*x/.02])}
+ tube(m,lips,.0017,mats.lip,10);
+ // A closely fitted, continuous hairstyle with a natural side part and tapered hairline.
  {
-  const pts=[],faces=[],S=Math.max(32,Math.round(72*meshDetail)),R=Math.max(15,Math.round(34*meshDetail));
+  const pts=[],faces=[],S=Math.max(40,Math.round(88*meshDetail)),R=Math.max(17,Math.round(44*meshDetail));
   for(let j=0;j<=R;j++)for(let k=0;k<S;k++){
-   const a=k*TAU/S,front=Math.sin(a),end=(gender==="male"?1.57:1.77)-.56*front+.07*Math.cos(2*a);
+   const a=k*TAU/S,front=Math.sin(a),temple=Math.abs(Math.cos(a));
+   const end=gender==="male"?1.56-.48*front+.09*temple:1.81-.69*front+.07*temple;
    const phi=.008+(end-.008)*j/R;
-   const wave=1+.009*Math.cos(a*13+phi*2)*Math.sin(phi);
-   pts.push([.137*wave*Math.sin(phi)*Math.cos(a),1.713+.141*Math.cos(phi),-.013+.126*wave*Math.sin(phi)*Math.sin(a)]);
+   const flow=a*23+phi*5+.9*Math.sin(a*2);
+   const wave=1+(.008*Math.cos(flow)+.004*Math.cos(flow*2))*Math.sin(phi);
+   const sidePart=1+.016*Math.sin(a+phi*.6),topLift=gender==="male"?.006*Math.cos(a+.4)*Math.sin(phi):.003*Math.sin(a)*Math.sin(phi);
+   pts.push([.081*wave*sidePart*Math.sin(phi)*Math.cos(a),1.625+.116*Math.cos(phi)+topLift,-.010+.090*wave*Math.sin(phi)*Math.sin(a)]);
   }
   for(let j=0;j<R;j++)for(let k=0;k<S;k++){let a=j*S+k,b=a+S,c=j*S+(k+1)%S,d=c+S;faces.push([a,c,b],[c,d,b]);}
   addSurface(m,pts,faces,mats.hair);
  }
- // Swept sculpted pieces add volume and separation to the stylized hairstyle.
- if(gender==="male"||gender==="neutral"){
-  for(const [x,y,z,rx,ry,rz,tilt] of [[-.065,1.826,.028,.074,.053,.076,.38],[-.014,1.849,.046,.078,.056,.073,.45],[.038,1.842,.030,.076,.055,.071,.42],[.082,1.807,.004,.052,.049,.066,.30]])
-   ell(m,[x,y,z],[rx,ry,rz],mats.hairLight,36,19,tilt);
- }else{
-  ell(m,[0,1.784,-.133],[.070,.071,.063],mats.hair,44,25);
-  for(const side of [-1,1]){
-    ell(m,[side*.108,1.708,-.040],[.043,.093,.078],mats.hair,32,20,side*-.15);
-
-  }
-  ell(m,[-.043,1.790,.045],[.093,.064,.086],mats.hair,44,24,.52);
-  ell(m,[.066,1.782,.041],[.064,.060,.079],mats.hair,40,22,-.34);
+ // Hair tied at the nape for a clean clothing silhouette; shorter cut for the male figure.
+ if(gender==="female"){
+  ell(m,[0,1.576,-.092],[.047,.050,.037],mats.hair,44,26);
+  rings(m,[[1.437,0,-.100,.010,.012],[1.470,0,-.111,.025,.020],[1.511,0,-.109,.032,.029],[1.551,0,-.102,.031,.026],[1.580,0,-.096,.018,.016]],mats.hair,36);
+  ell(m,[0,1.558,-.107],[.026,.009,.023],mats.hairLight,28,12);
+ }else if(gender==="neutral"){
+  ell(m,[0,1.573,-.076],[.051,.045,.027],mats.hair,36,22);
  }
  return new Float32Array(m);
 }
@@ -289,5 +298,5 @@ function mount(next,opts={},deg=0){
 }
 function setAngle(deg){rotation=deg;paint()}
 function unmount(){if(observer)observer.disconnect();host=null;}
-globalThis.ClosetteAvatar={mount,setAngle,unmount,buildGeometry,hairs,builds,genders,modelMetrics};
+globalThis.ClosetteAvatar={mount,setAngle,unmount,buildGeometry,hairs,genders,modelMetrics};
 })();
