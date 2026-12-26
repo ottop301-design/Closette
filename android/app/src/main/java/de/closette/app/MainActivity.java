@@ -30,7 +30,7 @@ import java.util.zip.ZipEntry;
 public final class MainActivity extends Activity {
     private static final String HOME="https://closette.local/index.html";
     private static final String BASE="https://raw.githubusercontent.com/ottop301-design/Closette/main/updates/";
-    private static final String BUNDLED="1.2.0";
+    private static final String BUNDLED="1.3.0";
     private static final int CAPTURE=120, PICK=121, EXPORT=122;
     private static final int LIMIT=24*1024*1024;
     private WebView web;

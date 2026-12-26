@@ -67,3 +67,23 @@ main#content>*{flex-shrink:0;max-width:100%;min-width:0}
 .guide-details[open] .scan-guide{margin-top:10px}
 #item-form .upload-preview:not(.checkerboard){height:130px}
 @media(max-width:520px){.wardrobe-search{flex-wrap:wrap}.wardrobe-search .search-box{flex-basis:100%}.catalog-link{width:100%;min-height:36px}.catalog-result{padding:9px 10px}.rotation-hint{font-size:9px}.rotation-reset{gap:1px;padding:4px 3px}.rotation-reset svg{width:11px;height:11px}.rotation-bar .icon-btn{width:27px;height:27px;min-width:27px}.rotation-bar span{min-width:30px}.guide-hero{gap:10px;padding:10px}.guide-image{width:84px;height:145px}.guide-steps{font-size:12px;gap:6px}.guide-hero p{font-size:12px}.scan-guide{padding:11px}.avatar-options .field select{font-size:13px}}
+/* Closette 1.3: friendly figurine, fitted measurements and guided contour setup */
+.avatar-host{background:radial-gradient(ellipse at 50% 32%,#faf9f5 0%,#edeee8 62%,#dfe4de 100%)}
+.avatar-ground{bottom:4.5%;left:29%;width:42%;height:4%;background:#6975682d;filter:blur(4px)}
+.measure-details{border:1px solid var(--line);border-radius:14px;padding:12px;background:#fafbf8}
+.measure-details summary{cursor:pointer;font-size:14px;font-weight:650;color:var(--ink)}
+.measure-fields{margin-top:13px}
+.measure-details p{margin:10px 0 0}
+.photo-fit-box{display:flex;flex-direction:column;gap:9px;padding:13px;border-radius:16px;background:#eef2ec;border:1px solid #dfe5dc}
+.photo-fit-box h3{margin:0 0 5px;font-size:15px;line-height:1.35}
+.photo-fit-box p{margin:0;line-height:1.45}
+.photo-fit-box .small-link{align-self:flex-start}
+.fit-toolbar{display:flex;justify-content:flex-start;margin:0 0 6px}
+.fit-toolbar .btn{font-size:12px}
+.avatar-options .field select{min-width:0}
+.garment-layer img{filter:drop-shadow(0 1px 1px #2222)}
+@media(max-width:520px){.measure-details{padding:10px}.measure-fields{gap:9px}.measure-fields .field span{font-size:11px}.photo-fit-box{padding:11px}.photo-fit-box h3{font-size:14px}.fit-toolbar .btn{font-size:11px}}
+/* Keep the entire scanned garment in view, even for tall portrait photos. */
+.upload-preview{display:flex;align-items:center;justify-content:center;min-height:0}
+.upload-preview>img{display:block;min-height:0;min-width:0;width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain;object-position:center}
+.upload-preview.checkerboard{height:clamp(190px,32vh,260px)}
