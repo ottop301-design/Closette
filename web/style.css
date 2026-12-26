@@ -130,3 +130,7 @@ main#content>*{flex-shrink:0;max-width:100%;min-width:0}
 .garment-view-tab .view-done svg{width:12px;height:12px}
 .garment-view-panel p,.type-recognition p{margin:0}
 .type-recognition .row-wrap{gap:6px}
+.fit-preview{height:180px;border-radius:12px;display:grid;place-items:center;overflow:hidden;margin:8px 0}
+.fit-preview img{max-width:100%;max-height:100%;object-fit:contain}
+.model-frame.is-own .garment-layer img{transform:rotate(var(--fit-angle,0deg))}
+.model-frame.is-own .garment-layer.pose-tracked img{object-fit:fill}

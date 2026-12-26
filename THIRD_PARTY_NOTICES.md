@@ -9,3 +9,5 @@ Closette 1.8 uses Google MediaPipe Tasks Vision 0.10.22-rc.20250304 (Apache Lice
 Original Closette mannequin and clothing geometry are generated for Closette; personal test photos are not distributed.
 
 Closette fashion-only classification layer: trained by Closette from frozen EfficientNet-Lite0 features and the labeled garment masks of Fashionpedia (Jia et al., ECCV 2020). Only CC BY 2.0 and Public Domain Mark images are used. Training source URLs and license attribution are in training/sources-*.csv. No training photographs or private user images are distributed. Dataset: https://github.com/cvdfoundation/fashionpedia ; https://fashionpedia.github.io/home/index.html .
+
+Closette alignment model (1.8.1): trained locally by Closette on public Fashionpedia garment mask annotations (CC BY 2.0 / Public Domain Mark licensed source images only), synthetically rotated. No source images or masks are distributed. See training/train-alignment.py and training/README.md.
