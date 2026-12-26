@@ -13,10 +13,10 @@ async function compose(item,slot,kind){
  for(let j=0;j<4;j++){
   const key=keys[j],v=key==="front"?record(item):item.garmentViews?.[key];if(!v)continue;
   let source=v.cutout&&v.useCutout?v.cutout:v.photo;if(!source)continue;
-  const fit=v.fit3d?.version===4?v.fit3d:null;
+  const fit=v.fit3d?.version===5?v.fit3d:null;
   if(fit?.format==="top"&&slot==="top"&&(key==="front"||key==="back")){
    source=fit.atlas;flags[j]=1;
-  }else if(fit?.preview)source=fit.preview;
+  }else if(fit?.format==="flat"&&fit.atlas)source=fit.atlas;else if(fit?.preview)source=fit.preview;
   const i=await load(source),x=j%2*TW,y=Math.floor(j/2)*TH;
   const c=document.createElement("canvas");c.width=i.naturalWidth;c.height=i.naturalHeight;const g=c.getContext("2d",{willReadFrequently:true});g.drawImage(i,0,0);
   let l=0,t=0,r=c.width,b=c.height;
@@ -24,7 +24,7 @@ async function compose(item,slot,kind){
   if(r<=l||b<=t)continue;
   ctx.drawImage(c,l,t,r-l,b-t,x+1,y+1,TW-2,TH-2);used++;
  }
- return used?{version:3,photo:canvas.toDataURL("image/webp",.92),flags,count:used}:null
+ return used?{version:4,photo:canvas.toDataURL("image/webp",.92),flags,count:used}:null
 }
 globalThis.ClosetteGarmentViews={keys,record,compose,fittedKind};
 })();

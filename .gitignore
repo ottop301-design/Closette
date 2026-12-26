@@ -12,3 +12,5 @@ android/app/build/
 web/ai-type.png
 __pycache__/
 web/ai-embed.png
+
+web/ai-touch.png

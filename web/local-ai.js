@@ -7,7 +7,7 @@ const digests={
  "ai-embed.png":"75227d4bf7f81e051002c0775e5ed2b549c4f6d78faeaa48649fce9481e4e844",
  "ai-runtime.png":"f00ec4731faa23b3e714d00e88d4d10e2df5c0a427d3a2b4ae6e3526fdd14ef7",
  "ai-clothes.png":"770a83d00ec4e79618bc41da5445478e6a10f798e03562d8d0a4971e65ac59f0",
- "ai-type.png":"bc2ffe19c1118de0c0c2a9088992da5589722656e0fba81421385300a4a34b16",
+ "ai-touch.png":"16d2ec79c37585cccfbd4d0f792b5327c78c95975196c7c41c86d817ce2b5110",
  "ai-pose.png":"59929e1d1ee95287735ddd833b19cf4ac46d29bc7afddbbf6753c459690d574a"};
 let wasmPromise=null,queue=Promise.resolve();
 async function unpack(name){

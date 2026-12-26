@@ -34,13 +34,18 @@ spec=importlib.util.spec_from_file_location("closette_embedder",root/"scripts"/"
 embed_module=importlib.util.module_from_spec(spec);spec.loader.exec_module(embed_module)
 embed=embed_module.embedder(classifier)
 assert hashlib.sha256(embed).hexdigest()=="75227d4bf7f81e051002c0775e5ed2b549c4f6d78faeaa48649fce9481e4e844"
+touch=get("https://storage.googleapis.com/mediapipe-models/interactive_segmenter/magic_touch/float32/1/magic_touch.tflite","e24338a717c1b7ad8d159666677ef400babb7f33b8ad60c4d96db4ecf694cd25")
+spec=importlib.util.spec_from_file_location("closette_touch_quantize",root/"scripts"/"quantize-touch.py")
+touch_quantizer=importlib.util.module_from_spec(spec);spec.loader.exec_module(touch_quantizer)
+touch=touch_quantizer.quantize(touch)
+assert hashlib.sha256(touch).hexdigest()=="16d2ec79c37585cccfbd4d0f792b5327c78c95975196c7c41c86d817ce2b5110"
 pose=get("https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task","59929e1d1ee95287735ddd833b19cf4ac46d29bc7afddbbf6753c459690d574a")
 with tarfile.open(fileobj=io.BytesIO(pkg),mode="r:gz") as archive:
     for source,dest in [("package/vision_bundle.mjs","vision-bundle.js"),("package/wasm/vision_wasm_internal.js","vision-wasm.js")]:
         (output/dest).write_bytes(archive.extractfile(source).read())
     wasm=archive.extractfile("package/wasm/vision_wasm_internal.wasm").read()
-for name, data in [("ai-runtime.png",wasm),("ai-clothes.png",clothes),("ai-pose.png",pose),("ai-type.png",classifier),("ai-embed.png",embed)]:
+for name, data in [("ai-runtime.png",wasm),("ai-clothes.png",clothes),("ai-pose.png",pose),("ai-touch.png",touch),("ai-embed.png",embed)]:
     (output/name).write_bytes(packed_png(data))
-for name in ["vision-wasm.json","clothes-model.json"]:
+for name in ["vision-wasm.json","clothes-model.json","ai-type.png"]:
     (output/name).unlink(missing_ok=True)
-print("Local AI assets:", sum((output/f).stat().st_size for f in ["vision-bundle.js","vision-wasm.js","ai-runtime.png","ai-clothes.png","ai-pose.png","ai-type.png","ai-embed.png"]))
+print("Local AI assets:", sum((output/f).stat().st_size for f in ["vision-bundle.js","vision-wasm.js","ai-runtime.png","ai-clothes.png","ai-pose.png","ai-touch.png","ai-embed.png"]))

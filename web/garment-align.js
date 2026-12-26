@@ -98,9 +98,17 @@ function crossSection(im,center,normal,radius){
  for(let j=0;j<count;j++){let t=(j/(count-1)*2-1)*radius,p=add(center,mul(normal,t));if(cloth(im,p))valid.push(t)}
  return valid.length>=4?[valid[0],valid.at(-1)]:null
 }
-function drawMap(im,w,h,mapper){const c=canvas(w,h),g=c.getContext("2d",{willReadFrequently:true}),out=g.createImageData(c.width,c.height);let hit=0;
- for(let y=0;y<c.height;y++)for(let x=0;x<c.width;x++){let p=mapper(x/(c.width-1),y/(c.height-1));if(!p)continue;const rgba=px(im,...p),q=(y*c.width+x)*4;out.data.set(rgba,q);if(rgba[3]>90)hit++}
- g.putImageData(out,0,0);return {image:info(c),coverage:hit/(c.width*c.height)}
+// Measure how much of the original foreground was actually sampled. High
+// output opacity alone is not evidence of a good mapping (a tiny zoom can fill it).
+function sourceTracker(im){
+ const cols=Math.min(80,im.w),rows=Math.min(80,im.h),present=new Uint8Array(cols*rows),seen=new Uint8Array(cols*rows);
+ const idx=(x,y)=>Math.min(rows-1,Math.floor(y*rows/im.h))*cols+Math.min(cols-1,Math.floor(x*cols/im.w));
+ for(let y=0;y<im.h;y++)for(let x=0;x<im.w;x++)if(im.data[(y*im.w+x)*4+3]>100)present[idx(x,y)]=1;
+ return {add(p,alpha){if(alpha>100&&p[0]>=0&&p[1]>=0&&p[0]<im.w&&p[1]<im.h)seen[idx(p[0],p[1])]=1},ratio(){let total=0,hit=0;for(let i=0;i<present.length;i++)if(present[i]){total++;hit+=seen[i]}return hit/Math.max(1,total)}};
+}
+function drawMap(im,w,h,mapper){const c=canvas(w,h),g=c.getContext("2d",{willReadFrequently:true}),out=g.createImageData(c.width,c.height),tracker=sourceTracker(im);let hit=0;
+ for(let y=0;y<c.height;y++)for(let x=0;x<c.width;x++){let p=mapper(x/(c.width-1),y/(c.height-1));if(!p)continue;const rgba=px(im,...p),q=(y*c.width+x)*4;out.data.set(rgba,q);if(rgba[3]>90)hit++;tracker.add(p,rgba[3])}
+ g.putImageData(out,0,0);return {image:info(c),coverage:hit/(c.width*c.height),sourceCoverage:tracker.ratio()}
 }
 // A varying-width strip follows a garment's anatomical centreline. Independent
 // leg strips undo knee bends without moving the decoration to the other leg.
@@ -139,5 +147,5 @@ function previewTop(atlas,kind){const c=canvas(560,640),g=c.getContext("2d"),lon
  g.drawImage(atlas,0,0,384,512,142,24,276,590);return trimmed(info(c)).canvas.toDataURL("image/webp",.90)
 }
 function previewGeneric(im){return trimmed(im).canvas.toDataURL("image/webp",.92)}
-globalThis.ClosetteGarmentAlign={angle,straighten,rotate,trimmed,bounds,info,poseRectify,previewTop,previewGeneric};
+globalThis.ClosetteGarmentAlign={angle,straighten,rotate,trimmed,bounds,info,poseRectify,previewTop,previewGeneric,sourceTracker};
 })();

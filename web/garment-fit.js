@@ -167,7 +167,7 @@ function writeAtlas(im,spec,item){
  const c=document.createElement("canvas");c.width=W;c.height=H;const ctx=c.getContext("2d",{willReadFrequently:true}),out=ctx.createImageData(W,H),q=spec.quad,cover=spec.arms.map(a=>sleeveCoverage(im,a,spec.width));
  let kind=spec.kind;
  if((!item.form3d||item.form3d==="auto")&&kind==="tee"&&item.category!=="T-Shirt"&&item.captureMode==="worn"&&cover.some(a=>a.long>.72))kind="long";
- const long=kind==="long"||kind==="jacket";let observed=0;
+ const long=kind==="long"||kind==="jacket";let observed=0;const tracker=ClosetteGarmentAlign.sourceTracker(im);
  const strips=[];
  for(let j=0;j<=32;j++){
   const v=j/32,l=mix(q[0],q[2],v),r=mix(q[1],q[3],v),center=mid(l,r),d=sub(r,l),width=length(d),axis=unit(d),pixels=[];
@@ -180,7 +180,7 @@ function writeAtlas(im,spec,item){
  const smoothStrips=strips.map((_,j)=>{const a=strips.slice(Math.max(0,j-2),Math.min(strips.length,j+3));return [a.reduce((s,p)=>s+p[0],0)/a.length,a.reduce((s,p)=>s+p[1],0)/a.length]});
  for(let y=0;y<H;y++){const v=y/(H-1),a=mix(q[0],q[2],v),b=mix(q[1],q[3],v),[shift,scale]=smoothStrips[Math.round(v*32)],center=add(mid(a,b),mul(sub(b,a),shift)),l=sub(center,mul(sub(b,a),scale*.5)),r=add(center,mul(sub(b,a),scale*.5));
   for(let x=0;x<TW;x++){const u=x/(TW-1),p=mix(l,r,u),rgba=pixel(im,p[0],p[1]),i=(y*W+x)*4;
-   if(rgba[3]>90)observed++;
+   if(rgba[3]>90)observed++;tracker.add(p,rgba[3]);
    for(let k=0;k<4;k++)out.data[i+k]=rgba[k];
   }
  }
@@ -193,13 +193,13 @@ function writeAtlas(im,spec,item){
    const t=y/(H-1),fraction=long?.05+t*.91:.04+t*.34,[p,dir]=alongArm(a,fraction),n=right(dir),half=spec.width*(long?(.145-.055*t):.155);
    // Choose the visible outward direction consistently for each side.
    const ax=n[0]<0?mul(n,-1):n;
-   for(let x=0;x<SW;x++){const u=x/(SW-1),s=add(p,mul(ax,(u-.5)*2*half)),rgba=pixel(im,s[0],s[1]),i=(y*W+x+offset)*4;
+   for(let x=0;x<SW;x++){const u=x/(SW-1),s=add(p,mul(ax,(u-.5)*2*half)),rgba=pixel(im,s[0],s[1]),i=(y*W+x+offset)*4;tracker.add(s,rgba[3]);
     for(let k=0;k<4;k++)out.data[i+k]=rgba[k];
    }
   }
  }
  ctx.putImageData(out,0,0);
- return {version:4,atlas:c.toDataURL("image/webp",.92),preview:ClosetteGarmentAlign.previewTop(c,kind),kind,method:spec.method,coverage:observed/(TW*H),bodyLength:spec.bodyLength||null,angle:spec.axisAngle||0,confidence:spec.confidence||0,format:"top"};
+ return {version:5,atlas:c.toDataURL("image/webp",.92),kind,method:spec.method,coverage:observed/(TW*H),sourceCoverage:tracker.ratio(),bodyLength:spec.bodyLength||null,angle:spec.axisAngle||0,confidence:spec.confidence||0,format:"top"};
 }
 async function detectPose(source){
  const orig=await load(source,1000),model=await poseEngine(),poses=model.detect(orig.canvas).landmarks;return {orig,poses};
@@ -233,43 +233,60 @@ async function normalize(item,manual=null){
   }catch(e){console.warn("Closette pose fallback",e)}
  }
  const raw=cut;
- if(!spec&&!poseResult){
-  const aligned=poseAngle!==null?{image:ClosetteGarmentAlign.rotate(cut,-poseAngle),angle:poseAngle,confidence:.85}:await ClosetteGarmentAlign.straighten(cut,sideView?"accessory":kind);cut=manual?raw:aligned.image;
-  if(top&&!sideView){spec=flatSpec(cut,item);spec.axisAngle=aligned.angle;spec.confidence=aligned.confidence;spec.method=poseAngle!==null?"pose":aligned.confidence>=.42?"model":"outline"}
-  else{
-   const p=ClosetteGarmentAlign.previewGeneric(cut);
-   return {version:4,kind,method:poseAngle!==null?"pose":aligned.confidence>=.42?"model":"outline",coverage:1,bodyLength:kind==="skirt"?clamp(cut.h/cut.w*.9,.4,2.4):kind==="dress"?clamp(cut.h/cut.w*.96,.8,3.8):null,angle:aligned.angle,confidence:aligned.confidence,format:"flat",atlas:p,preview:p};
-  }
+ // The preview is ALWAYS the complete foreground, optionally rotated as a
+ // single image. The internal texture atlas must never become the preview.
+ let aligned;
+ if(manual){
+  spec=manualSpec(raw,item,manual,spec||flatSpec(raw,item));
+  const d=spec.down,angle=clamp(Math.atan2(-d[0],d[1])*180/Math.PI,-60,60);
+  aligned={image:ClosetteGarmentAlign.rotate(raw,-angle),angle,confidence:1};
+ }else if(poseAngle!==null||spec?.axisAngle!=null){
+  const angle=spec?.axisAngle??poseAngle;
+  aligned={image:ClosetteGarmentAlign.rotate(raw,-angle),angle,confidence:.85};
+ }else{
+  aligned=await ClosetteGarmentAlign.straighten(raw,sideView?"accessory":kind);
+  if(aligned.confidence<.60||Math.abs(aligned.angle)>55)aligned={image:raw,angle:0,confidence:0};
  }
- if(poseResult){
-  const p=ClosetteGarmentAlign.previewGeneric(poseResult.image);return {version:4,kind,method:"pose",coverage:poseResult.coverage,bodyLength:poseResult.ratio,angle:0,confidence:1,format:"flat",atlas:p,preview:p}
+ const full=ClosetteGarmentAlign.previewGeneric(aligned.image);
+ const bodyLength=kind==="skirt"?clamp(aligned.image.h/aligned.image.w*.9,.4,2.4):kind==="dress"?clamp(aligned.image.h/aligned.image.w*.96,.8,3.8):null;
+ const safe=(coverage=1,sourceCoverage=1,method="safe")=>({version:5,kind,method,coverage,sourceCoverage,bodyLength,angle:aligned.angle,confidence:aligned.confidence,format:"flat",atlas:full,preview:full});
+ if(poseResult&&!manual){
+  if(poseResult.sourceCoverage<.78||poseResult.coverage<.35)return safe(poseResult.coverage,poseResult.sourceCoverage);
+  return {...safe(poseResult.coverage,poseResult.sourceCoverage,"pose"),atlas:ClosetteGarmentAlign.previewGeneric(poseResult.image),bodyLength:poseResult.ratio}
  }
- if(manual){cut=raw;spec=manualSpec(raw,item,manual,spec)}
+ if(!top||sideView)return safe(1,1,poseAngle!==null?"pose":aligned.confidence>=.60?"model":"safe");
+ if(!spec){cut=aligned.image;spec=flatSpec(cut,item);spec.axisAngle=aligned.angle;spec.confidence=aligned.confidence;spec.method=poseAngle!==null?"pose":aligned.confidence>=.60?"model":"outline"}
  const result=writeAtlas(cut,spec,item);
- if(item.captureMode==="flat"&&!manual)result.preview=ClosetteGarmentAlign.previewGeneric(cut);
- if(result.coverage<.22&&spec.method==="pose"){const aligned=await ClosetteGarmentAlign.straighten(raw,kind),fallback=flatSpec(aligned.image,item);fallback.axisAngle=aligned.angle;fallback.confidence=aligned.confidence;fallback.method="model";return writeAtlas(aligned.image,fallback,item)}
- return result;
+ // Reject any atlas that uses only a fragment of the garment, regardless
+ // of how good the stretched pixels look in the middle of the atlas.
+ if(result.sourceCoverage<.78||result.coverage<.42)return safe(result.coverage,result.sourceCoverage);
+ return {...result,preview:full,angle:aligned.angle};
 }
+async function keepOriginal(item){
+ const raw=await load(item.cutout||item.photo,1200),full=ClosetteGarmentAlign.previewGeneric(raw);
+ return {version:5,kind:expectedKind(item),method:"original",format:"flat",atlas:full,preview:full,coverage:1,sourceCoverage:1,bodyLength:null,angle:0,confidence:1};
+}
+
 async function bodyLandmarks(source){
  const {orig,poses}=await detectPose(source);const p=poses[0];return p?{width:orig.w,height:orig.h,points:p.map(q=>[q.x,q.y,q.visibility??0])}:null
 }
-// Infer whether a tap is on the torso or the legs before segmentation.
-async function guessRegion(source,seed){
+// Select the person nearest the garment tap, using normalized pose landmarks.
+async function scanPose(source,seed){
  if(!source||!Array.isArray(seed)||seed.length!==2)return null;
  try{
-  const orig=await load(source,1000),model=await poseEngine(),poses=model.detect(orig.canvas).landmarks;
-  const point=[seed[0]*orig.w,seed[1]*orig.h];let best=null;
+  const {orig,poses}=await detectPose(source),point=[seed[0]*orig.w,seed[1]*orig.h];let best=null;
   for(const p of poses){
-   if([11,12,23,24].some(i=>(p[i]?.visibility??0)<.42))continue;
+   if([11,12,23,24].some(i=>(p[i]?.visibility??0)<.37))continue;
    const P=i=>[p[i].x*orig.w,p[i].y*orig.h],s=mid(P(11),P(12)),h=mid(P(23),P(24)),d=sub(h,s),len=length(d),width=length(sub(P(11),P(12)));
    if(len<18||width<12)continue;
    const along=dot(sub(point,s),unit(d))/len,across=Math.abs(dot(sub(point,s),right(unit(d))))/width;
-   if(along<-.35||along>3.1||across>1.3)continue;
-   const score=across+.15*Math.abs(along-.7);
-   if(!best||score<best.score)best={score,category:along>1.10?"Lange Hose":"T-Shirt"};
+   if(along<-.6||along>3.9||across>1.8)continue;
+   const score=across+.12*Math.abs(along-.7);
+   if(!best||score<best.score)best={score,category:along>1.12?"Lange Hose":"T-Shirt",points:p.map(q=>[q.x,q.y,q.visibility??0]),width:orig.w,height:orig.h};
   }
-  return best?.category||null;
+  return best;
  }catch(e){return null}
 }
-globalThis.ClosetteGarmentFit={normalize,register,expectedKind,guessRegion,bodyLandmarks};
+async function guessRegion(source,seed){return (await scanPose(source,seed))?.category||null}
+globalThis.ClosetteGarmentFit={normalize,keepOriginal,register,expectedKind,guessRegion,scanPose,bodyLandmarks};
 })();
