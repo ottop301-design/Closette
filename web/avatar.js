@@ -143,8 +143,8 @@ let baked=null,meshLoad=null,meshRevision=0;
 function loadBaked(){
  if(meshLoad)return;
  meshLoad=(async()=>{
-  const data=await (await fetch("./avatar-mesh.json")).json(),bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));
-  const decoded=JSON.parse(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).text());baked={};
+  const bytes=await ClosetteLocalAI.unpack("avatar-mesh.png");
+  const decoded=JSON.parse(new TextDecoder().decode(bytes));baked={};
   for(const name of ["female","male"]){
    const b=decoded[name],v=new Int16Array(Uint8Array.from(atob(b.v),c=>c.charCodeAt(0)).buffer),ids=new Uint16Array(Uint8Array.from(atob(b.i),c=>c.charCodeAt(0)).buffer),out=new Float32Array(ids.length*10);
    for(let j=0;j<ids.length;j++){let i=ids[j]*6,k=j*10;out[k]=v[i]/16000;out[k+1]=v[i+1]/16000;out[k+2]=v[i+2]/16000;out[k+3]=v[i+3]/32000;out[k+4]=v[i+4]/32000;out[k+5]=v[i+5]/32000;out[k+6]=.88;out[k+7]=.89;out[k+8]=.88;out[k+9]=1}
@@ -169,17 +169,17 @@ function shellRows(rows,lo,hi,extra,xScale=1){
 function fitFactor(item,key){return clamp(Number(item?.fit?.[key])||1,.8,1.3)}
 function meshBox(m,start=0,end=m.length){let minX=1,maxX=-1,minY=2,maxY=-1;for(let i=start;i<end;i+=10){minX=Math.min(minX,m[i]);maxX=Math.max(maxX,m[i]);minY=Math.min(minY,m[i+1]);maxY=Math.max(maxY,m[i+1])}return [minX,minY,Math.max(.001,maxX-minX),Math.max(.001,maxY-minY)]}
 function buildCloth(slot,item,detail,gender){
- const m=[],tag=slot==="top"?3:slot==="bottom"?4:slot==="shoes"?5:6,mat={rgb:col(item.color,[.42,.43,.42]),tag},kind=item.kind,wide=fitFactor(item,"width"),length=fitFactor(item,"height"),room=.009+.012*Math.max(0,wide-1);
+ const m=[],tag=slot==="top"?3:slot==="bottom"?4:slot==="shoes"?5:6,mat={rgb:col(item.color,[.42,.43,.42]),tag},kind=item.kind,wide=fitFactor(item,"width"),length=fitFactor(item,"height"),room=.011+.017*Math.max(0,wide-1)+clamp(Number(item.ease)||0,0,.026);
  meshDetail=detail;
  if(slot==="top"){
    const long=kind==="long"||kind==="jacket",tank=kind==="tank"||kind==="bra",dress=kind==="dress",jump=kind==="jumpsuit",bra=kind==="bra";
    const learnedLength=Number(item.autoLength),hasLength=learnedLength>=.60&&learnedLength<=1.85;const hem=hasLength?clamp(1.425-.43*learnedLength-(length-1)*.34,kind==="jacket"?.73:.87,1.13):kind==="jacket"?clamp(.970-(length-1)*.34,.88,1.02):clamp(1.015-(length-1)*.30,.94,1.075);
-   const from=dress||jump?.99:bra?1.12:hem,rows=shellRows(bodyRows(torsoRows,gender,"torso"),from,bra?1.30:1.425,room+(kind==="jacket"?.018:long?.009:.004),1.014+Math.max(0,wide-1)*.10);
+   const from=dress||jump?.99:bra?1.12:hem,rows=shellRows(bodyRows(torsoRows,gender,"torso"),from,bra?1.30:1.425,room+(kind==="jacket"?.018:long?.009:.004),1.028+Math.max(0,wide-1)*.13);
    // Shoulder line bends into the collar; the front has a shallow neckline.
    rings(m,rows,mat,50,([x,y,z],a,j)=>[x,y-(j===rows.length-1?Math.max(0,Math.sin(a))*.020:0),z+Math.max(0,Math.sin(a))*(gender==="female"?.013*Math.exp(-1*((y-1.244)/.06)**2):.004)]);
    surfaceBounds.topTorso=meshBox(m);
    if(!tank&&!jump)for(const side of [-1,1]){
-    const sleeveLo=long?clamp(.868-(length-1)*.12,.845,.92):clamp(1.235-(length-1)*.18,1.18,1.27),sleeve=shellRows(armRows,sleeveLo,1.39,room+(long?.012:.006),1.025).map(([y,x,z,rx,rz])=>[y,side*x,z,rx,rz]);const start=m.length;rings(m,sleeve,{...mat,tag:side<0?3.125:3.25},34);surfaceBounds[side<0?"sleeveL":"sleeveR"]=meshBox(m,start,m.length)
+    const sleeveLo=long?clamp(.868-(length-1)*.12,.845,.92):clamp(1.235-(length-1)*.18,1.18,1.27),sleeve=shellRows(armRows,sleeveLo,1.39,room+(long?.014:.008),1.045).map(([y,x,z,rx,rz])=>[y,side*x,z,rx,rz]);const start=m.length;rings(m,sleeve,{...mat,tag:side<0?3.125:3.25},34);surfaceBounds[side<0?"sleeveL":"sleeveR"]=meshBox(m,start,m.length)
    }
    if(dress){const hemY=clamp((learnedLength>.8?1.425-.36*learnedLength:.44)-(length-1)*.4,.15,.82);rings(m,[[hemY,0,-.013,.218*wide,.143],[hemY+.10,0,-.012,.200*wide,.135],[.74,0,-.010,.180*wide,.125],[.87,0,-.012,.176*wide,.121],[.96,0,-.005,.168*wide,.118],[1.02,0,.002,.147,.10]],mat,56)}
     if(jump){rings(m,shellRows(bodyRows(torsoRows,gender,"torso"),.83,1.03,room+.012,1.04),mat,48);for(const side of [-1,1]){const rows=shellRows(legRows,.075,.945,room+.013,1.05).map(([y,x,z,rx,rz])=>[y,side*x,z,rx,rz]);rings(m,rows,mat,38)}}
@@ -430,7 +430,7 @@ function paint(){
  gl.drawArrays(gl.TRIANGLES,0,vertexCount);
 }
 function clothingColors(opts={}){let c=opts.clothes||{};return {top:col(c.top,[.73,.75,.73]),bottom:col(c.bottom,[.39,.43,.42]),shoes:col(c.shoes,[.87,.86,.81]),long:!!c.long}}
-function meshKey(){return [settings.gender||"female",meshRevision,...slots.map(k=>{const g=settings.garments?.[k];return g?[g.id,g.kind,g.color,g.fit?.width,g.fit?.height,g.autoLength,g.style].join(":"):""} )].join("|")}
+function meshKey(){return [settings.gender||"female",meshRevision,...slots.map(k=>{const g=settings.garments?.[k];return g?[g.id,g.kind,g.color,g.fit?.width,g.fit?.height,g.autoLength,g.style,g.ease].join(":"):""} )].join("|")}
 function refreshGender(){
  let desired=settings.gender||"female",key=meshKey();if(meshGender===key)return;meshGender=key;
  if(mode==="webgl"){geometry=buildGeometry(1,desired,settings);vertexCount=geometry.length/10;gl.bindBuffer(gl.ARRAY_BUFFER,gpuBuffer);gl.bufferData(gl.ARRAY_BUFFER,geometry,gl.STATIC_DRAW)}

@@ -40,6 +40,19 @@ async function semantic(canvas){
   return {p,skin}
  }finally{res.close()}
 }
+// Person silhouette from the same local multi-class network. Hair, skin,
+// clothing and accessories are combined only for contour measurement.
+async function personMask(canvas){
+ const {width:w,height:h}=canvas,engine=await getEngine(),result=engine.segment(canvas);
+ try{
+  const labels=engine.getLabels(),index=labels.findIndex(l=>/background/i.test(l));
+  if(index<0||!result.confidenceMasks[index])return null;
+  const p=resample(result.confidenceMasks[index],w,h);
+  const mask=Uint8Array.from(p,v=>v<.55?1:0),skin=new Float32Array(w*h);
+  for(let i=0;i<labels.length;i++)if(/body.skin|body_skin|skin/i.test(labels[i])&&!/face/i.test(labels[i])){let a=resample(result.confidenceMasks[i],w,h);for(let j=0;j<a.length;j++)skin[j]=Math.max(skin[j],a[j])}
+  return {mask,skin};
+ }finally{result.close()}
+}
 async function touch(canvas,seed,rect){
  const {width:w,height:h}=canvas,[l,t,r,b]=rect||[0,0,w,h],c=document.createElement("canvas");c.width=r-l;c.height=b-t;c.getContext("2d").drawImage(canvas,l,t,c.width,c.height,0,0,c.width,c.height);
  const sx=seed[0]*(w-1),sy=seed[1]*(h-1),engine=await getTouch(),res=engine.segment(c,{keypoint:{x:clamp((sx-l)/c.width,0,1),y:clamp((sy-t)/c.height,0,1)}});
@@ -194,5 +207,5 @@ async function segment(canvas,seed,bounds=null,category="",options={}){
  const separated=!options.flat&&separateOuter(selected.mask,pixels,w,h,seed,landmarks,category);
  return {mask:selected.mask,alpha:refine(selected.mask,p,skin,pixels,w,h),method:useTouch?"object":"semantic",warning:separated?"Kontrastierende Innenschicht entfernt. Bitte prüfe die offenen Kanten.":!useTouch&&!options.flat?"KI konnte das einzelne Teil nicht eindeutig vom Rest trennen. Prüfe die Kanten.":""};
 }
-globalThis.ClosetteGarmentAI={segment,poseConstraint,component};
+globalThis.ClosetteGarmentAI={segment,poseConstraint,component,personMask};
 })();
