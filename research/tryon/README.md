@@ -78,3 +78,79 @@ returned encoded full-picture PNGs; not synthetic test blobs.
   silhouette, shirt edge and blurred arm details. Reject as release quality.
   This is evidence for workflow speed, **not** evidence of production-quality
   multi-garment generation.
+
+## Stage 2: semantic masks, single-wearer extraction and protected compositing
+
+Three **locally evaluated** ONNX research checkpoints:
+- Xenova/segformer_b2_clothes (28.8 MB quantized): semantic top/pants/dress,
+  arms, legs, head, shoes and accessories. Original model license labelled
+  "other"; rights need review.
+- faisal-shohag/fashn-human-parser-onnx (67 MB quantized): separates hands and
+  torso as well. Model card notes non-commercial NVIDIA SegFormer license.
+- HasanKabir23/Yolov26s-DeepFashion2 (11 MB): visible clothing instance masks,
+  13 classes, including outerwear vs top. Hub card says Apache-2.0 but the
+  exported ONNX metadata says Ultralytics AGPL-3.0. Treat as research only
+  pending clarification (including dataset terms). No model redistribution.
+
+Only model weights were downloaded; the inference adapters have no networking
+code and verify exact SHA-256 files before loading. Test photos were the two
+public FASHN sample pictures and 12 public human-parsing dataset *training*
+samples (rows 60–71), plus the earlier synthesized image. These are exploratory
+examples, **not an independent validation dataset or an accuracy claim**.
+
+### Measured results on the local CPU test environment
+- Both parsers ran on all 15 examples. FASHN parser warm image latency
+  about 0.76–1.30 s, segmentation only; SegFormer about 0.61–1.74 s.
+- Instance masks were decoded from actual ONNX output, not fake fixtures.
+  FASHN semantic masks and instance masks combined to produce separate
+  proposed transparent visible items (tops, pants, shoes, hat, belt; on
+  other photos outerwear, skirts/dresses, scarves and bags).
+  Duplicate proposals are combined; ambiguous overlaps are not duplicated.
+  Incomplete masks, uncertain categories and hidden parts still require
+  user review. The models sometimes mistake shorts/leggings, coats/dresses,
+  underlayers and accessories; no unseen side or cloth is reconstructed.
+- The standalone hash-verified local extraction CLI produced five visible
+  proposed pieces from one public outfit. Cold total 5.03 s, including 2.97 s
+  model initialization; semantic 1.69 s; instance 0.153 s. Trousers had a
+  review flag, not a perfect cutout. No Android device measurement.
+- The previous real MIRROR-generated top showed changes outside the garment.
+  The semantic compositor retained **every pixel** classified by FASHN as
+  face, hair, hand, hat, pants, shoe or bag in that source fixture (4,194
+  such pixels differed in the prior synthesized result; zero after the
+  compositor). Similar SegFormer test: 4,573 to zero. This is measured
+  mask-based preservation, not proof of correct semantic labels or realism.
+  Visual review: cleaner hat/hands/background, shirt edges still imperfect.
+- Real MIRROR+FASHN compositor integrated with the coordinator: cold 13.37 s,
+  warm top requests 2.64/2.25 s; cache 0.4/0.5 ms. Parallel session setup
+  reduced cold to 12.51 s; warm 2.31/2.48 s; cache 4.9/4.0 ms.
+  Full image generation and PNG IPC measured, not actual phone display.
+  **Cold time still misses 10 s; rear, pants generation and combined outfits
+  still unsupported.** No update or APK release. A segmentation model is
+  not a try-on model. The two-part compositor unit test uses synthetic
+  candidates, not a learned two-garment renderer.
+
+### Reproduce (desktop local research only)
+Install the packages listed in `requirements.txt` in an isolated environment.
+Manually obtain the permitted research model files, storing them outside the
+repository under the filenames in `local_models.py`. The loader checks exact
+hashes, no automatic downloads. Sources:
+- https://huggingface.co/Xenova/segformer_b2_clothes/tree/main/onnx
+- https://huggingface.co/faisal-shohag/fashn-human-parser-onnx/tree/main/onnx
+- https://huggingface.co/HasanKabir23/Yolov26s-DeepFashion2/tree/670bd8b4a9a94c687c85df0b1376497c40a3759b
+
+```sh
+python -m unittest -v test_semantic_composite.py test_instance_proposals.py
+node --test coordinator.test.mjs
+python scan_local.py --models /local/model-directory --image /local/public-example.jpg --output /local/new-results
+```
+
+All test photos, weights, cached results and generated cutouts are excluded
+from Git. The CLI is for one wearer per image. Photos remain local.
+The composition algorithm requires a separately generated, same-view,
+same-pose candidate image; preserves different categories rather than
+automatically replacing/removing them. It will reject a misplaced candidate
+and cannot fix texture hallucinations or hidden clothing by itself.
+Next release gate remains an actually tested on-device multi-category
+renderer, including distinct rear-view images, rights clearance, and real
+device quality/latency tests. Do not equate these preprocessing tests with
+completed virtual try-on.
