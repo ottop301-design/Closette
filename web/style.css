@@ -170,3 +170,4 @@ main#content>*{flex-shrink:0;max-width:100%;min-width:0}
  .board-focus .board-piece .thumb{height:130px}
  .photo-focus .wheel-label,.board-focus .wheel-label{min-height:20px}
 }
+.neural-tools{margin:12px 0;padding:13px 15px;border:1px solid #dfe4dc;background:#fff;border-radius:16px;display:grid;gap:8px;min-width:0}.neural-tools-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px}.neural-tools .muted{margin:0;font-size:12px;line-height:1.45}.neural-tools .row-wrap{gap:7px;flex-wrap:wrap}.neural-tools .btn{flex:1;min-width:0;font-size:13px;padding:8px 10px}.neural-tools .mini-icon{flex:0 0 34px}

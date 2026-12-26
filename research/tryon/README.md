@@ -219,3 +219,31 @@ improved dark edges but still visible artifacts near the hem and at occlusions;
 not a production quality pass. No Android performance claim. Local preview
 cache is SHA-256 keyed by decoded clothing image contents, six entries/24 MiB
 maximum, emptied on person/model change or closing. No personal data in Git.
+
+## Stage 5 — integrated research preview in Outfit Studio (1.9.5-beta)
+
+The 1.9.4 lab was not connected to the studio. Version 1.9.5 replaces the legacy
+own-photo overlay in the **actual studio** with the native ORT path. The web
+controller sends exactly one supported front-view T-shirt and the selected local
+reference photo to the native JS bridge. It rejects rear, pants, and multi-item
+jobs before inference, without silently falling back to the old geometry.
+An unmodified source is labelled Original; a successful image is labelled KI.
+The existing outfit board, saved outfits, 3D preview, and IndexedDB schema remain
+compatible. A separate clothed reference can be stored without replacing the body
+photos. Native and web versions are both displayed in Profile. The new APK is
+necessary because 1.9.4 lacks this JNI/Java bridge.
+
+The setup UI offers a user-confirmed one-time ~627 MB download of the four exact
+research model files directly from their original public sources, not from a
+Closette server. HTTPS GET only, restricted redirect hosts, byte count and SHA-256
+verification before installation in no-backup storage. No model weights bundled,
+no user photos passed to the downloader. Manual multi-file import remains
+available. These are private research checkpoints; no production distribution
+claim. Native preview jobs are serialized with a single replaceable pending job,
+version/epoch checks at native and web boundaries, and a bounded session cache.
+
+No new neural bottoms, side/rear or layered renderer in this stage. The previous
+Java desktop benchmark demonstrates real single-top inference but not production
+quality or actual Android latency. This branch is still a private-user beta;
+do not push it as a stable update for other devices without confirmation and
+quality/device verification.

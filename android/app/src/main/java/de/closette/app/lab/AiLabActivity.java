@@ -1,6 +1,7 @@
 package de.closette.app.lab;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
@@ -37,31 +38,36 @@ public final class AiLabActivity extends Activity {
     private VerifiedModelStore.Model loaded;
     private LinearLayout result;
     private TextView status,modelState;
-    private Button modelButton,photoButton,clearButton,selfTestButton,personButton,topButton;
+    private Button modelButton,photoButton,clearButton,selfTestButton,personButton,topButton,downloadButton;
     private TextView tryOnState;
     private boolean busy;
+    private volatile boolean downloadActive;
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
         try{store=new VerifiedModelStore(new File(getNoBackupFilesDir(),"closette-ai-lab"));}
         catch(IOException e){finish();return;}
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(BG);
         LinearLayout page=new LinearLayout(this);page.setOrientation(LinearLayout.VERTICAL);page.setPadding(dp(20),dp(16),dp(20),dp(24));scroll.addView(page);
-        Button back=button("‹  Zurück zu Closette",false);back.setOnClickListener(v->finish());page.addView(back,lp());
+        Button back=button("‹  Zurück zu Closette",false);back.setOnClickListener(v->exitSetup());page.addView(back,lp());
         TextView title=text("closette.",34,INK,true);page.addView(title);
-        page.addView(text("Lokales KI-Labor",24,INK,true));
-        page.addView(text("Interner Testbuild. Kleidungs-Erkennung und experimentelle neuronale Anprobe für einzelne Oberteile. Keine Änderungen an deinem Schrank.",15,MUTED,false),lp());
+        page.addView(text("KI einrichten",24,INK,true));
+        page.addView(text("Einmalig einrichten. Danach berechnet Closette die T-Shirt-Anprobe direkt im Outfit-Studio auf deinem Gerät.",15,MUTED,false),lp());
         modelState=text("",15,INK,true);page.addView(modelState,lp());
-        modelButton=button("Geprüftes Modell importieren",true);page.addView(modelButton,lp());modelButton.setOnClickListener(v->pick(MODEL_PICK,"*/*"));
+        downloadButton=button("Alle KI-Modelle herunterladen",true);page.addView(downloadButton,lp());downloadButton.setOnClickListener(v->confirmDownload());
+        modelButton=button("Modelldateien manuell importieren",false);page.addView(modelButton,lp());modelButton.setOnClickListener(v->pick(MODEL_PICK,"*/*"));
         photoButton=button("Outfitfoto auswählen und erkennen",true);page.addView(photoButton,lp());photoButton.setOnClickListener(v->pick(PHOTO_PICK,"image/*"));
         selfTestButton=button("KI-Laufzeit testen",false);page.addView(selfTestButton,lp());selfTestButton.setOnClickListener(v->selfTest());
         clearButton=button("Testmodelle löschen",false);page.addView(clearButton,lp());clearButton.setOnClickListener(v->clearModels());
-        page.addView(text("Neuronale Anprobe · Test",21,INK,true),lp());
-        page.addView(text("Experiment für ein einzelnes Oberteil, frontal. Wähle ein Körperfoto, auf dem du ein T-Shirt trägst, und ein Foto eines Oberteils (getragen oder freigestelltes PNG). Keine Hosen, Rückseiten oder Schichten. Forschungsmodelle müssen vorher lokal importiert werden.",14,MUTED,false),lp());
+
+
         tryOnState=text("",14,MUTED,false);page.addView(tryOnState,lp());
         personButton=button("1 · Körperfoto auswählen",false);page.addView(personButton,lp());personButton.setOnClickListener(v->pick(PERSON_PICK,"image/*"));
         topButton=button("2 · Oberteil ausprobieren",true);page.addView(topButton,lp());topButton.setOnClickListener(v->pick(TOP_PICK,"image/*"));
         status=text("Bereit. Fotoverarbeitung ausschließlich im Gerätespeicher.",15,MUTED,false);page.addView(status,lp());
         result=new LinearLayout(this);result.setOrientation(LinearLayout.VERTICAL);page.addView(result,lp());
+        // The studio now renders directly; keep previous test tools out of the setup screen.
+        photoButton.setVisibility(View.GONE);selfTestButton.setVisibility(View.GONE);personButton.setVisibility(View.GONE);topButton.setVisibility(View.GONE);
+        tryOnState.setVisibility(View.VISIBLE);
         setContentView(scroll);refresh();
     }
     private int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
@@ -82,7 +88,7 @@ public final class AiLabActivity extends Activity {
     private void refresh(){
         VerifiedModelStore.Model m=preferred();
         modelState.setText(m==null?"Kein Testmodell installiert":("Lokales Modell: "+(m==VerifiedModelStore.Model.FASHN_PARSER?"FASHN Human Parser":"SegFormer")+(store.present(VerifiedModelStore.Model.INSTANCES)?" + Kleidungs-Instanzen":"")));
-        photoButton.setEnabled(!busy&&m!=null);modelButton.setEnabled(!busy);clearButton.setEnabled(!busy);selfTestButton.setEnabled(!busy);
+        photoButton.setEnabled(!busy&&m!=null);modelButton.setEnabled(!busy);clearButton.setEnabled(!busy);selfTestButton.setEnabled(!busy);downloadButton.setEnabled(!busy&&!mirrorAvailable());
         int modelCount=0;for(VerifiedModelStore.Model kind:new VerifiedModelStore.Model[]{VerifiedModelStore.Model.FASHN_PARSER,VerifiedModelStore.Model.MIRROR_PARSE,VerifiedModelStore.Model.MIRROR_WARP,VerifiedModelStore.Model.MIRROR_GEN})if(store.present(kind))modelCount++;
         tryOnState.setText(modelCount+"/4 Forschungsmodelle vorhanden (FASHN + 3 MIRROR-Dateien)."+(personReady?" Körperfoto vorbereitet.":""));
         personButton.setEnabled(!busy&&mirrorAvailable());topButton.setEnabled(!busy&&mirrorAvailable()&&personReady);
@@ -91,15 +97,20 @@ public final class AiLabActivity extends Activity {
     private void done(String note){if(closed)return;busy=false;status.setText(note);refresh();}
     private void pick(int code,String mime){
         if(busy)return;
-        try{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType(mime);i.addCategory(Intent.CATEGORY_OPENABLE);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivityForResult(i,code);}
+        try{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType(mime);i.addCategory(Intent.CATEGORY_OPENABLE);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);if(code==MODEL_PICK)i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);startActivityForResult(i,code);}
         catch(Exception e){status.setText("Dateiauswahl konnte nicht geöffnet werden.");}
     }
     @Override protected void onActivityResult(int request,int resultCode,Intent data){
         super.onActivityResult(request,resultCode,data);
-        if(resultCode!=RESULT_OK||data==null||data.getData()==null||busy)return;
+        if(resultCode!=RESULT_OK||data==null||busy)return;
+        if(request==MODEL_PICK&&data.getClipData()!=null){java.util.ArrayList<Uri> uris=new java.util.ArrayList<>();for(int i=0;i<data.getClipData().getItemCount()&&i<6;i++)uris.add(data.getClipData().getItemAt(i).getUri());importModels(uris);return;}
+        if(data.getData()==null)return;
         Uri uri=data.getData();
         if(request==MODEL_PICK)importModel(uri);else if(request==PHOTO_PICK)scan(uri);else if(request==PERSON_PICK)selectPerson(uri);else if(request==TOP_PICK)tryTop(uri);
     }
+    private void confirmDownload(){new AlertDialog.Builder(this).setTitle("Lokale KI herunterladen").setMessage("Einmalig ca. 627 MB von den ursprünglichen Modellanbietern (Hugging Face und Google Drive). WLAN empfohlen. Nur die Forschungsmodelle werden heruntergeladen; keine Fotos oder Profildaten übertragen. Die Modelle sind für den privaten Forschungstest, nicht für eine allgemeine Veröffentlichung.").setNegativeButton("Abbrechen",null).setPositiveButton("Herunterladen",(d,w)->downloadModels()).show();}
+    private void downloadModels(){downloadActive=true;personReady=false;start("KI-Modelle werden heruntergeladen …");worker.execute(()->{try{closeParser();ModelDownload.install(store,(completed,total,name,bytes,all)->post(()->status.setText(String.format(Locale.GERMAN,"%d/%d Modelle · %s · %.0f%%",completed,total,name,100.0*bytes/all))));post(()->done("Modelle geprüft. Zurück zum Outfit-Studio – die Anprobe ist bereit."));}catch(Exception e){post(()->done("Download fehlgeschlagen: "+safeError(e)+". Erneut versuchen oder manuell importieren."));}finally{downloadActive=false;}});}
+    private void importModels(java.util.List<Uri> uris){personReady=false;start("Modelldateien werden lokal geprüft …");worker.execute(()->{int success=0;try{closeParser();for(Uri u:uris){try(InputStream in=getContentResolver().openInputStream(u)){if(in==null)throw new IOException("Datei nicht verfügbar");store.importFile(in);success++;}}int doneCount=success;post(()->done(doneCount+" Modelldateien geprüft. Zurück zum Studio oder fehlende Modelle ergänzen."));}catch(Exception e){int doneCount=success;post(()->done(doneCount+" importiert. Weitere Datei nicht erkannt: "+safeError(e)));}});}
     private void importModel(Uri uri){
         personReady=false;start("Modell wird lokal geprüft und gespeichert …");
         worker.execute(()->{
@@ -230,5 +241,7 @@ public final class AiLabActivity extends Activity {
     private void closeParser()throws OrtException{person=null;previewCache.clear();try{if(mirror!=null)mirror.close();}finally{mirror=null;try{if(parser!=null)parser.close();}finally{parser=null;loaded=null;if(instances!=null){try{instances.close();}finally{instances=null;}}}}}
     private void post(Runnable work){runOnUiThread(()->{if(!closed)work.run();});}
     private static String safeError(Exception e){String m=e.getMessage();return m==null?"Unbekannter Fehler":m.replaceAll("[\\r\\n]+"," ").substring(0,Math.min(m.replaceAll("[\\r\\n]+"," ").length(),160));}
-    @Override protected void onDestroy(){closed=true;worker.execute(()->{try{closeParser();}catch(Exception ignored){}});worker.shutdown();super.onDestroy();}
+    private void exitSetup(){if(busy){new AlertDialog.Builder(this).setTitle("Einrichtung läuft").setMessage("Bitte warte, bis der aktuelle Vorgang beendet ist.").setPositiveButton("OK",null).show();}else finish();}
+    @Override public void onBackPressed(){exitSetup();}
+    @Override protected void onDestroy(){closed=true;if(downloadActive){worker.shutdownNow();super.onDestroy();return;}worker.execute(()->{try{closeParser();}catch(Exception ignored){}});worker.shutdown();super.onDestroy();}
 }

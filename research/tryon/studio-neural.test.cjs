@@ -1,0 +1,11 @@
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const {decide,create}=require("../../web/studio-neural.js");
+const photo="data:image/jpeg;base64,AAAA",cutout="data:image/png;base64,BBBB",bridge={renderTryOn:()=>true,getTryOnModelCount:()=>4};
+const item={category:"T-Shirt",cutout,captureMode:"flat",photo};
+const query={view:"front",items:[item],base:photo,bridge};
+test("single shirt uses the actual cutout, not normal geometric render",()=>{const r=decide(query);assert.equal(r.status,"ready");assert.equal(r.garment,cutout)});
+test("rear / pants / multiple layers are never silently dropped",()=>{assert.equal(decide({...query,view:"back"}).status,"unsupported");assert.equal(decide({...query,items:[{...item,category:"Jogginghose"}]}).status,"unsupported");assert.equal(decide({...query,items:[item,{category:"Jacke"}]}).status,"unsupported")});
+test("no native or models produces setup rather than old overlay",()=>{assert.equal(decide({...query,bridge:{}}).status,"native");assert.equal(decide({...query,bridge:{...bridge,getTryOnModelCount:()=>3}}).status,"setup")});
+test("worn photo allowed, flat photo needs alpha cutout, network urls refused",()=>{assert.equal(decide({...query,items:[{...item,cutout:"",captureMode:"worn",original:photo}]}).garment,photo);assert.equal(decide({...query,items:[{...item,cutout:""}]}).status,"garment");assert.equal(decide({...query,base:"https://example.com/image.jpg"}).status,"base")});
+test("latest selection wins and no stale or invalid result is shown",()=>{const calls=[],states=[],b={...bridge,renderTryOn:(...args)=>{calls.push(args);return true},cancelTryOn:()=>{}};const c=create(b,r=>states.push(r));c.begin(query);c.begin(query);assert.equal(c.result(calls[0][0],"old",photo,false,10),false);assert.equal(c.result(calls[1][0],"new",photo,false,40),true);assert.equal(states.at(-1).status,"done");c.begin(query);c.cancel(true);assert.equal(c.result(calls[2][0],"stale",photo,false,50),false);c.begin(query);assert.equal(c.result(calls[3][0],"failed",null,false,1),true);assert.equal(states.at(-1).status,"error")});

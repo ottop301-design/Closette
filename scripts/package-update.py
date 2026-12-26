@@ -10,7 +10,7 @@ for f in files:
     assert f.suffix in {'.html','.css','.js','.json','.jpg','.jpeg','.png','.webp','.svg','.woff2'}
 total=sum(f.stat().st_size for f in files)
 assert total<=limit, f'Expanded update {total} exceeds Android {limit}'
-required={'index.html','style.css','app.js','version.json','local-ai.js','garment-fit.js','garment-align.js','alignment-model.json','fashion-ai.js','fashion-head.json','ai-embed.png','garment-views.js','ai-touch.png','vision-bundle.js','vision-wasm.js','ai-runtime.png','ai-clothes.png','ai-pose.png','avatar-mesh.png','photo-tryon.js','outfit-ai.js'}
+required={'index.html','style.css','app.js','version.json','local-ai.js','garment-fit.js','garment-align.js','alignment-model.json','fashion-ai.js','fashion-head.json','ai-embed.png','garment-views.js','ai-touch.png','vision-bundle.js','vision-wasm.js','ai-runtime.png','ai-clothes.png','ai-pose.png','avatar-mesh.png','photo-tryon.js','outfit-ai.js','studio-neural.js'}
 assert required<={f.name for f in files}
 archive=out/'closette-web.zip'
 with zipfile.ZipFile(archive,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=9) as z:

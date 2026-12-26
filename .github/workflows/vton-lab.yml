@@ -4,7 +4,8 @@ on:
     branches: [research/vton-offline]
     paths:
       - 'android/**'
-      - 'web/index.html'
+      - 'web/**'
+      - 'research/tryon/studio-neural.test.cjs'
       - 'web/lab-entry.js'
       - '.github/workflows/vton-lab.yml'
   workflow_dispatch:
@@ -29,7 +30,12 @@ jobs:
           python3 -m pip install --no-deps ai-edge-litert==2.5.0 flatbuffers==26.12.11 numpy==2.3.5
           python3 scripts/prepare-ai.py
       - name: Web entry syntax
-        run: node --check web/lab-entry.js
+        run: |
+          node --check web/lab-entry.js
+          node --check web/app.js
+          node --check web/studio-neural.js
+          node --test research/tryon/studio-neural.test.cjs
+          node --test research/tryon/coordinator.test.mjs
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -47,7 +53,7 @@ jobs:
           cp "$sdk/lib/apksigner.jar" apksigner.jar
           "$sdk/aapt" dump badging Closette-KI-Labor-unsigned.apk > manifest-check.txt
           grep -q "name='de.closette.app'" manifest-check.txt
-          grep -q "versionCode='194'" manifest-check.txt
+          grep -q "versionCode='195'" manifest-check.txt
           unzip -l Closette-KI-Labor-unsigned.apk | grep 'lib/arm64-v8a/libonnxruntime.so' > native-check.txt
           unzip -l Closette-KI-Labor-unsigned.apk | grep 'assets/lab-entry.js' >> native-check.txt
           # Never package optional third-party research model files or private photos.
