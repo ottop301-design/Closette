@@ -267,8 +267,15 @@ async function keepOriginal(item){
  return {version:5,kind:expectedKind(item),method:"original",format:"flat",atlas:full,preview:full,coverage:1,sourceCoverage:1,bodyLength:null,angle:0,confidence:1};
 }
 
+// Allow several local inferences on cropped/mirrored canvases. Coordinates
+// are returned in the input canvas space; inference never uploads a photo.
+async function bodyCandidates(canvas){
+ const model=await poseEngine(),poses=model.detect(canvas).landmarks;
+ return poses.map(p=>p.map(q=>[q.x,q.y,q.visibility??0,Number.isFinite(q.z)?q.z:0]));
+}
 async function bodyLandmarks(source){
- const {orig,poses}=await detectPose(source);const p=poses[0];return p?{width:orig.w,height:orig.h,points:p.map(q=>[q.x,q.y,q.visibility??0,Number.isFinite(q.z)?q.z:0])}:null
+ const orig=await load(source,1000),poses=await bodyCandidates(orig.canvas),p=poses[0];
+ return p?{width:orig.w,height:orig.h,points:p}:null
 }
 // Select the person nearest the garment tap, using normalized pose landmarks.
 async function scanPose(source,seed){
@@ -288,5 +295,5 @@ async function scanPose(source,seed){
  }catch(e){return null}
 }
 async function guessRegion(source,seed){return (await scanPose(source,seed))?.category||null}
-globalThis.ClosetteGarmentFit={normalize,keepOriginal,register,expectedKind,guessRegion,scanPose,bodyLandmarks};
+globalThis.ClosetteGarmentFit={normalize,keepOriginal,register,expectedKind,guessRegion,scanPose,bodyLandmarks,bodyCandidates};
 })();
