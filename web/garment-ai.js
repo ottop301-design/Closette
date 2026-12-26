@@ -167,6 +167,31 @@ async function segment(canvas,seed,bounds=null,category="",options={}){
  let rect=bounds?[clamp(Math.floor(bounds[0][0]*w),0,w-1),clamp(Math.floor(bounds[0][1]*h),0,h-1),clamp(Math.ceil(bounds[1][0]*w),1,w),clamp(Math.ceil(bounds[1][1]*h),1,h)]:null;
  if(rect&&(sx<rect[0]||sx>=rect[2]||sy<rect[1]||sy>=rect[3]))throw Error("Tippe innerhalb des markierten Bereichs auf die Kleidung.");
  const pixels=canvas.getContext("2d",{willReadFrequently:true}).getImageData(0,0,w,h).data;
+ // Prefer actual learned semantic garment classes for worn clothes. This
+ // removes unrelated clothing and skin even when they share the same color.
+ // The interactive model may isolate an outer layer, but can never add skin
+ // or a different semantic garment to the semantic result.
+ if(!options.flat&&globalThis.ClosetteSemanticScan?.available()&&(!options.strictCategory||ClosetteSemanticScan.categoryLabels(category).length)){
+  const map=options.semanticMap||await ClosetteSemanticScan.request(options.sourcePhoto||canvas.toDataURL("image/jpeg",.92));
+  const result=ClosetteSemanticScan.select(map,w,h,seed,bounds,category,{strict:!!options.strictCategory,label:options.semanticLabel??null});
+  if(result.label===3&&!options.semanticLabel&&/jacke|blazer|mantel|strickjacke|weste/i.test(category)){
+   try{
+    const ts=await touch(canvas,seed,rect),sx0=Math.round(seed[0]*(w-1)),sy0=Math.round(seed[1]*(h-1));
+    const comp=component(ts,w,h,sx0,sy0,rect,.50);
+    if(comp){
+     let overlap=0,total=0;for(let i=0;i<N;i++){total+=result.mask[i];if(result.mask[i]&&comp.mask[i])overlap++}
+     // Confident partial object only. Never remove most of an outer layer
+     // because the interactive model merely selected a logo or a sleeve.
+     if(overlap>=total*.42&&overlap<=total*.90&&overlap>=comp.count*.83){
+      for(let i=0;i<N;i++)result.mask[i]&=comp.mask[i];
+      result.warning="KI hat die sichtbare äußere Schicht eingegrenzt. Bitte beide Ärmel und offene Kanten prüfen.";
+     }
+    }
+   }catch{}
+  }
+  result.alpha=refine(result.mask,null,null,pixels,w,h);
+  return result;
+ }
  let ts=null,sp=null,skin=null,landmarks=options.landmarks||null;
  // Interactive segmentation works on floor photos as well as people.
  try{ts=await touch(canvas,seed,rect)}catch(e){console.warn("Closette object AI",e)}

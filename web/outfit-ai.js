@@ -24,16 +24,17 @@ function candidates(pose){
  return out
 }
 async function inspect(photo,learning=[]){
+ if(globalThis.ClosetteSemanticScan?.available()){const map=await ClosetteSemanticScan.request(photo);return {pose:null,regions:ClosetteSemanticScan.regions(map),semanticMap:map}}
  const pose=await ClosetteGarmentFit.bodyLandmarks(photo),regions=candidates(pose);
  return {pose,regions};
 }
-async function extract(photo,region,pose,learning=[]){
- const selection={tool:"auto",seed:region.seed,bounds:region.bounds},result=await ClosetteWornScan.extract(photo,selection,region.category,{flat:false,landmarks:pose});
+async function extract(photo,region,pose,learning=[],semanticMap=null){
+ const selection={tool:"auto",seed:region.seed,bounds:region.bounds},result=await ClosetteWornScan.extract(photo,selection,region.category,{flat:false,landmarks:pose,semanticMap,semanticLabel:region.label,strictCategory:!!semanticMap});
  let choice=null;
  try{
   const predicted=await ClosetteFashionAI.predict(result.photo,learning,"");
-  const groups=region.id==="top"?["Oberteile","Jacken","Kleider & Einteiler"]:region.id==="bottom"?["Unterteile"]:region.id==="shoe"?["Schuhe"]:["Accessoires"];
-  choice=predicted.choices.find(c=>c.score>=.42&&groups.includes(ClosetteCatalog.groupFor(c.category)))||null
+  const groups=region.id==="top"?["Oberteile","Jacken","Sport & Spezial"]:["bottom","skirt"].includes(region.id)?["Unterteile"]:region.id==="dress"?["Kleider & Einteiler"]:region.id==="shoe"?["Schuhe"]:["Accessoires"];
+  choice=predicted.choices.find(c=>c.score>=.42&&groups.includes(ClosetteCatalog.groupFor(c.category))&&(!region.label||ClosetteSemanticScan.categoryLabels(c.category).includes(region.label)))||null
  }catch{}
  return {...result,category:choice?.category||region.category,type:choice?.type||"",score:choice?.score||0,regionId:region.id}
 }

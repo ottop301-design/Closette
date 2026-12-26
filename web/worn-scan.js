@@ -70,7 +70,7 @@ async function extract(photo,selection,category="",options={}){
  const w=can.width=Math.max(2,Math.round(img.naturalWidth*scale)),h=can.height=Math.max(2,Math.round(img.naturalHeight*scale)),ctx=can.getContext("2d",{willReadFrequently:true});ctx.drawImage(img,0,0,w,h);
  const pixels=ctx.getImageData(0,0,w,h),a=pixels.data;
  let ai=null;
- if(s.tool==="auto"){try{ai=await ClosetteGarmentAI.segment(can,s.seed,s.bounds,category,options)}catch(e){console.warn("Closette local AI",e);throw Error(e.message?.startsWith("Tippe")||e.message?.startsWith("KI-")||e.message?.startsWith("KI erkennt")?e.message:"KI konnte nicht starten. Versuche es erneut oder zeichne die Kontur.")}}
+ if(s.tool==="auto"){try{ai=await ClosetteGarmentAI.segment(can,s.seed,s.bounds,category,{...options,sourcePhoto:photo})}catch(e){console.warn("Closette local AI",e);throw Error(e.message?.startsWith("Tippe")||e.message?.startsWith("KI-")||e.message?.startsWith("KI erkennt")?e.message:"KI konnte nicht starten. Versuche es erneut oder zeichne die Kontur.")}}
  const mask=ai?ai.mask:polygonMask(w,h,s.points),info=outputInfo(a,w,h,mask);
  if(s.tool==="trace"){
    ctx.clearRect(0,0,w,h);ctx.save();ctx.beginPath();s.points.forEach(([x,y],i)=>i?ctx.lineTo(x*w,y*h):ctx.moveTo(x*w,y*h));ctx.closePath();ctx.clip();ctx.drawImage(img,0,0,w,h);ctx.restore();
@@ -80,7 +80,7 @@ async function extract(photo,selection,category="",options={}){
  }
  const {l,t,r,b}=info,pad=Math.max(3,Math.round(Math.max(r-l,b-t)*.02)),out=document.createElement("canvas");out.width=r-l+1+pad*2;out.height=b-t+1+pad*2;
  out.getContext("2d").drawImage(can,l,t,r-l+1,b-t+1,pad,pad,r-l+1,b-t+1);
- return {photo:out.toDataURL("image/png"),color:info.color,selection:s,crop:{x:l-pad,y:t-pad,w,h},width:r-l+1,height:b-t+1,count:info.count,method:ai?.method||"trace",warning:ai?.warning||""};
+ return {photo:out.toDataURL("image/png"),color:info.color,selection:s,crop:{x:l-pad,y:t-pad,w,h},width:r-l+1,height:b-t+1,count:info.count,category:ai?.category||category,method:ai?.method||"trace",warning:ai?.warning||""};
 }
 globalThis.ClosetteWornScan={cleanSelection,seedMask,polygonMask,outputInfo,extract};
 })();

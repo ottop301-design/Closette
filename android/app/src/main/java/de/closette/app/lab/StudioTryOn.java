@@ -19,7 +19,7 @@ public final class StudioTryOn implements AutoCloseable {
     private MirrorTryOn.Person person;
     private String personHash;
     private Job pending;
-    private boolean running,closed,reset;
+    private boolean running,closed,reset,scanBusy;
     private long epoch;
     public interface Listener {void result(String token,String message,String image,boolean cached,long elapsed);}
     private static final class Job {final String token,person,garment;final long epoch;Job(String t,String p,String g,long e){token=t;person=p;garment=g;epoch=e;}}
@@ -50,9 +50,29 @@ public final class StudioTryOn implements AutoCloseable {
             synchronized(this){if(!closed&&j.epoch==epoch)listener.result(j.token,msg,result,cached,SystemClock.elapsedRealtime()-start);}
         }
     }
+    public interface ScanListener {void result(String token,String message,String labels,int w,int h,long elapsed);}
+    public boolean scanAvailable(){return store.present(VerifiedModelStore.Model.FASHN_PARSER);}
+    /** Same serial worker as rendering: never load two independent native runtimes.
+     * Return semantic labels in original photo coordinates, not personal pixels. */
+    public synchronized boolean submitScan(String token,String input,ScanListener callback){
+        if(closed||scanBusy||!scanAvailable()||!data(input)||token==null||!token.matches("[0-9a-zA-Z_-]{1,80}"))return false;
+        scanBusy=true;worker.execute(()->{
+            long start=SystemClock.elapsedRealtime();String encoded=null,message="";int w=0,h=0;
+            try{
+                if(parser==null)parser=new LocalParser(store.require(VerifiedModelStore.Model.FASHN_PARSER),VerifiedModelStore.Model.FASHN_PARSER);
+                MirrorTryOn.Image image=decode(input);w=image.w;h=image.h;
+                int[] ids=parser.predict(image);
+                byte[] packed=new byte[ids.length];
+                for(int i=0;i<ids.length;i++){if(ids[i]<0||ids[i]>=MaskOps.LABELS.length)throw new IOException("Ungültige KI-Ausgabe");packed[i]=(byte)ids[i];}
+                encoded=Base64.encodeToString(packed,Base64.NO_WRAP);
+            }catch(OutOfMemoryError e){release();message="Nicht genügend Arbeitsspeicher für die Freistellung.";}
+             catch(Exception e){message="Lokale Kleidungsanalyse nicht möglich. Prüfe das KI-Modell.";}
+            synchronized(this){scanBusy=false;if(!closed)callback.result(token,message,encoded,w,h,SystemClock.elapsedRealtime()-start);}
+        });return true;
+    }
     private void ensure()throws Exception{
         if(mirror!=null)return;
-        try{parser=new LocalParser(store.require(VerifiedModelStore.Model.FASHN_PARSER),VerifiedModelStore.Model.FASHN_PARSER);
+        try{if(parser==null)parser=new LocalParser(store.require(VerifiedModelStore.Model.FASHN_PARSER),VerifiedModelStore.Model.FASHN_PARSER);
             mirror=new MirrorTryOn(store.require(VerifiedModelStore.Model.MIRROR_PARSE),store.require(VerifiedModelStore.Model.MIRROR_WARP),store.require(VerifiedModelStore.Model.MIRROR_GEN),parser::predict);
         }catch(Exception e){release();throw e;}
     }

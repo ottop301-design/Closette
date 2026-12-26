@@ -218,7 +218,7 @@ function textureFor(slot){
  if(!texCache.has(src)){
   const record={ready:false};texCache.set(src,record);const img=new Image();
   img.onload=()=>{
-   let w=img.naturalWidth,h=img.naturalHeight,scale=Math.min(1,768/Math.max(w,h));let c=document.createElement("canvas");c.width=Math.max(1,Math.round(w*scale));c.height=Math.max(1,Math.round(h*scale));const ctx=c.getContext("2d",{willReadFrequently:true});ctx.drawImage(img,0,0,c.width,c.height);record.w=c.width;record.h=c.height;record.data=ctx.getImageData(0,0,c.width,c.height).data;record.canvas=c;record.ready=true;paint();
+   let w=img.naturalWidth,h=img.naturalHeight,scale=Math.min(1,768/Math.max(w,h));let c=document.createElement("canvas");c.width=Math.max(1,Math.round(w*scale));c.height=Math.max(1,Math.round(h*scale));const ctx=c.getContext("2d",{willReadFrequently:true});ctx.drawImage(img,0,0,c.width,c.height);record.w=c.width;record.h=c.height;record.data=ctx.getImageData(0,0,c.width,c.height).data;record.canvas=c;record.ready=true;try{paint()}catch(e){if(mode==="webgl")useSoftware();else staticFallback(e)}
   };img.onerror=()=>{record.failed=true};img.src=src;
   // Limit memory from switching many garments.
   if(texCache.size>8){const key=texCache.keys().next().value;if(key!==src)texCache.delete(key)}
@@ -343,7 +343,7 @@ function initialize(){
  for(const [name,size,offset] of [["aPosition",3,0],["aNormal",3,12],["aColor",3,24],["aTag",1,36]]){const loc=gl.getAttribLocation(program,name);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,size,gl.FLOAT,false,40,offset);}
  uniforms=Object.fromEntries(["uAngle","uAspect","uShape","uMeasures","uCamera","uTexTop","uTexBottom","uTexShoes","uTexSocks","uBoxSocks","uFitSocks","uDepthSocks","uSockReady","uBoxTop","uBoxBottom","uBoxShoes","uFitTop","uFitBottom","uFitShoes","uTextureReady","uTopAtlas","uMulti","uDepthTop","uDepthBottom","uDepthShoes","uViewFlags","uBoxTorso","uBoxSleeveL","uBoxSleeveR"].map(n=>[n,gl.getUniformLocation(program,n)]));
  gpuTextures={};gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.clearColor(0,0,0,0);mode="webgl";
- canvas.addEventListener("webglcontextlost",e=>{e.preventDefault();const h=host;canvas.remove();canvas=null;gl=null;mode="";if(h){initSoftware();mount(h,settings,rotation)}});
+ canvas.addEventListener("webglcontextlost",e=>{e.preventDefault();if(e.target===canvas)useSoftware()});
  
 }
 // A genuine CPU triangle rasterizer, using the same mesh and a z-buffer.
@@ -354,8 +354,17 @@ function initSoftware(){
  const geo=buildGeometry(.73,settings.gender||"female",settings),count=geo.length/10;meshGender=meshKey();
  soft={ctx,geo,projected:new Float32Array(count*10),image:null,z:null,w:0,h:0};mode="software";
 }
+function staticFallback(err){
+ console.warn("Closette figure fallback",err);
+ if(host){host.classList.add("avatar-fallback");host.dataset.renderer="static"}
+ if(canvas){canvas.remove();canvas=null}gl=null;mode="";
+}
+function useSoftware(){
+ if(mode==="software")return;
+ const h=host;try{if(canvas)canvas.remove();canvas=null;gl=null;mode="";initSoftware();if(h){h.classList.remove("avatar-fallback");h.dataset.renderer="software";h.appendChild(canvas);scheduleSoft()}}catch(e){staticFallback(e)}
+}
 function scheduleSoft(){
- if(!softFrame)softFrame=requestAnimationFrame(()=>{softFrame=0;paintSoft()});
+ if(!softFrame)softFrame=requestAnimationFrame(()=>{softFrame=0;try{paintSoft()}catch(e){staticFallback(e)}});
 }
 function paintSoft(){
  if(mode!=="software"||!canvas||!host?.isConnected)return;
@@ -417,7 +426,7 @@ function bindTextures(){
 }
 function paint(){
  if(mode==="software"){scheduleSoft();return;}
- if(!gl||!canvas||!host||!host.isConnected||gl.isContextLost())return;
+ if(!gl||!canvas||!host||!host.isConnected)return;if(gl.isContextLost()){useSoftware();return;}
  const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;
  const d=Math.min(2,window.devicePixelRatio||1),width=Math.max(1,Math.round(w*d)),height=Math.max(1,Math.round(h*d));
  if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height}
@@ -428,6 +437,7 @@ function paint(){
  gl.uniform4f(uniforms.uMeasures,shape.height,shape.leg,shape.depth,0);gl.uniform2f(uniforms.uCamera,shape.camera,shape.center);
  bindTextures();
  gl.drawArrays(gl.TRIANGLES,0,vertexCount);
+ if(gl.getError()!==gl.NO_ERROR)useSoftware();
 }
 function clothingColors(opts={}){let c=opts.clothes||{};return {top:col(c.top,[.73,.75,.73]),bottom:col(c.bottom,[.39,.43,.42]),shoes:col(c.shoes,[.87,.86,.81]),long:!!c.long}}
 function meshKey(){return [settings.gender||"female",meshRevision,...slots.map(k=>{const g=settings.garments?.[k];return g?[g.id,g.kind,g.color,g.fit?.width,g.fit?.height,g.autoLength,g.style,g.ease].join(":"):""} )].join("|")}
@@ -438,9 +448,9 @@ function refreshGender(){
 }
 function mount(next,opts={},deg=0){
  host=next;settings=opts;rotation=deg;loadBaked();
- try{if(!mode||!canvas){try{initialize()}catch(err){console.info("Closette nutzt Software-3D");gl=null;initSoftware()}}refreshGender();next.classList.remove("avatar-fallback");next.appendChild(canvas);canvas.classList.remove("avatar-unavailable");
+ try{if(!mode||!canvas){try{initialize()}catch(err){console.info("Closette nutzt Software-3D");gl=null;initSoftware()}}refreshGender();next.classList.remove("avatar-fallback");next.dataset.renderer=mode;next.appendChild(canvas);canvas.classList.remove("avatar-unavailable");
   if(observer)observer.disconnect();if(typeof ResizeObserver!=="undefined"){observer=new ResizeObserver(paint);observer.observe(next);}paint();return true;
- }catch(err){console.warn("Closette figure fallback",err);next.classList.add("avatar-fallback");return false;}
+ }catch(err){if(mode==="webgl"){useSoftware();return mode==="software";}staticFallback(err);return false;}
 }
 function setAngle(deg){rotation=deg;paint()}
 function unmount(){if(observer)observer.disconnect();host=null;}
