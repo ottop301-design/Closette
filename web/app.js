@@ -1,5 +1,5 @@
 "use strict";
-const APP_VERSION="1.4.0";let swRegistration=null, updateRequested=false, updateAvailable=false;
+const APP_VERSION="1.5.0";let swRegistration=null, updateRequested=false, updateAvailable=false;
 const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
 const icons={studio:'<path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/>',closet:'<path d="M9 3 3 6l2 5 3-1v11h8V10l3 1 2-5-6-3a3 3 0 0 1-6 0Z"/>',outfits:'<path d="M20.8 8.6c0 3.3-4.6 7.5-8.8 11.1C7.8 16.1 3.2 11.9 3.2 8.6A5 5 0 0 1 12 5.3a5 5 0 0 1 8.8 3.3Z"/>',profile:'<circle cx="12" cy="8" r="3.5"/><path d="M4.5 21v-2a7.5 7.5 0 0 1 15 0v2"/>',plus:'<path d="M12 5v14M5 12h14"/>',minus:'<path d="M5 12h14"/>',shuffle:'<path d="M3 7h3c5 0 7 10 12 10h3m-4-4 4 4-4 4M3 17h3c1.7 0 3-1.1 4.2-2.7M14 9.8C15.2 8 16.6 7 18 7h3m-4-4 4 4-4 4"/>',left:'<path d="m14 6-6 6 6 6"/>',right:'<path d="m10 6 6 6-6 6"/>',close:'<path d="m6 6 12 12M18 6 6 18"/>',search:'<circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4 4"/>',camera:'<path d="M4 7h4l2-3h4l2 3h4a1 1 0 0 1 1 1v11H3V8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.5"/>',image:'<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="2"/><path d="m3 17 6-5 4 4 4-6 4 5"/>',trash:'<path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/>',edit:'<path d="m14 5 5 5M4 20l5-1 12-12-5-5L4 14Z"/>',check:'<path d="m5 12 4 4L19 6"/>',download:'<path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/>',upload:'<path d="M12 16V4m-5 5 5-5 5 5M4 17v4h16v-4"/>',lock:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',hanger:'<path d="M9 6a3 3 0 1 1 3 3v3L3 17a1.5 1.5 0 0 0 1 3h16a1.5 1.5 0 0 0 1-3l-9-5"/>',more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'};
 const ico=(name)=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(icons[name]||icons.closet)+'</svg>';
@@ -83,17 +83,32 @@ function changeView(next){
   render(changed?0:undefined);
 }
 function avatarPreview(){return state.profile.gender==="male"?"avatar-male.jpg":state.profile.gender==="neutral"?"avatar-neutral.jpg":"avatar-preview.jpg"}
-function avatarSettings(){
- const p=state.profile,arr=pieces().sort((a,b)=>layerOrder(a)-layerOrder(b)),clothes={};
- for(const i of arr){
-  const c=i.category,g=groupFor(c),color=i.color;
-  if(g==="Oberteile"||g==="Jacken"||["Sportoberteil","Sportjacke","Unterhemd"].includes(c)){clothes.top=color;clothes.long=g==="Jacken"||["Pullover","Hoodie","Langarmshirt","Sweatshirt","Strickjacke","Sportjacke","Bluse & Hemd"].includes(c)}
-  if(g==="Unterteile"||c==="Sporthose")clothes.bottom=color;
-  if(g==="Kleider & Einteiler"){clothes.top=color;clothes.bottom=color}
-  if(c==="Schuhe")clothes.shoes=color;
- }
- return {...p.avatar,gender:p.gender,measures:{height:p.height,chest:p.chest,waist:p.waist,hips:p.hips,shoulder:p.shoulder,inseam:p.inseam},photoShape:p.photoShape,clothes};
+function avatarProfileSettings(){
+ const p=state.profile;return {gender:p.gender,measures:{height:p.height,chest:p.chest,waist:p.waist,hips:p.hips,shoulder:p.shoulder,inseam:p.inseam},photoShape:p.photoShape};
 }
+function garmentSlot(i){
+ const c=i.category,g=groupFor(c);
+ if(g==="Kleider & Einteiler")return ["top","dress"];
+ if(g==="Jacken"||c==="Sportjacke")return ["top","jacket"];
+ if(g==="Oberteile"||["Sportoberteil","Unterhemd"].includes(c)){
+  const kind=/Top|Tanktop|Unterhemd/i.test(i.type||c)?"tank":["Pullover","Hoodie","Langarmshirt","Sweatshirt","Strickjacke","Bluse & Hemd"].includes(c)?"long":"tee";return ["top",kind]
+ }
+ if(c==="Rock")return ["bottom","skirt"];
+ if(["Lange Hose","Jeans","Leggings","Jogginghose","Strumpfhose"].includes(c))return ["bottom","pants"];
+ if(["Kurze Hose","Sporthose","Unterhose"].includes(c))return ["bottom","short"];
+ if(c==="Schuhe")return ["shoes","shoes"];return null;
+}
+function avatarSettings(){
+ const arr=pieces().sort((a,b)=>layerOrder(a)-layerOrder(b)),garments={};
+ for(const i of arr){
+  const pair=garmentSlot(i);if(!pair)continue;const [slot,kind]=pair,def=defaultPos(i),p=state.positions[i.id]||def;
+  garments[slot]={id:i.id,kind,color:i.color,photo:i.cutout&&i.useCutout?i.cutout:i.photo,fit:{width:p.w/def.w,height:p.h/def.h,x:(p.x-def.x)/def.w,y:(p.y-def.y)/def.h}};
+ }
+ if(garments.top?.kind==="dress")delete garments.bottom;
+ return {...avatarProfileSettings(),garments};
+}
+function refreshAvatar(){const host=$("#avatar-host");if(host)ClosetteAvatar.mount(host,avatarSettings(),angle)}
+
 function render(scrollPosition){
   const c=$("#content"),top=scrollPosition===undefined?c.scrollTop:scrollPosition;
   renderNav();c.innerHTML=({studio:renderStudio,closet:renderCloset,outfits:renderOutfits,profile:renderProfile}[view])();
@@ -115,7 +130,7 @@ function currentView(){if(ownMode()){const a=currentViewList();angle=clamp(angle
  const a=normalizedAngle(angle);if(nearFront(a))return ["front","Vorne"];
  return ["orbit",Math.round(a)+"°"];
 }
-function studioNote(){return currentView()[0]!=="front"?(ownMode()?"Weitere Fotoansicht · Collage nur von vorne.":pieces().length?"3D-Farbvorschau · Originalfoto des Outfits vorne.":"3D-Avatar frei drehen."):state.activeCats.length?"Wische auf den Rädern oder ziehe ein Teil auf die Person.":"Wähle bis zu zehn Kategorien für dein Outfit."}
+function studioNote(){return currentView()[0]!=="front"?(ownMode()?"Weitere Fotoansicht · Collage nur von vorne.":pieces().length?"3D-Vorschau · Rückseiten und Seiten sind angenähert.":"3D-Avatar frei drehen."):state.activeCats.length?"Wische auf den Rädern oder ziehe ein Teil auf die Person.":"Wähle bis zu zehn Kategorien für dein Outfit."}
 function updateRotationDisplay(){
  const frame=$("#model-frame"),value=$("#rotation-value");if(!frame||ownMode())return;
  const a=normalizedAngle(angle),front=nearFront(a);
@@ -133,7 +148,7 @@ function goFront(){angle=0;fitId=null;render()}
 function defaultPos(i){
  const c=i.category,g=groupFor(c);
  if(!ownMode()){
-  const m=ClosetteAvatar.modelMetrics(avatarSettings()),s=m.shape,span=(top,bottom,w,x=50)=>({x,y:(m.percent(top)+m.percent(bottom))/2,w:clamp(w,8,105),h:clamp(m.percent(bottom)-m.percent(top),5,100)});
+  const m=ClosetteAvatar.modelMetrics(avatarProfileSettings()),s=m.shape,span=(top,bottom,w,x=50)=>({x,y:(m.percent(top)+m.percent(bottom))/2,w:clamp(w,8,105),h:clamp(m.percent(bottom)-m.percent(top),5,100)});
   if(c==="BH")return span(1.29,1.12,38*s.chest);
   if(g==="Oberteile"||g==="Jacken"||["Sportoberteil","Sportjacke","Unterhemd"].includes(c)){
    let long=g==="Jacken"||["Pullover","Hoodie","Langarmshirt","Sweatshirt","Strickjacke","Bluse & Hemd","Sportjacke"].includes(c);
@@ -177,8 +192,8 @@ function modelHTML(){
  const [key,label]=currentView(),own=ownMode();
  const chosen=pieces().sort((a,b)=>layerOrder(a)-layerOrder(b));
  const layers=(!own||key==="front")?chosen.map(i=>{
-   let p=pos(i);
-   return '<div class="garment-layer '+(fitId===i.id?'editing':'')+'" data-layer-id="'+esc(i.id)+'" style="--x:'+p.x+'%;--y:'+p.y+'%;--w:'+p.w+'%;--h:'+p.h+'%"><img src="'+esc(i.cutout&&i.useCutout?i.cutout:i.photo)+'" alt="'+esc(i.name)+'" draggable="false"></div>'
+   let p=pos(i),is3D=!own&&!!garmentSlot(i);if(is3D&&fitId!==i.id)return "";
+   return '<div class="garment-layer '+(fitId===i.id?'editing':'')+(is3D?' fit-3d':'')+'" data-layer-id="'+esc(i.id)+'" style="--x:'+p.x+'%;--y:'+p.y+'%;--w:'+p.w+'%;--h:'+p.h+'%">'+(is3D?"":'<img src="'+esc(i.cutout&&i.useCutout?i.cutout:i.photo)+'" alt="'+esc(i.name)+'" draggable="false">')+'</div>'
  }).join(""):"";
  const model=own?'<img class="model-image own" src="'+esc(state.profile.photos[key])+'" alt="Körperansicht '+label+'" draggable="false">':'<div id="avatar-host" class="avatar-host"><div class="avatar-ground"></div><img class="avatar-preview-image" src="'+avatarPreview()+'" alt="3D-Figur" draggable="false"><span class="avatar-fallback-note">3D auf diesem Gerät nicht verfügbar</span></div>';
  return '<div class="model-topline"><span class="model-mode">'+(own?'Eigene Fotos':'3D-Avatar')+'</span><button class="small-link" data-action="person-settings">'+ico("profile")+' Person</button></div><div class="model-frame '+(!own?'is-avatar ':'')+(key!=="front"?'rotated':'')+'" id="model-frame" data-rotate="true">'+model+layers+'<div class="model-view-label" id="model-view-label">'+label+'</div></div><div class="rotation-bar">'+button("left","rotate","Nach links drehen",'data-dir="-1"')+(own?'<span>'+label+'</span>':'<button class="rotation-reset" data-action="reset-rotation" aria-label="Zur Vorderansicht"><span id="rotation-value">'+Math.round(normalizedAngle(angle))+'°</span>'+ico("rotate")+'</button>')+button("right","rotate","Nach rechts drehen",'data-dir="1"')+'</div>'+(!own?'<p class="rotation-hint">Mit dem Finger frei drehen</p>':'');
@@ -195,7 +210,7 @@ function renderStudio(){
  const pageCount=Math.max(1,Math.ceil(state.activeCats.length/4)),show=state.activeCats.slice(wheelPage*4,wheelPage*4+4),key=currentView()[0],selected=pieces();
  let active=selected.find(i=>i.id===fitId),p=active?pos(active):null;
  const wheelArea='<div class="wheel-rail left">'+wheelHTML(show[0])+wheelHTML(show[1])+'</div><div class="model-column">'+modelHTML()+'</div><div class="wheel-rail right">'+wheelHTML(show[2])+wheelHTML(show[3])+'</div>';
- return '<div class="page-heading studio-heading"><div><h1>Outfit Studio</h1><p class="muted">'+(selected.length?selected.length+' ausgewählt':'Dein digitaler Kleiderschrank')+'</p></div><button class="btn secondary" data-action="categories">'+ico("sliders")+' Kategorien <span class="small-count">'+state.activeCats.length+'</span></button></div><section class="studio-panel"><div class="studio-grid">'+wheelArea+'</div>'+('<p id="studio-note" class="studio-note">'+esc(studioNote())+'</p>')+(pageCount>1?'<div class="wheel-pages">'+button("left","wheel-page","Vorherige Kategorien",'data-dir="-1"')+'<span>Kategorien '+(wheelPage*4+1)+'–'+Math.min(state.activeCats.length,wheelPage*4+4)+' von '+state.activeCats.length+'</span>'+button("right","wheel-page","Nächste Kategorien",'data-dir="1"')+'</div>':'')+'</section><div class="studio-actions"><button class="btn secondary" data-action="shuffle" '+(!state.items.length?"disabled":"")+'>'+ico("shuffle")+' Mixen</button><button class="btn primary" data-action="save-outfit" '+(!selected.length?"disabled":"")+'>'+ico("outfits")+' Look speichern</button></div>'+(selected.length?'<div class="fit-panel"><div class="section-head"><h2>Look anpassen</h2><button class="small-link" data-action="clear-look">Alles abwählen</button></div><div class="fit-toolbar"><button class="btn small secondary" data-action="fit-all">'+ico("wand")+' Automatisch ausrichten</button></div><div class="fit-items">'+selected.map(i=>'<button class="fit-chip '+(i.id===fitId?'active':'')+'" data-action="fit-item" data-id="'+esc(i.id)+'">'+thumb(i)+'<span>'+esc(i.category)+'</span></button>').join("")+'</div>'+(active&&p?'<div class="fit-adjust"><p class="muted">Ziehe das Teil auf der Vorderansicht an die richtige Stelle.</p><div class="fit-range"><label>Breite <input type="range" min="8" max="105" value="'+p.w+'" data-fit-size="w" aria-label="Breite"></label><label>Höhe <input type="range" min="5" max="100" value="'+p.h+'" data-fit-size="h" aria-label="Höhe"></label></div><div class="row-wrap"><button class="btn small" data-action="fit-reset">Position zurücksetzen</button><button class="btn small primary" data-action="fit-done">Fertig</button></div></div>':'')+'</div>':'')+(!state.items.length?'<div class="compact-empty">'+ico("scan")+'<div><h3>Dein Schrank ist noch leer</h3><p class="muted">Fotografiere dein erstes Kleidungsstück.</p></div><button class="btn primary small" data-action="add-item">'+ico("plus")+' Scannen</button></div>':'')+'<p class="subtle-text">Original-Kleidungsfoto vorne · Seiten und Rücken zeigen die vereinfachten Farben der Kleidung.</p>';
+ return '<div class="page-heading studio-heading"><div><h1>Outfit Studio</h1><p class="muted">'+(selected.length?selected.length+' ausgewählt':'Dein digitaler Kleiderschrank')+'</p></div><button class="btn secondary" data-action="categories">'+ico("sliders")+' Kategorien <span class="small-count">'+state.activeCats.length+'</span></button></div><section class="studio-panel"><div class="studio-grid">'+wheelArea+'</div>'+('<p id="studio-note" class="studio-note">'+esc(studioNote())+'</p>')+(pageCount>1?'<div class="wheel-pages">'+button("left","wheel-page","Vorherige Kategorien",'data-dir="-1"')+'<span>Kategorien '+(wheelPage*4+1)+'–'+Math.min(state.activeCats.length,wheelPage*4+4)+' von '+state.activeCats.length+'</span>'+button("right","wheel-page","Nächste Kategorien",'data-dir="1"')+'</div>':'')+'</section><div class="studio-actions"><button class="btn secondary" data-action="shuffle" '+(!state.items.length?"disabled":"")+'>'+ico("shuffle")+' Mixen</button><button class="btn primary" data-action="save-outfit" '+(!selected.length?"disabled":"")+'>'+ico("outfits")+' Look speichern</button></div>'+(selected.length?'<div class="fit-panel"><div class="section-head"><h2>Look anpassen</h2><button class="small-link" data-action="clear-look">Alles abwählen</button></div><div class="fit-toolbar"><button class="btn small secondary" data-action="fit-all">'+ico("wand")+' Automatisch ausrichten</button></div><div class="fit-items">'+selected.map(i=>'<button class="fit-chip '+(i.id===fitId?'active':'')+'" data-action="fit-item" data-id="'+esc(i.id)+'">'+thumb(i)+'<span>'+esc(i.category)+'</span></button>').join("")+'</div>'+(active&&p?'<div class="fit-adjust"><p class="muted">Passe die Breite und Länge an. Ziehe bei Bedarf die Vorderseiten-Textur an die richtige Stelle.</p><div class="fit-range"><label>Breite <input type="range" min="8" max="105" value="'+p.w+'" data-fit-size="w" aria-label="Breite"></label><label>Höhe <input type="range" min="5" max="100" value="'+p.h+'" data-fit-size="h" aria-label="Höhe"></label></div><div class="row-wrap"><button class="btn small" data-action="fit-reset">Position zurücksetzen</button><button class="btn small primary" data-action="fit-done">Fertig</button></div></div>':'')+'</div>':'')+(!state.items.length?'<div class="compact-empty">'+ico("scan")+'<div><h3>Dein Schrank ist noch leer</h3><p class="muted">Fotografiere dein erstes Kleidungsstück.</p></div><button class="btn primary small" data-action="add-item">'+ico("plus")+' Scannen</button></div>':'')+'<p class="subtle-text">Kleidungsfoto als Textur auf der 3D-Form. Seiten und Rücken werden angenähert; Accessoires bleiben als Vorderansicht.</p>';
 }
 function chooseCategories(){
  let draft=new Set(state.activeCats);
@@ -245,7 +260,7 @@ function renderOutfits(){
  }).join("")+'</div>':'<div class="empty-state">'+ico("outfits")+'<h2>Deine Lieblingslooks</h2><p class="muted">Speichere ein Outfit im Studio, um es jederzeit wieder aufzurufen.</p><button class="btn primary" data-nav="studio">Outfit zusammenstellen</button></div>');
 }
 function avatarOptions(key,choices,value){return '<label class="field"><span>'+({gender:"Avatar-Typ",hair:"Haarfarbe"}[key])+'</span><select data-avatar="'+key+'">'+choices.map(([v,l])=>'<option value="'+v+'" '+(v===value?'selected':'')+'>'+l+'</option>').join("")+'</select></label>'}
-function avatarForm(){const p=state.profile,a=p.avatar;return '<div class="form-grid avatar-options">'+avatarOptions("gender",[["female","Weiblich"],["male","Männlich"],["neutral","Neutral"]],p.gender)+avatarOptions("hair",[["espresso","Dunkelbraun"],["black","Schwarz"],["chestnut","Braun"],["blonde","Blond"],["auburn","Kupfer"]],a.hair)+'</div><p class="subtle-text">Körpermaße und optional die groben Konturen deiner Fotos passen die Proportionen der stilisierten Figur an.</p>'}
+function avatarForm(){const p=state.profile,a=p.avatar;return '<div class="form-grid avatar-options">'+avatarOptions("gender",[["female","Weiblich"],["male","Männlich"],["neutral","Neutral"]],p.gender)+'</div><p class="subtle-text">Die weiße 3D-Schaufensterfigur passt ihre Proportionen näherungsweise an deine Körpermaße und Fotokonturen an.</p>'}
 function measureFields(){const p=state.profile,fields=[["chest","Brustumfang","90",45,200],["waist","Taillenumfang","74",40,200],["hips","Hüftumfang","98",45,230],["shoulder","Schulterbreite","39",20,80],["inseam","Innenbeinlänge","77",30,130]];return '<details class="measure-details"><summary>Weitere Körpermaße (optional)</summary><div class="form-grid measure-fields">'+fields.map(([id,label,ph,min,max])=>'<label class="field"><span>'+label+' (cm)</span><input data-profile="'+id+'" type="number" inputmode="decimal" min="'+min+'" max="'+max+'" step=".1" value="'+esc(p[id])+'" placeholder="'+ph+'"></label>').join("")+'</div><p class="subtle-text">Die Maße beeinflussen die Figur ungefähr, nicht als exakte digitale Vermessung. Gewicht wird nur gespeichert.</p></details>'}
 function photoShapeCard(){const p=state.profile,ready=views.every(([k])=>p.photos[k]);return '<div class="photo-fit-box"><div><h3>Avatar aus Körperkonturen anpassen</h3><p class="muted">'+(p.photoShape?'Deine Fotokonturen wurden übernommen. Eigene Körpermaße haben Vorrang.':ready?'Alle vier Fotos sind vorhanden. Ermittle grobe Breiten- und Tiefenverhältnisse.':'Für die optionale Konturanpassung werden alle vier Ganzkörperfotos benötigt.')+'</p></div><button class="btn secondary" data-action="photo-fit" '+(!ready?'disabled':'')+'>'+ico("wand")+' '+(p.photoShape?'Konturen neu berechnen':'Konturen übernehmen')+'</button>'+(p.photoShape?'<button class="small-link" data-action="photo-fit-reset">Fotoanpassung zurücksetzen</button>':'')+'<p class="subtle-text">Keine Gesichtserkennung oder 3D-Rekonstruktion. Die Figur bleibt eine stilisierte Näherung.</p></div>'}
 function renderProfile(){
@@ -279,8 +294,8 @@ function captureModes(m){
 function wornPanel(m){
  const trace=m.wornTool==="trace";
  if(!m.original)return "";
- if(!m.wornEditing&&m.cutout)return '<div class="scan-controls"><div class="section-head"><h3>Kleidung ausgewählt</h3><button type="button" class="small-link" data-action="worn-edit">'+ico("edit")+' Auswahl bearbeiten</button></div><p class="muted">Nur der freigestellte Ausschnitt erscheint im Kleiderschrank. Prüfe die Kanten und bearbeite sie bei Bedarf.</p>'+(m.wornNotice?'<p class="worn-warning">'+esc(m.wornNotice)+'</p>':'')+'</div>';
- return '<div class="worn-editor"><div class="section-head"><h3>Kleidungsstück markieren</h3></div><div class="scan-toggle" role="group" aria-label="Auswahlwerkzeug"><button type="button" class="pill '+(!trace?'active':'')+'" data-action="worn-tool" data-tool="auto" aria-pressed="'+(!trace)+'">'+ico("wand")+' Automatisch</button><button type="button" class="pill '+(trace?'active':'')+'" data-action="worn-tool" data-tool="trace" aria-pressed="'+trace+'">'+ico("edit")+' Kontur zeichnen</button></div><p class="muted" id="worn-instruction">'+(trace?'Tippe nacheinander entlang des Kleidungsrands. Der letzte und erste Punkt werden beim Freistellen verbunden.':'Tippe einmal auf eine möglichst gleichmäßige Stelle des Kleidungsstücks; ähnliche zusammenhängende Farben werden ausgewählt.')+'</p>'+(!trace?'<div class="worn-limit-row"><button type="button" class="btn small secondary" data-action="worn-limit">'+ico("scan")+' <span id="worn-limit-label">'+(m.wornLimitPicking?'Eckpunkte markieren':m.wornBounds?'Begrenzung ändern':'Bereich eingrenzen')+'</span></button>'+(m.wornBounds?'<button type="button" class="small-link" data-action="worn-limit-clear">Begrenzung entfernen</button>':'')+'</div>':'')+'<p id="worn-status" class="muted" aria-live="polite">'+esc(m.wornMessage|| (trace?m.wornPoints.length+" Punkte markiert":m.wornSeed?"Bereich ausgewählt":"Noch kein Bereich ausgewählt"))+'</p><div class="worn-photo-wrap"><canvas id="worn-canvas" aria-label="Kleidungsfoto zum Markieren" role="img"></canvas></div><div class="worn-tools">'+(trace?'<button type="button" class="btn small secondary" data-action="worn-undo">Punkt zurück</button>':'<label class="field worn-tolerance">Farbtoleranz <input id="worn-tolerance" type="range" min="10" max="75" value="'+m.wornTolerance+'" aria-label="Farbtoleranz"></label>')+'<button type="button" class="small-link" data-action="worn-reset">Auswahl löschen</button></div>'+'<button type="button" class="btn primary" data-action="worn-scan" '+((trace?m.wornPoints.length<3:!m.wornSeed)?'disabled':'')+'>'+ico("scan")+' Freistellen</button>'+(m.cutout?'<button type="button" class="small-link" data-action="worn-cancel">Vorherige Auswahl behalten</button>':'')+'</div>';
+ if(!m.wornEditing&&m.cutout)return '<div class="scan-controls"><div class="section-head"><h3>Kleidung ausgewählt</h3><button type="button" class="small-link" data-action="worn-edit">'+ico("edit")+' Auswahl bearbeiten</button></div><button type="button" class="btn small secondary" data-action="edge-edit">'+ico("edit")+' Kanten korrigieren</button><p class="muted">Nur der freigestellte Ausschnitt erscheint im Kleiderschrank. Prüfe die Kanten und bearbeite sie bei Bedarf.</p>'+(m.wornNotice?'<p class="worn-warning">'+esc(m.wornNotice)+'</p>':'')+'</div>';
+ return '<div class="worn-editor"><div class="section-head"><h3>Kleidungsstück markieren</h3></div><div class="scan-toggle" role="group" aria-label="Auswahlwerkzeug"><button type="button" class="pill '+(!trace?'active':'')+'" data-action="worn-tool" data-tool="auto" aria-pressed="'+(!trace)+'">'+ico("wand")+' KI-Freistellung</button><button type="button" class="pill '+(trace?'active':'')+'" data-action="worn-tool" data-tool="trace" aria-pressed="'+trace+'">'+ico("edit")+' Kontur zeichnen</button></div><p class="muted" id="worn-instruction">'+(trace?'Tippe nacheinander entlang des Kleidungsrands. Der letzte und erste Punkt werden beim Freistellen verbunden.':'Tippe auf die Mitte des Kleidungsstücks. Die KI erkennt die Form einschließlich Aufdruck und Stoffmuster. Dein Foto bleibt auf diesem Gerät. Wenn mehrere Teile aneinanderliegen, grenze das gewünschte Teil ein.')+'</p>'+(!trace?'<div class="worn-limit-row"><button type="button" class="btn small secondary" data-action="worn-limit">'+ico("scan")+' <span id="worn-limit-label">'+(m.wornLimitPicking?'Eckpunkte markieren':m.wornBounds?'Begrenzung ändern':'Bereich eingrenzen')+'</span></button>'+(m.wornBounds?'<button type="button" class="small-link" data-action="worn-limit-clear">Begrenzung entfernen</button>':'')+'</div>':'')+'<p id="worn-status" class="muted" aria-live="polite">'+esc(m.wornMessage|| (trace?m.wornPoints.length+" Punkte markiert":m.wornSeed?"Bereich ausgewählt":"Noch kein Bereich ausgewählt"))+'</p><div class="worn-photo-wrap"><canvas id="worn-canvas" aria-label="Kleidungsfoto zum Markieren" role="img"></canvas></div><div class="worn-tools">'+(trace?'<button type="button" class="btn small secondary" data-action="worn-undo">Punkt zurück</button>':'<span class="muted">Lokale KI · offline</span>')+'<button type="button" class="small-link" data-action="worn-reset">Auswahl löschen</button></div>'+'<button type="button" class="btn primary" data-action="worn-scan" '+((trace?m.wornPoints.length<3:!m.wornSeed)?'disabled':'')+'>'+ico("scan")+' Freistellen</button>'+(m.cutout?'<button type="button" class="small-link" data-action="worn-cancel">Vorherige Auswahl behalten</button>':'')+'</div>';
 }
 function drawEditModal(){
  if(!modalData)return;
@@ -327,10 +342,27 @@ function captureMode(mode){
 async function scanWorn(){
  const m=modalData;if(!m?.original||m.captureMode!=="worn")return;
  updateModalFields();let selection=m.wornTool==="trace"?{tool:"trace",points:m.wornPoints}:{tool:"auto",seed:m.wornSeed,tolerance:m.wornTolerance,bounds:m.wornBounds};
- const token=++scanToken,btn=$('[data-action="worn-scan"]'),status=$("#worn-status");if(btn)btn.disabled=true;if(status)status.textContent="Auswahl wird freigestellt …";
- try{const result=await ClosetteWornScan.extract(m.original,selection);if(m!==modalData||token!==scanToken)return;
+ const token=++scanToken,btn=$('[data-action="worn-scan"]'),status=$("#worn-status");if(btn)btn.disabled=true;if(status)status.textContent="KI analysiert die Form … Beim ersten Mal kann es etwas dauern.";
+ try{const result=await ClosetteWornScan.extract(m.original,selection,m.category);if(m!==modalData||token!==scanToken)return;
   m.cutout=result.photo;m.photo=result.photo;m.color=result.color;m.selection=result.selection;m.useCutout=true;m.wornEditing=false;m.wornMessage="";m.wornNotice=result.selection.tool==="auto"&&["T-Shirt","Top","Poloshirt","Langarmshirt","Pullover","Hoodie","Sweatshirt","Bluse & Hemd","Strickjacke","Blazer"].includes(m.category)&&result.height/result.width>2?"Die Auswahl wirkt länger als ein Oberteil. Vielleicht wurde auch die Hose erfasst – bitte den Bereich eingrenzen oder die Kontur zeichnen.":"";drawEditModal();toast("Kleidung freigestellt – Ausschnitt prüfen");
  }catch(err){if(m!==modalData||token!==scanToken)return;m.wornMessage=err.message||"Freistellen nicht möglich. Markiere die Kontur.";m.repaintWorn?.()}
+}
+function edgeEditor(){
+ const m=modalData;if(!m?.cutout)return;updateModalFields();
+ showModal('<div class="modal-inner"><div class="modal-head"><h2>Kanten korrigieren</h2><button class="icon-btn" data-action="edge-cancel" aria-label="Zurück">'+ico("close")+'</button></div><p class="muted">Streiche über unerwünschte Reste, z. B. fremde Kleidung oder einen Rucksackgurt. Das Original bleibt erhalten.</p><div class="edge-surface checkerboard"><canvas id="edge-canvas" aria-label="Freigestelltes Kleidungsstück"></canvas></div><label class="field">Radierergröße<input type="range" id="edge-size" min="2" max="36" value="10" aria-label="Radierergröße"></label><div class="upload-buttons"><button class="btn secondary" id="edge-undo" disabled>Rückgängig</button><button class="btn secondary" data-action="edge-cancel">Abbrechen</button></div><button class="btn primary" id="edge-save" disabled>'+ico("check")+' Übernehmen</button></div>');
+ const can=$("#edge-canvas"),ctx=can.getContext("2d",{willReadFrequently:true}),undo=[];let current=null,ready=false;
+ imageFrom(m.cutout).then(img=>{if(modalData!==m||can!==$("#edge-canvas"))return;can.width=img.naturalWidth;can.height=img.naturalHeight;ctx.drawImage(img,0,0);ready=true});
+ const coord=e=>{const r=can.getBoundingClientRect();return [(e.clientX-r.left)*can.width/r.width,(e.clientY-r.top)*can.height/r.height]};
+ function erase(a,b){const r=can.getBoundingClientRect(),width=Number($("#edge-size").value)*can.width/r.width;ctx.save();ctx.globalCompositeOperation="destination-out";ctx.lineWidth=width;ctx.lineCap="round";ctx.lineJoin="round";ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0]+.01,b[1]+.01);ctx.stroke();ctx.restore()}
+ can.addEventListener("pointerdown",e=>{if(!ready)return;e.preventDefault();if(undo.length>=6)undo.shift();undo.push(ctx.getImageData(0,0,can.width,can.height));current=coord(e);can.setPointerCapture(e.pointerId);erase(current,current);$("#edge-undo").disabled=false;$("#edge-save").disabled=false});
+ can.addEventListener("pointermove",e=>{if(!current)return;e.preventDefault();const p=coord(e);erase(current,p);current=p});
+ can.addEventListener("pointerup",()=>current=null);can.addEventListener("pointercancel",()=>current=null);
+ $("#edge-undo").onclick=()=>{if(!undo.length)return;ctx.putImageData(undo.pop(),0,0);$("#edge-undo").disabled=!undo.length};
+ $("#edge-save").onclick=()=>{const image=ctx.getImageData(0,0,can.width,can.height),a=image.data;let l=can.width,r=-1,t=can.height,b=-1,count=0;
+  for(let y=0;y<can.height;y++)for(let x=0;x<can.width;x++)if(a[(y*can.width+x)*4+3]>35){l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);count++}
+  if(count<30){toast("Das Kleidungsstück ist zu klein. Rückgängig oder abbrechen.");return}
+  const out=document.createElement("canvas");out.width=r-l+9;out.height=b-t+9;out.getContext("2d").drawImage(can,l,t,r-l+1,b-t+1,4,4,r-l+1,b-t+1);m.cutout=out.toDataURL("image/png");m.photo=m.cutout;m.useCutout=true;drawEditModal();toast("Kanten gespeichert")
+ };
 }
 function updateModalFields(){
  if(!modalData||!$("#item-name"))return;
@@ -493,7 +525,7 @@ function bindStudioGestures(){
    layer.addEventListener("pointermove",e=>{
      if(!drag||drag.id!==e.pointerId)return;const item=getItem(layer.dataset.layerId);if(!item)return;
      const p={...drag.p,x:clamp(drag.p.x+(e.clientX-drag.x)*100/drag.bounds.width,0,100),y:clamp(drag.p.y+(e.clientY-drag.y)*100/drag.bounds.height,0,100)};
-     state.positions[item.id]=p;layer.style.setProperty("--x",p.x+"%");layer.style.setProperty("--y",p.y+"%");
+     state.positions[item.id]=p;layer.style.setProperty("--x",p.x+"%");layer.style.setProperty("--y",p.y+"%");refreshAvatar();
    });
    const done=()=>{if(drag){drag=null;persist()}};layer.addEventListener("pointerup",done);layer.addEventListener("pointercancel",done);
  }
@@ -567,6 +599,8 @@ document.addEventListener("click",e=>{
  case "worn-limit-clear":if(modalData){updateModalFields();modalData.wornBounds=null;modalData.wornLimitPicking=false;modalData.wornLimitPoints=[];modalData.wornMessage="";drawEditModal()}break;
  case "worn-reset":if(modalData){modalData.wornPoints=[];modalData.wornSeed=null;modalData.wornLimitPicking=false;modalData.wornLimitPoints=[];modalData.wornMessage="";modalData.repaintWorn?.()}break;
  case "worn-scan":scanWorn();break;
+ case "edge-edit":edgeEditor();break;
+ case "edge-cancel":drawEditModal();break;
  case "scan-again":scanCurrent(false);break;
  case "scan-original":if(modalData){scanToken++;updateModalFields();modalData.useCutout=false;modalData.photo=modalData.original;drawEditModal()}break;
  case "scan-cutout":if(modalData){updateModalFields();if(modalData.cutout){modalData.useCutout=true;modalData.photo=modalData.cutout;drawEditModal()}else scanCurrent(false)}break;
@@ -588,7 +622,7 @@ document.addEventListener("input",e=>{
  if(t.id==="category-search"){let hits=new Set(searchCatalog(t.value,400).map(e=>e.category));for(const l of $$("[data-category-label]"))l.hidden=!!t.value&&!hits.has(l.dataset.categoryLabel);for(const g of $$(".category-group"))g.hidden=Array.from(g.querySelectorAll("[data-category-label]")).every(l=>l.hidden);return}
  if(t.id==="item-type-search"){const el=$("#item-catalog-results");el.innerHTML=catalogCards(t.value,8,"catalog-pick");el.classList.toggle("hidden",!t.value.trim());return}
  if(t.dataset.profile){state.profile[t.dataset.profile]=t.value;clearTimeout(profileTimer);profileTimer=setTimeout(persist,250);return}
- if(t.dataset.fitSize&&fitId){let i=getItem(fitId);if(i){let p={...pos(i),[t.dataset.fitSize]:Number(t.value)};state.positions[i.id]=p;const layer=$('[data-layer-id="'+i.id+'"]');if(layer)layer.style.setProperty("--"+t.dataset.fitSize,p[t.dataset.fitSize]+"%")}return}
+ if(t.dataset.fitSize&&fitId){let i=getItem(fitId);if(i){let p={...pos(i),[t.dataset.fitSize]:Number(t.value)};state.positions[i.id]=p;const layer=$('[data-layer-id="'+i.id+'"]');if(layer)layer.style.setProperty("--"+t.dataset.fitSize,p[t.dataset.fitSize]+"%");refreshAvatar()}return}
  if(t.id==="scan-threshold"&&modalData)modalData.threshold=Number(t.value);
  if(t.id==="worn-tolerance"&&modalData)modalData.wornTolerance=Number(t.value);
 });

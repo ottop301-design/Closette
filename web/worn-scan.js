@@ -1,5 +1,5 @@
 /* Closette — local garment extraction from a photo of a person.
-   A color-seeded connected region or a user-supplied polygon, never remote AI. */
+   Local neural segmentation or a user-supplied polygon, never remote inference. */
 (()=>{
 "use strict";
 const clamp=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
@@ -63,17 +63,19 @@ function outputInfo(data,w,h,mask){
  if(count<w*h*.002||r-l<4||b-t<4)throw Error("Die Auswahl ist zu klein. Markiere das ganze Kleidungsstück.");
  return {l,t,r,b,count,color:colors[0].length?"#"+colors.map(a=>med(a).toString(16).padStart(2,"0")).join(""):"#8f968a"};
 }
-async function extract(photo,selection){
+async function extract(photo,selection,category=""){
  const s=cleanSelection(selection);if(!s)throw Error("Bitte zuerst das Kleidungsstück markieren.");
  const img=await new Promise((ok,no)=>{const a=new Image();a.onload=()=>ok(a);a.onerror=()=>no(Error("Foto konnte nicht geladen werden."));a.src=photo});
  const can=document.createElement("canvas"),scale=Math.min(1,1000/Math.max(img.naturalWidth,img.naturalHeight));
  const w=can.width=Math.max(2,Math.round(img.naturalWidth*scale)),h=can.height=Math.max(2,Math.round(img.naturalHeight*scale)),ctx=can.getContext("2d",{willReadFrequently:true});ctx.drawImage(img,0,0,w,h);
  const pixels=ctx.getImageData(0,0,w,h),a=pixels.data;
- const mask=s.tool==="auto"?seedMask(a,w,h,s.seed,s.tolerance,s.bounds):polygonMask(w,h,s.points),info=outputInfo(a,w,h,mask);
+ let ai=null;
+ if(s.tool==="auto"){try{ai=await ClosetteGarmentAI.segment(can,s.seed,s.bounds,category)}catch(e){console.warn("Closette local AI",e);throw Error(e.message?.startsWith("Tippe")||e.message?.startsWith("KI-")||e.message?.startsWith("KI erkennt")?e.message:"KI konnte nicht starten. Versuche es erneut oder zeichne die Kontur.")}}
+ const mask=ai?ai.mask:polygonMask(w,h,s.points),info=outputInfo(a,w,h,mask);
  if(s.tool==="trace"){
    ctx.clearRect(0,0,w,h);ctx.save();ctx.beginPath();s.points.forEach(([x,y],i)=>i?ctx.lineTo(x*w,y*h):ctx.moveTo(x*w,y*h));ctx.closePath();ctx.clip();ctx.drawImage(img,0,0,w,h);ctx.restore();
  }else{
-   for(let y=0;y<h;y++)for(let x=0;x<w;x++){const k=y*w+x,j=k*4;if(!mask[k]){a[j+3]=0;continue}const edge=(x>0&&!mask[k-1])||(x<w-1&&!mask[k+1])||(y>0&&!mask[k-w])||(y<h-1&&!mask[k+w]);if(edge)a[j+3]=190}
+   for(let k=0;k<w*h;k++)a[k*4+3]=ai.alpha[k];
    ctx.putImageData(pixels,0,0);
  }
  const {l,t,r,b}=info,pad=Math.max(3,Math.round(Math.max(r-l,b-t)*.02)),out=document.createElement("canvas");out.width=r-l+1+pad*2;out.height=b-t+1+pad*2;

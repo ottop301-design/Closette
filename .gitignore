@@ -1,0 +1,10 @@
+# Recreated deterministically by scripts/prepare-ai.py before packaging.
+web/vision-bundle.js
+web/vision-wasm.js
+web/vision-wasm.json
+web/clothes-model.json
+# No private photographs or credentials.
+*.jks
+*.keystore
+android/.gradle/
+android/app/build/
