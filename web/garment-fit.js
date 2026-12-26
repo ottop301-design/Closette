@@ -268,7 +268,7 @@ async function keepOriginal(item){
 }
 
 async function bodyLandmarks(source){
- const {orig,poses}=await detectPose(source);const p=poses[0];return p?{width:orig.w,height:orig.h,points:p.map(q=>[q.x,q.y,q.visibility??0])}:null
+ const {orig,poses}=await detectPose(source);const p=poses[0];return p?{width:orig.w,height:orig.h,points:p.map(q=>[q.x,q.y,q.visibility??0,Number.isFinite(q.z)?q.z:0])}:null
 }
 // Select the person nearest the garment tap, using normalized pose landmarks.
 async function scanPose(source,seed){
