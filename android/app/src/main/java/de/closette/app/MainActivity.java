@@ -164,6 +164,9 @@ public final class MainActivity extends Activity {
     private static String hex(byte[] b){StringBuilder s=new StringBuilder();for(byte v:b)s.append(String.format(Locale.ROOT,"%02x",v&0xff));return s.toString();}
     private class UpdateBridge{
         @JavascriptInterface public String getVersion(){return version;}
+        @JavascriptInterface public void openAiLab(){
+            runOnUiThread(()->{if(!isFinishing())startActivity(new Intent(MainActivity.this,de.closette.app.lab.AiLabActivity.class));});
+        }
         @JavascriptInterface public void exportBackup(String backup){
             if(backup==null||backup.length()>50*1024*1024){status("Sicherung ist zu groß",false);return;}
             runOnUiThread(()->{
