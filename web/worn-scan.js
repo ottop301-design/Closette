@@ -80,7 +80,7 @@ async function extract(photo,selection,category=""){
  }
  const {l,t,r,b}=info,pad=Math.max(3,Math.round(Math.max(r-l,b-t)*.02)),out=document.createElement("canvas");out.width=r-l+1+pad*2;out.height=b-t+1+pad*2;
  out.getContext("2d").drawImage(can,l,t,r-l+1,b-t+1,pad,pad,r-l+1,b-t+1);
- return {photo:out.toDataURL("image/png"),color:info.color,selection:s,width:r-l+1,height:b-t+1};
+ return {photo:out.toDataURL("image/png"),color:info.color,selection:s,crop:{x:l-pad,y:t-pad,w,h},width:r-l+1,height:b-t+1};
 }
 globalThis.ClosetteWornScan={cleanSelection,seedMask,polygonMask,outputInfo,extract};
 })();

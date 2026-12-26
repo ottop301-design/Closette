@@ -20,7 +20,7 @@ jobs:
         run: python3 scripts/prepare-ai.py
       - name: Validate source and assemble OTA update
         run: |
-          for f in app avatar catalog garment-ai worn-scan sw; do node --check "web/$f.js"; done
+          for f in app avatar catalog local-ai garment-ai garment-fit worn-scan sw; do node --check "web/$f.js"; done
           python3 scripts/package-update.py
       - name: Publish verified web update
         run: |
@@ -44,7 +44,7 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 scripts/prepare-ai.py
-      - run: node --check web/app.js && node --check web/avatar.js && node --check web/catalog.js && node --check web/garment-ai.js && node --check web/worn-scan.js && node --check web/sw.js
+      - run: node --check web/app.js && node --check web/avatar.js && node --check web/catalog.js && node --check web/local-ai.js && node --check web/garment-fit.js && node --check web/garment-ai.js && node --check web/worn-scan.js && node --check web/sw.js
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

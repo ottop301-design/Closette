@@ -6,18 +6,7 @@
 let enginePromise=null;
 const clamp=(v,l,h)=>Math.max(l,Math.min(h,v));
 const median=a=>a.sort((x,y)=>x-y)[Math.floor(a.length/2)]||0;
-async function binary(name){
- const response=await fetch("./"+name);if(!response.ok)throw Error("KI-Modell fehlt");
- const input=atob(await response.json()),bytes=new Uint8Array(input.length);
- for(let i=0;i<input.length;i++)bytes[i]=input.charCodeAt(i);
- return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
-}
-async function initialize(){
- const [{ImageSegmenter},wasm,model]=await Promise.all([import("./vision-bundle.js"),binary("vision-wasm.json"),binary("clothes-model.json")]);
- const url=URL.createObjectURL(new Blob([wasm],{type:"application/wasm"}));
- try{return await ImageSegmenter.createFromOptions({wasmLoaderPath:new URL("vision-wasm.js",location.href).href,wasmBinaryPath:url},{baseOptions:{modelAssetBuffer:model,delegate:"CPU"},outputCategoryMask:false,outputConfidenceMasks:true,runningMode:"IMAGE"})}
- finally{URL.revokeObjectURL(url)}
-}
+async function initialize(){return ClosetteLocalAI.make("ImageSegmenter","ai-clothes.png",{outputCategoryMask:false,outputConfidenceMasks:true})}
 async function getEngine(){if(!enginePromise)enginePromise=initialize().catch(e=>{enginePromise=null;throw e});return enginePromise}
 function component(p,w,h,sx,sy,limit=null){
  const [l,t,r,b]=limit||[0,0,w,h],N=w*h,out=new Uint8Array(N),queue=new Int32Array(N);

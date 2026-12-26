@@ -116,3 +116,6 @@ main#content>*{flex-shrink:0;max-width:100%;min-width:0}
 .garment-layer.fit-3d.editing{display:flex;border:1.5px dashed #52765c;background:transparent;box-shadow:none;border-radius:10px;cursor:move;touch-action:none}
 .edge-surface{display:grid;place-items:center;min-height:180px;border:1px solid var(--line);border-radius:16px;overflow:hidden;padding:7px}
 .edge-surface canvas{display:block;max-width:100%;max-height:54dvh;height:auto;width:auto;touch-action:none;cursor:crosshair}
+.garment-fit-panel{padding:12px;gap:10px}
+.fit-point-instruction{font-weight:650;color:var(--accent);padding:10px 12px;border-radius:12px;background:#edf2eb}
+#fit-point-canvas{touch-action:none;cursor:crosshair}
