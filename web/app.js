@@ -1,5 +1,5 @@
 "use strict";
-const APP_VERSION="1.1.0";let swRegistration=null, updateRequested=false, updateAvailable=false;
+const APP_VERSION="1.2.0";let swRegistration=null, updateRequested=false, updateAvailable=false;
 const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
 const icons={studio:'<path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/>',closet:'<path d="M9 3 3 6l2 5 3-1v11h8V10l3 1 2-5-6-3a3 3 0 0 1-6 0Z"/>',outfits:'<path d="M20.8 8.6c0 3.3-4.6 7.5-8.8 11.1C7.8 16.1 3.2 11.9 3.2 8.6A5 5 0 0 1 12 5.3a5 5 0 0 1 8.8 3.3Z"/>',profile:'<circle cx="12" cy="8" r="3.5"/><path d="M4.5 21v-2a7.5 7.5 0 0 1 15 0v2"/>',plus:'<path d="M12 5v14M5 12h14"/>',minus:'<path d="M5 12h14"/>',shuffle:'<path d="M3 7h3c5 0 7 10 12 10h3m-4-4 4 4-4 4M3 17h3c1.7 0 3-1.1 4.2-2.7M14 9.8C15.2 8 16.6 7 18 7h3m-4-4 4 4-4 4"/>',left:'<path d="m14 6-6 6 6 6"/>',right:'<path d="m10 6 6 6-6 6"/>',close:'<path d="m6 6 12 12M18 6 6 18"/>',search:'<circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4 4"/>',camera:'<path d="M4 7h4l2-3h4l2 3h4a1 1 0 0 1 1 1v11H3V8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.5"/>',image:'<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="2"/><path d="m3 17 6-5 4 4 4-6 4 5"/>',trash:'<path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/>',edit:'<path d="m14 5 5 5M4 20l5-1 12-12-5-5L4 14Z"/>',check:'<path d="m5 12 4 4L19 6"/>',download:'<path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/>',upload:'<path d="M12 16V4m-5 5 5-5 5 5M4 17v4h16v-4"/>',lock:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',hanger:'<path d="M9 6a3 3 0 1 1 3 3v3L3 17a1.5 1.5 0 0 0 1 3h16a1.5 1.5 0 0 0 1-3l-9-5"/>',more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'};
 const ico=(name)=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(icons[name]||icons.closet)+'</svg>';
@@ -15,16 +15,22 @@ Object.assign(icons,{
   wand:'<path d="m5 19 13-13 3 3-13 13-3-3ZM4 5v4M2 7h4m11-5v4m-2-2h4M19 16v4m-2-2h4"/>',
   face:'<circle cx="12" cy="12" r="9"/><path d="M8 10h.1m7.9 0h.1M8 15q4 4 8 0"/>'
 });
-const groups=[["Oberteile",["T-Shirt","Top","Pullover","Hoodie","Bluse & Hemd"]],["Jacken",["Jacke & Mantel","Weste"]],["Unterteile",["Lange Hose","Jeans","Kurze Hose","Rock","Leggings"]],["Kleider",["Kleid","Jumpsuit"]],["Schuhe",["Schuhe"]],["Accessoires",["Schal","Tasche","Mütze & Hut","Gürtel","Schmuck","Accessoire"]],["Unterwäsche",["Socken","BH","Unterhose"]]];
+const {groups,entries:catalogEntries,search:searchCatalog,matches:matchText,groupFor}=ClosetteCatalog;
 const categories=groups.flatMap(g=>g[1]);
-const views=[["front","Vorne","model-front.jpg"],["left","Links","model-left.jpg"],["back","Hinten","model-back.jpg"],["right","Rechts","model-right.jpg"]];
+const views=[["front","Vorne"],["left","Links"],["back","Hinten"],["right","Rechts"]];
+const photoGuides={
+ front:{title:"Vorne",pose:"Stelle dich frontal zur Kamera. Blick geradeaus, Füße etwa hüftbreit, Arme ein wenig vom Körper entfernt."},
+ left:{title:"Linke Seite",pose:"Drehe dich um 90° nach rechts, sodass deine linke Körperseite zur Kamera zeigt. Kopf gerade halten, Arme locker hängen lassen."},
+ back:{title:"Hinten",pose:"Drehe dich vollständig um. Dein Rücken zeigt zur Kamera. Füße und Arme in derselben Position wie beim Frontfoto."},
+ right:{title:"Rechte Seite",pose:"Drehe dich so, dass deine rechte Körperseite zur Kamera zeigt. Bleibe gerade stehen, nicht zur Kamera schauen."}
+};
 const navs=[["studio","Studio"],["closet","Schrank"],["outfits","Outfits"],["profile","Profil"]];
 const palette={bg:"#f9f9f7",ink:"#252922"};
 const validPhoto=p=>typeof p==="string"&&/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(p)?p:"";
 const validColor=c=>typeof c==="string"&&/^#[a-fA-F0-9]{6}$/.test(c)?c:"#8f968a";
 const unique=a=>[...new Set(a)];
 const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
-const initial=()=>({version:2,items:[],outfits:[],selected:{},activeCats:[],positions:{},profile:{name:"",height:"",weight:"",size:"",mode:"reference",photos:{}}});
+const initial=()=>({version:3,items:[],outfits:[],selected:{},activeCats:[],positions:{},profile:{name:"",height:"",weight:"",size:"",mode:"reference",photos:{},avatar:{tone:"warm",hair:"espresso",build:"balanced"}}});
 let state=initial(),db,view="studio",catFilter="all",query="",modalData=null,saveQueue=Promise.resolve(),toastTimer,profileTimer,angle=0,wheelPage=0,wheelCandidate={},fitId=null,photoTarget="front",scanToken=0;
 const openDB=()=>new Promise((resolve,reject)=>{const req=indexedDB.open("closette-local-v1",1);req.onupgradeneeded=()=>req.result.createObjectStore("data");req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});
 const readDB=()=>new Promise((resolve,reject)=>{const req=db.transaction("data").objectStore("data").get("closette");req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});
@@ -36,9 +42,9 @@ const pieces=()=>state.activeCats.map(cat=>getItem(state.selected[cat])).filter(
 const thumb=(i,extra="")=>i?.photo?'<span class="thumb '+extra+'"><img src="'+esc(i.photo)+'" alt="'+esc(i.name)+'" loading="lazy" draggable="false"></span>':'<span class="thumb placeholder '+extra+'">'+ico("hanger")+'</span>';
 const button=(icon,action,label,extra="",cls="icon-btn")=>'<button type="button" class="'+cls+'" data-action="'+action+'" '+extra+' aria-label="'+esc(label)+'" title="'+esc(label)+'">'+ico(icon)+'</button>';
 function sanitize(input){
-  if(!input||![1,2].includes(input.version)||!Array.isArray(input.items)||!Array.isArray(input.outfits)||!input.profile)throw Error("Ungültige Closette-Sicherung");
+  if(!input||![1,2,3].includes(input.version)||!Array.isArray(input.items)||!Array.isArray(input.outfits)||!input.profile)throw Error("Ungültige Closette-Sicherung");
   const base=initial(),ids=new Set(),p=input.profile;
-  base.items=input.items.filter(i=>i&&typeof i.id==="string"&&/^[a-zA-Z0-9_-]+$/.test(i.id)&&!ids.has(i.id)&&!i.demo&&categories.includes(i.category)&&validPhoto(i.photo)&&ids.add(i.id)).map(i=>({id:i.id,name:String(i.name||i.category).slice(0,70),category:i.category,brand:String(i.brand||"").slice(0,60),size:String(i.size||"").slice(0,20),color:validColor(i.color),photo:validPhoto(i.photo),original:validPhoto(i.original)||validPhoto(i.photo),cutout:validPhoto(i.cutout),threshold:clamp(Number(i.threshold)||42,12,105),useCutout:!!(i.useCutout&&validPhoto(i.cutout)),favorite:!!i.favorite}));
+  base.items=input.items.filter(i=>i&&typeof i.id==="string"&&/^[a-zA-Z0-9_-]+$/.test(i.id)&&!ids.has(i.id)&&!i.demo&&categories.includes(i.category)&&validPhoto(i.photo)&&ids.add(i.id)).map(i=>({id:i.id,name:String(i.name||i.category).slice(0,70),category:i.category,type:String(i.type||"").slice(0,70),brand:String(i.brand||"").slice(0,60),size:String(i.size||"").slice(0,20),color:validColor(i.color),photo:validPhoto(i.photo),original:validPhoto(i.original)||validPhoto(i.photo),cutout:validPhoto(i.cutout),threshold:clamp(Number(i.threshold)||42,12,105),useCutout:!!(i.useCutout&&validPhoto(i.cutout)),favorite:!!i.favorite}));
   const map=new Map(base.items.map(i=>[i.id,i]));
   const normalizeSelection=obj=>{const out={};if(obj&&typeof obj==="object")for(const id of Object.values(obj)){const i=map.get(id);if(i)out[i.category]=id;}return out};
   const normalizePositions=obj=>{let out={};if(obj&&typeof obj==="object")for(const [id,p] of Object.entries(obj)){if(!map.has(id)||!p||typeof p!=="object")continue;let x=Number(p.x),y=Number(p.y),w=Number(p.w),h=Number(p.h);if([x,y,w,h].every(Number.isFinite))out[id]={x:clamp(x,0,100),y:clamp(y,0,100),w:clamp(w,8,105),h:clamp(h,5,100)};}return out};
@@ -53,7 +59,12 @@ function sanitize(input){
   base.profile.size=String(p.size||"").slice(0,20);
   for(const [key] of views){let photo=validPhoto(p.photos?.[key]);if(photo)base.profile.photos[key]=photo;}
   if(!base.profile.photos.front&&validPhoto(p.photo))base.profile.photos.front=validPhoto(p.photo);
-  base.profile.mode=(p.mode==="photo"||p.mode==="own")&&base.profile.photos.front?"own":"reference";
+  base.profile.mode=input.version===3&&p.mode==="own"&&base.profile.photos.front?"own":"reference";
+  const a=p.avatar||{};base.profile.avatar={
+    tone:Object.prototype.hasOwnProperty.call(ClosetteAvatar.tones,a.tone)?a.tone:"warm",
+    hair:Object.prototype.hasOwnProperty.call(ClosetteAvatar.hairs,a.hair)?a.hair:"espresso",
+    build:Object.prototype.hasOwnProperty.call(ClosetteAvatar.builds,a.build)?a.build:"balanced"
+  };
   return base;
 }
 function renderNav(){
@@ -74,7 +85,8 @@ function render(scrollPosition){
   const c=$("#content"),top=scrollPosition===undefined?c.scrollTop:scrollPosition;
   renderNav();c.innerHTML=({studio:renderStudio,closet:renderCloset,outfits:renderOutfits,profile:renderProfile}[view])();
   c.scrollTop=top;
-  if(view==="studio")bindStudioGestures();
+  if(view==="studio"){const host=$("#avatar-host");if(host){ClosetteAvatar.mount(host,state.profile.avatar,angle);updateRotationDisplay();}bindStudioGestures();}
+  else ClosetteAvatar.unmount();
 }
 function showModal(html){$("#modal-content").innerHTML=html;const d=$("#modal");if(!d.open)d.showModal()}
 function closeModal(){if($("#modal").open)$("#modal").close();modalData=null;scanToken++;}
@@ -82,34 +94,59 @@ function safeSelection(){
   let next={};for(const c of state.activeCats){const id=state.selected[c],i=getItem(id);if(i?.category===c)next[c]=id}
   state.selected=next;wheelPage=clamp(wheelPage,0,Math.max(0,Math.ceil(state.activeCats.length/4)-1));
 }
-function currentViewList(){if(state.profile.mode==="own"&&state.profile.photos.front)return views.filter(([k])=>state.profile.photos[k]);return views}
-function currentView(){let a=currentViewList();angle=clamp(angle,0,a.length-1);return a[angle]}
-function rotate(dir){const a=currentViewList();if(a.length<2){toast("Füge im Profil eine weitere Körperansicht hinzu.");return}angle=(angle+dir+a.length)%a.length;fitId=null;render()}
+const ownMode=()=>state.profile.mode==="own"&&!!state.profile.photos.front;
+function currentViewList(){return views.filter(([k])=>state.profile.photos[k]);}
+const normalizedAngle=a=>((a%360)+360)%360;
+const nearFront=a=>Math.min(normalizedAngle(a),360-normalizedAngle(a))<=6;
+function currentView(){if(ownMode()){const a=currentViewList();angle=clamp(angle,0,a.length-1);return a[angle];}
+ const a=normalizedAngle(angle);if(nearFront(a))return ["front","Vorne"];
+ return ["orbit",Math.round(a)+"°"];
+}
+function studioNote(){return currentView()[0]!=="front"?(ownMode()?"Weitere Fotoansicht · Collage nur von vorne.":"3D-Figur frei drehen · Anprobe der Fotos von vorne."):state.activeCats.length?"Wische auf den Rädern oder ziehe ein Teil auf die Person.":"Wähle bis zu zehn Kategorien für dein Outfit."}
+function updateRotationDisplay(){
+ const frame=$("#model-frame"),value=$("#rotation-value");if(!frame||ownMode())return;
+ const a=normalizedAngle(angle),front=nearFront(a);
+ frame.classList.toggle("rotated",!front);if(value)value.textContent=Math.round(a)%360+"°";
+ const label=$("#model-view-label");if(label)label.textContent=front?"Vorne":Math.round(a)%360+"°";
+ const note=$("#studio-note");if(note)note.textContent=studioNote();
+}
+function setAvatarAngle(a){angle=normalizedAngle(a);ClosetteAvatar.setAngle(angle);updateRotationDisplay()}
+function rotate(dir){
+ if(!ownMode()){setAvatarAngle(angle+dir*30);return}
+ const a=currentViewList();if(a.length<2){toast("Füge im Profil eine weitere Körperansicht hinzu.");return}
+ angle=(angle+dir+a.length)%a.length;fitId=null;render();
+}
+function goFront(){angle=0;fitId=null;render()}
 function defaultPos(i){
-  const c=i.category;
-  if(["T-Shirt","Top","Pullover","Hoodie","Bluse & Hemd","Jacke & Mantel","Weste","BH"].includes(c))return {x:50,y:c==="BH"?35:36,w:c==="Jacke & Mantel"?65:59,h:c==="BH"?14:31};
-  if(["Lange Hose","Jeans","Leggings"].includes(c))return{x:50,y:68,w:52,h:47};
-  if(["Kurze Hose","Unterhose"].includes(c))return{x:50,y:57,w:51,h:c==="Unterhose"?14:25};
-  if(c==="Rock")return{x:50,y:63,w:59,h:36};
-  if(["Kleid","Jumpsuit"].includes(c))return{x:50,y:54,w:76,h:65};
-  if(c==="Schuhe")return{x:50,y:94,w:55,h:12};
-  if(c==="Socken")return{x:50,y:89,w:35,h:13};
-  if(c==="Schal")return{x:50,y:25,w:63,h:25};
-  if(c==="Tasche")return{x:79,y:57,w:39,h:29};
-  if(c==="Gürtel")return{x:50,y:48,w:52,h:7};
-  if(c==="Mütze & Hut")return{x:50,y:11,w:48,h:19};
-  return{x:50,y:31,w:43,h:13};
+ const c=i.category,g=groupFor(c);
+ if(c==="BH")return{x:50,y:35,w:43,h:15};
+ if(g==="Oberteile"||g==="Jacken"||c==="Sportoberteil"||c==="Sportjacke"||c==="Unterhemd")return{x:50,y:36,w:g==="Jacken"?65:59,h:31};
+ if(["Lange Hose","Jeans","Leggings","Jogginghose","Strumpfhose"].includes(c))return{x:50,y:68,w:52,h:47};
+ if(["Kurze Hose","Unterhose","Sporthose","Badebekleidung"].includes(c))return{x:50,y:57,w:51,h:c==="Unterhose"?14:25};
+ if(c==="Rock")return{x:50,y:63,w:59,h:36};
+ if(g==="Kleider & Einteiler"||c==="Schlafanzug"||c==="Arbeitskleidung")return{x:50,y:54,w:76,h:65};
+ if(c==="Schuhe")return{x:50,y:94,w:55,h:12};
+ if(c==="Socken")return{x:50,y:89,w:35,h:13};
+ if(c==="Schal")return{x:50,y:25,w:63,h:25};
+ if(c==="Tasche")return{x:79,y:57,w:39,h:29};
+ if(c==="Gürtel")return{x:50,y:48,w:52,h:7};
+ if(c==="Mütze & Hut")return{x:50,y:11,w:48,h:19};
+ if(c==="Brille")return{x:50,y:12,w:29,h:6};
+ if(c==="Krawatte & Fliege")return{x:50,y:30,w:27,h:22};
+ if(c==="Handschuhe")return{x:72,y:57,w:24,h:17};
+ return{x:50,y:31,w:43,h:13};
 }
 const pos=i=>state.positions[i.id]||defaultPos(i);
-function layerOrder(i){return ["Unterhose","BH","Socken","Lange Hose","Jeans","Leggings","Kurze Hose","Rock","T-Shirt","Top","Pullover","Hoodie","Bluse & Hemd","Kleid","Jumpsuit","Weste","Jacke & Mantel","Schuhe","Gürtel","Schal","Mütze & Hut","Tasche","Schmuck","Accessoire"].indexOf(i.category)}
+function layerOrder(i){const c=i.category,g=groupFor(c);if(["Unterhose","BH","Unterhemd","Socken","Strumpfhose"].includes(c))return 1;if(g==="Unterteile"||c==="Sporthose")return 3;if(g==="Oberteile"||c==="Sportoberteil")return 4;if(g==="Kleider & Einteiler")return 5;if(g==="Jacken"||c==="Sportjacke")return 6;if(c==="Schuhe")return 7;return 8}
 function modelHTML(){
- const [key,label,ref]=currentView(),own=state.profile.mode==="own"&&state.profile.photos.front,src=own?state.profile.photos[key]:ref;
- let chosen=pieces().sort((a,b)=>layerOrder(a)-layerOrder(b));
- let layers=key==="front"?chosen.map(i=>{
+ const [key,label]=currentView(),own=ownMode();
+ const chosen=pieces().sort((a,b)=>layerOrder(a)-layerOrder(b));
+ const layers=(!own||key==="front")?chosen.map(i=>{
    let p=pos(i);
    return '<div class="garment-layer '+(fitId===i.id?'editing':'')+'" data-layer-id="'+esc(i.id)+'" style="--x:'+p.x+'%;--y:'+p.y+'%;--w:'+p.w+'%;--h:'+p.h+'%"><img src="'+esc(i.cutout&&i.useCutout?i.cutout:i.photo)+'" alt="'+esc(i.name)+'" draggable="false"></div>'
  }).join(""):"";
- return '<div class="model-topline"><span class="model-mode">'+(own?'Eigenes Foto':'Studio-Referenz')+'</span><button class="small-link" data-action="person-settings">'+ico("profile")+' Person</button></div><div class="model-frame" id="model-frame" data-rotate="true"><img class="model-image '+(own?'own':'')+'" src="'+esc(src)+'" alt="Körperansicht '+label+'" draggable="false">'+layers+'<div class="model-view-label">'+label+'</div></div><div class="rotation-bar">'+button("left","rotate","Vorherige Körperansicht",'data-dir="-1"')+'<span>'+label+'</span>'+button("right","rotate","Nächste Körperansicht",'data-dir="1"')+'</div>';
+ const model=own?'<img class="model-image own" src="'+esc(state.profile.photos[key])+'" alt="Körperansicht '+label+'" draggable="false">':'<div id="avatar-host" class="avatar-host"><div class="avatar-ground"></div><img class="avatar-preview-image" src="avatar-preview.jpg" alt="3D-Figur" draggable="false"><span class="avatar-fallback-note">3D auf diesem Gerät nicht verfügbar</span></div>';
+ return '<div class="model-topline"><span class="model-mode">'+(own?'Eigene Fotos':'3D-Avatar')+'</span><button class="small-link" data-action="person-settings">'+ico("profile")+' Person</button></div><div class="model-frame '+(!own?'is-avatar ':'')+(key!=="front"?'rotated':'')+'" id="model-frame" data-rotate="true">'+model+layers+'<div class="model-view-label" id="model-view-label">'+label+'</div></div><div class="rotation-bar">'+button("left","rotate","Nach links drehen",'data-dir="-1"')+(own?'<span>'+label+'</span>':'<button class="rotation-reset" data-action="reset-rotation" aria-label="Zur Vorderansicht"><span id="rotation-value">'+Math.round(normalizedAngle(angle))+'°</span>'+ico("rotate")+'</button>')+button("right","rotate","Nach rechts drehen",'data-dir="1"')+'</div>'+(!own?'<p class="rotation-hint">Mit dem Finger frei drehen</p>':'');
 }
 function wheelHTML(cat){
   if(!cat)return '<div class="wheel-spacer"></div>';
@@ -123,11 +160,11 @@ function renderStudio(){
  const pageCount=Math.max(1,Math.ceil(state.activeCats.length/4)),show=state.activeCats.slice(wheelPage*4,wheelPage*4+4),key=currentView()[0],selected=pieces();
  let active=selected.find(i=>i.id===fitId),p=active?pos(active):null;
  const wheelArea='<div class="wheel-rail left">'+wheelHTML(show[0])+wheelHTML(show[1])+'</div><div class="model-column">'+modelHTML()+'</div><div class="wheel-rail right">'+wheelHTML(show[2])+wheelHTML(show[3])+'</div>';
- return '<div class="page-heading studio-heading"><div><h1>Outfit Studio</h1><p class="muted">'+(selected.length?selected.length+' ausgewählt':'Dein digitaler Kleiderschrank')+'</p></div><button class="btn secondary" data-action="categories">'+ico("sliders")+' Kategorien <span class="small-count">'+state.activeCats.length+'</span></button></div><section class="studio-panel"><div class="studio-grid">'+wheelArea+'</div>'+(key!=="front"?'<p class="studio-note">Weitere Körperansicht · Kleider-Collage nur von vorne.</p>':'<p class="studio-note">'+(state.activeCats.length?'Wische auf den Rädern oder ziehe ein Teil auf die Person.':'Wähle bis zu zehn Kategorien für dein Outfit.')+'</p>')+(pageCount>1?'<div class="wheel-pages">'+button("left","wheel-page","Vorherige Kategorien",'data-dir="-1"')+'<span>Kategorien '+(wheelPage*4+1)+'–'+Math.min(state.activeCats.length,wheelPage*4+4)+' von '+state.activeCats.length+'</span>'+button("right","wheel-page","Nächste Kategorien",'data-dir="1"')+'</div>':'')+'</section><div class="studio-actions"><button class="btn secondary" data-action="shuffle" '+(!state.items.length?"disabled":"")+'>'+ico("shuffle")+' Mixen</button><button class="btn primary" data-action="save-outfit" '+(!selected.length?"disabled":"")+'>'+ico("outfits")+' Look speichern</button></div>'+(selected.length?'<div class="fit-panel"><div class="section-head"><h2>Look anpassen</h2><button class="small-link" data-action="clear-look">Alles abwählen</button></div><div class="fit-items">'+selected.map(i=>'<button class="fit-chip '+(i.id===fitId?'active':'')+'" data-action="fit-item" data-id="'+esc(i.id)+'">'+thumb(i)+'<span>'+esc(i.category)+'</span></button>').join("")+'</div>'+(active&&p?'<div class="fit-adjust"><p class="muted">Ziehe das Teil auf dem Foto an die richtige Stelle.</p><div class="fit-range"><label>Breite <input type="range" min="8" max="105" value="'+p.w+'" data-fit-size="w" aria-label="Breite"></label><label>Höhe <input type="range" min="5" max="100" value="'+p.h+'" data-fit-size="h" aria-label="Höhe"></label></div><div class="row-wrap"><button class="btn small" data-action="fit-reset">Position zurücksetzen</button><button class="btn small primary" data-action="fit-done">Fertig</button></div></div>':'')+'</div>':'')+(!state.items.length?'<div class="compact-empty">'+ico("scan")+'<div><h3>Dein Schrank ist noch leer</h3><p class="muted">Fotografiere dein erstes Kleidungsstück.</p></div><button class="btn primary small" data-action="add-item">'+ico("plus")+' Scannen</button></div>':'')+'<p class="subtle-text">Vorschau als 2D-Collage, keine automatische virtuelle Anprobe. Körpermaße bleiben lokal gespeichert.</p>';
+ return '<div class="page-heading studio-heading"><div><h1>Outfit Studio</h1><p class="muted">'+(selected.length?selected.length+' ausgewählt':'Dein digitaler Kleiderschrank')+'</p></div><button class="btn secondary" data-action="categories">'+ico("sliders")+' Kategorien <span class="small-count">'+state.activeCats.length+'</span></button></div><section class="studio-panel"><div class="studio-grid">'+wheelArea+'</div>'+('<p id="studio-note" class="studio-note">'+esc(studioNote())+'</p>')+(pageCount>1?'<div class="wheel-pages">'+button("left","wheel-page","Vorherige Kategorien",'data-dir="-1"')+'<span>Kategorien '+(wheelPage*4+1)+'–'+Math.min(state.activeCats.length,wheelPage*4+4)+' von '+state.activeCats.length+'</span>'+button("right","wheel-page","Nächste Kategorien",'data-dir="1"')+'</div>':'')+'</section><div class="studio-actions"><button class="btn secondary" data-action="shuffle" '+(!state.items.length?"disabled":"")+'>'+ico("shuffle")+' Mixen</button><button class="btn primary" data-action="save-outfit" '+(!selected.length?"disabled":"")+'>'+ico("outfits")+' Look speichern</button></div>'+(selected.length?'<div class="fit-panel"><div class="section-head"><h2>Look anpassen</h2><button class="small-link" data-action="clear-look">Alles abwählen</button></div><div class="fit-items">'+selected.map(i=>'<button class="fit-chip '+(i.id===fitId?'active':'')+'" data-action="fit-item" data-id="'+esc(i.id)+'">'+thumb(i)+'<span>'+esc(i.category)+'</span></button>').join("")+'</div>'+(active&&p?'<div class="fit-adjust"><p class="muted">Ziehe das Teil auf der Vorderansicht an die richtige Stelle.</p><div class="fit-range"><label>Breite <input type="range" min="8" max="105" value="'+p.w+'" data-fit-size="w" aria-label="Breite"></label><label>Höhe <input type="range" min="5" max="100" value="'+p.h+'" data-fit-size="h" aria-label="Höhe"></label></div><div class="row-wrap"><button class="btn small" data-action="fit-reset">Position zurücksetzen</button><button class="btn small primary" data-action="fit-done">Fertig</button></div></div>':'')+'</div>':'')+(!state.items.length?'<div class="compact-empty">'+ico("scan")+'<div><h3>Dein Schrank ist noch leer</h3><p class="muted">Fotografiere dein erstes Kleidungsstück.</p></div><button class="btn primary small" data-action="add-item">'+ico("plus")+' Scannen</button></div>':'')+'<p class="subtle-text">Drehbare 3D-Figur; eigene Kleidungsfotos werden vorne als anpassbare 2D-Collage angezeigt.</p>';
 }
 function chooseCategories(){
  let draft=new Set(state.activeCats);
- showModal('<div class="modal-inner"><div class="modal-head"><h2>Kategorien auswählen</h2>'+button("close","close-modal","Schließen")+'</div><p class="muted">Wähle bis zu 10 Kategorien. Vier Räder sind gleichzeitig sichtbar.</p><div id="cat-count" class="selected-count">'+draft.size+' / 10 ausgewählt</div><div class="category-picker">'+groups.map(([group,cats])=>'<div class="category-group"><h3>'+esc(group)+'</h3>'+cats.map(cat=>'<label class="category-option"><input type="checkbox" value="'+esc(cat)+'" '+(draft.has(cat)?"checked":"")+' class="cat-pick"><span>'+esc(cat)+'</span><small>'+state.items.filter(i=>i.category===cat).length+' Stück</small></label>').join("")+'</div>').join("")+'</div><button class="btn primary" data-action="apply-categories">Übernehmen</button></div>');
+ showModal('<div class="modal-inner"><div class="modal-head"><h2>Kategorien auswählen</h2>'+button("close","close-modal","Schließen")+'</div><p class="muted">Wähle bis zu 10 Kategorien. Vier Räder sind gleichzeitig sichtbar.</p><div class="search-box">'+ico("search")+'<input type="search" id="category-search" placeholder="Kategorie suchen" aria-label="Kategorie suchen"></div><div id="cat-count" class="selected-count">'+draft.size+' / 10 ausgewählt</div><div class="category-picker">'+groups.map(([group,cats])=>'<div class="category-group"><h3>'+esc(group)+'</h3>'+cats.map(cat=>'<label class="category-option" data-category-label="'+esc(cat)+'"><input type="checkbox" value="'+esc(cat)+'" '+(draft.has(cat)?"checked":"")+' class="cat-pick"><span>'+esc(cat)+'</span><small>'+state.items.filter(i=>i.category===cat).length+' Stück</small></label>').join("")+'</div>').join("")+'</div><button class="btn primary" data-action="apply-categories">Übernehmen</button></div>');
 }
 function applyPiece(id){
  const i=getItem(id);if(!i)return;
@@ -149,13 +186,22 @@ function shuffle(){
  for(const cat of state.activeCats){let arr=state.items.filter(i=>i.category===cat);if(arr.length){let i=arr[Math.floor(Math.random()*arr.length)];state.selected[cat]=i.id;wheelCandidate[cat]=i.id;if(!state.positions[i.id])state.positions[i.id]=defaultPos(i);}}
  angle=0;fitId=null;persist();render();toast("Neuer Look gemixt");
 }
+function catalogCards(q,limit=12,action="catalog-add"){
+ const results=searchCatalog(q,limit);
+ return results.length?results.map(e=>'<button type="button" class="catalog-result" data-action="'+action+'" data-category="'+esc(e.category)+'" data-type="'+esc(e.name)+'"><span><strong>'+esc(e.name)+'</strong><small>'+esc(e.name===e.category?e.group:e.category)+'</small></span>'+ico(action==="catalog-pick"?"check":"plus")+'</button>').join(""):'<p class="muted catalog-no-match">Keine passende Kleidungsart. Nutze „Sonstiges“ oder einen eigenen Namen.</p>';
+}
+function showCatalog(q=""){
+ showModal('<div class="modal-inner"><div class="modal-head"><h2>Kleidungsarten entdecken</h2>'+button("close","close-modal","Schließen")+'</div><p class="muted">Finde eine Kleidungsart und fotografiere dann dein eigenes Teil. Keine Beispielkleidung wird gespeichert.</p><div class="search-box">'+ico("search")+'<input type="search" id="catalog-search" value="'+esc(q)+'" placeholder="z. B. Bomberjacke, Sneaker, Bluse" aria-label="Kleidungsarten suchen"></div><p class="subtle-text">'+catalogEntries.length+' Kleidungsarten · '+categories.length+' Kategorien</p><div id="catalog-results" class="catalog-list">'+catalogCards(q,q?60:100)+'</div></div>');
+}
 function renderCloset(){
  const available=unique(state.items.map(i=>i.category));
- return '<div class="page-heading"><div><h1>Mein Schrank</h1><p class="muted">'+state.items.length+' Kleidungsstück'+(state.items.length===1?'':'e')+'</p></div><button class="btn primary" data-action="add-item">'+ico("scan")+' Scannen</button></div><div class="search-box">'+ico("search")+'<input id="search" type="search" value="'+esc(query)+'" placeholder="Kleidungsstück oder Marke suchen" aria-label="Kleidungsstück suchen"></div><div class="filter-row">'+[["all","Alle"],["favorites","Favoriten"],...available.map(c=>[c,c])].map(([k,l])=>'<button class="pill '+(catFilter===k?'active':'')+'" data-filter="'+esc(k)+'">'+esc(l)+'</button>').join("")+'</div><div id="wardrobe-results">'+renderWardrobeResults()+'</div>';
+ return '<div class="page-heading"><div><h1>Mein Schrank</h1><p class="muted">'+state.items.length+' Kleidungsstück'+(state.items.length===1?'':'e')+'</p></div><button class="btn primary" data-action="add-item">'+ico("scan")+' Scannen</button></div><div class="wardrobe-search"><div class="search-box">'+ico("search")+'<input id="search" type="search" value="'+esc(query)+'" placeholder="Kleidungsart, Name oder Marke suchen" aria-label="Kleidungsstück suchen"></div><button class="btn secondary catalog-link" data-action="catalog">'+ico("search")+' Kleidungsarten</button></div><div class="filter-row">'+[["all","Alle"],["favorites","Favoriten"],...available.map(c=>[c,c])].map(([k,l])=>'<button class="pill '+(catFilter===k?'active':'')+'" data-filter="'+esc(k)+'">'+esc(l)+'</button>').join("")+'</div><div id="wardrobe-results">'+renderWardrobeResults()+'</div>';
 }
 function renderWardrobeResults(){
- let items=state.items.filter(i=>(catFilter==="all"||catFilter==="favorites"&&i.favorite||i.category===catFilter)&&(!query||[i.name,i.category,i.brand,i.size].join(" ").toLowerCase().includes(query.toLowerCase())));
- return items.length?'<div class="wardrobe-grid">'+items.map(i=>'<article class="garment"><button class="garment-main" data-action="edit-item" data-id="'+esc(i.id)+'">'+thumb(i)+'<div class="garment-info"><h3>'+esc(i.name)+'</h3><span>'+esc(i.category)+(i.brand?' · '+esc(i.brand):'')+'</span></div></button><button class="fav '+(i.favorite?'is-fav':'')+'" data-action="toggle-fav" data-id="'+esc(i.id)+'" aria-label="'+(i.favorite?'Favorit entfernen':'Favorit speichern')+'">'+ico("outfits")+'</button></article>').join("")+'<button class="new-tile" data-action="add-item" data-category="'+esc(categories.includes(catFilter)?catFilter:"")+'">'+ico("plus")+'<span>Neues Teil</span></button></div>':'<div class="empty-state">'+ico("hanger")+'<h2>'+(query?'Nichts gefunden':'Deine eigene Garderobe')+'</h2><p class="muted">'+(query?'Versuche einen anderen Suchbegriff.':'Keine vorgegebenen Kleidungsstücke. Fotografiere deine eigenen Sachen und sortiere sie ein.')+'</p><button class="btn primary" data-action="add-item" data-category="'+esc(categories.includes(catFilter)?catFilter:"")+'">'+ico("camera")+' Erstes Teil hinzufügen</button></div>';
+ let items=state.items.filter(i=>(catFilter==="all"||catFilter==="favorites"&&i.favorite||i.category===catFilter)&&(!query||matchText(query,[i.name,i.category,i.type,i.brand,i.size].join(" "))));
+ const list=items.length?'<div class="wardrobe-grid">'+items.map(i=>'<article class="garment"><button class="garment-main" data-action="edit-item" data-id="'+esc(i.id)+'">'+thumb(i)+'<div class="garment-info"><h3>'+esc(i.name)+'</h3><span>'+esc(i.type||i.category)+(i.brand?' · '+esc(i.brand):'')+'</span></div></button><button class="fav '+(i.favorite?'is-fav':'')+'" data-action="toggle-fav" data-id="'+esc(i.id)+'" aria-label="'+(i.favorite?'Favorit entfernen':'Favorit speichern')+'">'+ico("outfits")+'</button></article>').join("")+'<button class="new-tile" data-action="add-item" data-category="'+esc(categories.includes(catFilter)?catFilter:"")+'">'+ico("plus")+'<span>Neues Teil</span></button></div>':'<div class="empty-state">'+ico("hanger")+'<h2>'+(query?'Nichts im Schrank gefunden':'Deine eigene Garderobe')+'</h2><p class="muted">'+(query?'Passende Kleidungsarten kannst du unten auswählen und hinzufügen.':'Keine vorgegebenen Kleidungsstücke. Fotografiere deine eigenen Sachen und sortiere sie ein.')+'</p><button class="btn primary" data-action="add-item" data-category="'+esc(categories.includes(catFilter)?catFilter:"")+'">'+ico("camera")+' Teil hinzufügen</button></div>';
+ const suggestions=query?'<section class="settings-card catalog-suggestions"><div class="section-head"><h2>Passende Kleidungsarten</h2><button class="small-link" data-action="catalog">Alle ansehen</button></div><div class="catalog-list">'+catalogCards(query,6)+'</div></section>':"";
+ return list+suggestions;
 }
 function renderOutfits(){
  return '<div class="page-heading"><div><h1>Meine Outfits</h1><p class="muted">'+state.outfits.length+' gespeicherte Looks</p></div><button class="btn primary" data-nav="studio">'+ico("plus")+' Neuer Look</button></div>'+(state.outfits.length?'<div class="outfit-grid">'+state.outfits.map(o=>{
@@ -163,29 +209,37 @@ function renderOutfits(){
    return '<article class="outfit-card"><button class="garment-main" data-action="open-outfit" data-id="'+esc(o.id)+'" aria-label="'+esc(o.name)+' öffnen"><div class="outfit-collage">'+Array.from({length:Math.min(4,Math.max(1,list.length))},(_,j)=>thumb(list[j])).join("")+'</div><div class="outfit-info"><h3>'+esc(o.name)+'</h3><p class="muted">'+list.length+' Teile · '+new Date(o.date).toLocaleDateString("de-DE")+'</p></div></button><div class="outfit-actions"><button class="btn small secondary" data-action="open-outfit" data-id="'+esc(o.id)+'">Öffnen</button>'+button("trash","delete-outfit","Outfit löschen",'data-id="'+esc(o.id)+'"')+'</div></article>'
  }).join("")+'</div>':'<div class="empty-state">'+ico("outfits")+'<h2>Deine Lieblingslooks</h2><p class="muted">Speichere ein Outfit im Studio, um es jederzeit wieder aufzurufen.</p><button class="btn primary" data-nav="studio">Outfit zusammenstellen</button></div>');
 }
+function avatarOptions(key,choices,value){return '<label class="field"><span>'+({tone:"Hautton",hair:"Haarfarbe",build:"Silhouette"}[key])+'</span><select data-avatar="'+key+'">'+choices.map(([v,l])=>'<option value="'+v+'" '+(v===value?'selected':'')+'>'+l+'</option>').join("")+'</select></label>'}
+function avatarForm(){const a=state.profile.avatar;return '<div class="form-grid avatar-options">'+avatarOptions("tone",[["porcelain","Hell"],["warm","Warm"],["olive","Olive"],["deep","Dunkel"],["ebony","Sehr dunkel"]],a.tone)+avatarOptions("hair",[["espresso","Dunkelbraun"],["black","Schwarz"],["chestnut","Braun"],["blonde","Blond"],["auburn","Kupfer"]],a.hair)+avatarOptions("build",[["slim","Schmal"],["balanced","Mittel"],["full","Breiter"]],a.build)+'</div><p class="subtle-text">Die Figur ist stilisiert. Körpergröße und Gewicht werden separat gespeichert und bestimmen nicht automatisch die Figur.</p>'}
 function renderProfile(){
  const p=state.profile,photo=p.photos.front;
- return '<div class="page-heading"><div><h1>Mein Profil</h1><p class="muted">Alles bleibt auf deinem Gerät.</p></div></div><section class="settings-card person-card"><div class="profile-heading">'+(photo?'<img class="profile-avatar" src="'+esc(photo)+'" alt="Profilfoto">':'<div class="profile-avatar">'+ico("profile")+'</div>')+'<div><h2>'+esc(p.name||"Dein Profil")+'</h2><p class="muted">'+(p.height?p.height+' cm':'Körpergröße optional')+(p.weight?' · '+p.weight+' kg':'')+'</p></div></div><div class="form-grid"><label class="field wide"><span>Name</span><input id="profile-name" data-profile="name" maxlength="40" value="'+esc(p.name)+'" placeholder="Dein Name"></label><label class="field"><span>Körpergröße (cm)</span><input id="profile-height" data-profile="height" type="number" inputmode="decimal" min="50" max="260" step="0.1" value="'+esc(p.height)+'" placeholder="170"></label><label class="field"><span>Gewicht (kg)</span><input id="profile-weight" data-profile="weight" type="number" inputmode="decimal" min="1" max="500" step="0.1" value="'+esc(p.weight)+'" placeholder="65"></label><label class="field wide"><span>Konfektionsgröße (optional)</span><input id="profile-size" data-profile="size" maxlength="20" value="'+esc(p.size)+'" placeholder="z. B. M / 38"></label></div><button class="btn primary" data-action="save-profile">'+ico("check")+' Profil speichern</button></section><section class="settings-card"><div class="section-head"><h2>Meine Person</h2></div><div class="person-mode"><button class="mode-card '+(p.mode==="reference"?'active':'')+'" data-action="use-reference"><img src="model-front.jpg" alt="Studio-Referenz"><span>Studio-Referenz</span></button><button class="mode-card '+(p.mode==="own"?'active':'')+'" data-action="use-own">'+(photo?'<img src="'+esc(photo)+'" alt="Mein Foto">':'<div class="mode-placeholder">'+ico("camera")+'</div>')+'<span>Eigene Fotos</span></button></div><p class="muted">Fotografiere dich in normaler, möglichst körpernaher Kleidung, ganz von Kopf bis Fuß, vor einer ruhigen Wand. Du kannst bis zu vier Ansichten hinterlegen.</p><div class="body-photo-grid">'+views.map(([key,label])=>'<div class="body-photo-card"><button class="body-photo" data-action="body-photo" data-view="'+key+'" style="'+(p.photos[key]?'background-image:url('+esc(p.photos[key])+')':'')+'">'+(!p.photos[key]?ico("camera"):'')+'</button><div class="body-photo-label"><span>'+label+'</span>'+(p.photos[key]?button("trash","delete-body-photo",label+" löschen",'data-view="'+key+'"','mini-icon'):'')+'</div></div>').join("")+'</div><p class="subtle-text">Eigene Seiten- und Rückansichten werden nur angezeigt, wenn du diese Fotos selbst hinzufügst. Die Maßangaben verformen das Foto nicht.</p></section><section class="settings-card"><h2>App-Updates</h2><p id="update-status" class="muted">Version '+APP_VERSION+(updateAvailable?' · Update verfügbar':'')+'</p><button class="btn primary" data-action="check-update">'+ico("download")+' Nach Updates suchen</button></section><section class="settings-card"><h2>Datenschutz & Sicherung</h2><p class="muted">Deine Bilder, Körperdaten und Outfits werden ausschließlich lokal auf diesem Gerät gespeichert.</p><div class="row-wrap"><button class="btn secondary" data-action="export">'+ico("download")+' Exportieren</button><button class="btn secondary" data-action="import">'+ico("upload")+' Importieren</button></div><input id="import-file" class="hidden" type="file" accept=".json,application/json"></section>';
+ return '<div class="page-heading"><div><h1>Mein Profil</h1><p class="muted">Alles bleibt auf deinem Gerät.</p></div></div><section class="settings-card person-card"><div class="profile-heading">'+(photo?'<img class="profile-avatar" src="'+esc(photo)+'" alt="Profilfoto">':'<div class="profile-avatar">'+ico("profile")+'</div>')+'<div><h2>'+esc(p.name||"Dein Profil")+'</h2><p class="muted">'+(p.height?p.height+' cm':'Körpergröße optional')+(p.weight?' · '+p.weight+' kg':'')+'</p></div></div><div class="form-grid"><label class="field wide"><span>Name</span><input id="profile-name" data-profile="name" maxlength="40" value="'+esc(p.name)+'" placeholder="Dein Name"></label><label class="field"><span>Körpergröße (cm)</span><input id="profile-height" data-profile="height" type="number" inputmode="decimal" min="50" max="260" step="0.1" value="'+esc(p.height)+'" placeholder="170"></label><label class="field"><span>Gewicht (kg)</span><input id="profile-weight" data-profile="weight" type="number" inputmode="decimal" min="1" max="500" step="0.1" value="'+esc(p.weight)+'" placeholder="65"></label><label class="field wide"><span>Konfektionsgröße (optional)</span><input id="profile-size" data-profile="size" maxlength="20" value="'+esc(p.size)+'" placeholder="z. B. M / 38"></label></div><button class="btn primary" data-action="save-profile">'+ico("check")+' Profil speichern</button></section><section class="settings-card"><div class="section-head"><h2>Mein Avatar</h2></div><div class="person-mode"><button class="mode-card '+(p.mode==="reference"?'active':'')+'" data-action="use-reference"><img src="avatar-preview.jpg" alt="Stilisierte Figur"><span>3D-Avatar</span></button><button class="mode-card '+(p.mode==="own"?'active':'')+'" data-action="use-own">'+(photo?'<img src="'+esc(photo)+'" alt="Mein Foto">':'<div class="mode-placeholder">'+ico("camera")+'</div>')+'<span>Eigene Fotos</span></button></div>'+avatarForm()+'<button class="btn secondary" data-action="show-avatar">'+ico("rotate")+' Avatar im Studio ansehen</button></section><section class="settings-card"><div class="section-head"><h2>Meine Körperfotos</h2><span class="photo-progress">'+Object.keys(p.photos).length+' / 4</span></div><p class="muted">Vier Ganzkörperfotos dienen als persönliche Referenz. Wähle eine Ansicht für genaue Aufnahmetipps.</p><div class="body-photo-grid">'+views.map(([key,label])=>'<div class="body-photo-card"><button class="body-photo" aria-label="'+label+' fotografieren" data-action="body-photo" data-view="'+key+'" style="'+(p.photos[key]?'background-image:url('+esc(p.photos[key])+')':'')+'">'+(!p.photos[key]?ico("camera"):'')+'</button><div class="body-photo-label"><span>'+label+'</span>'+(p.photos[key]?button("trash","delete-body-photo",label+" löschen",'data-view="'+key+'"','mini-icon'):'')+'</div></div>').join("")+'</div><p class="subtle-text">Immer dieselbe Wand, Kameraentfernung und Beleuchtung. Normale, eng anliegende Kleidung reicht. Fotos ergeben keine automatische 3D-Rekonstruktion; der Avatar ist unabhängig frei drehbar.</p></section><section class="settings-card"><h2>App-Updates</h2><p id="update-status" class="muted">Version '+APP_VERSION+(updateAvailable?' · Update verfügbar':'')+'</p><button class="btn primary" data-action="check-update">'+ico("download")+' Nach Updates suchen</button></section><section class="settings-card"><h2>Datenschutz & Sicherung</h2><p class="muted">Deine Bilder, Körperdaten und Outfits werden ausschließlich lokal auf diesem Gerät gespeichert.</p><div class="row-wrap"><button class="btn secondary" data-action="export">'+ico("download")+' Exportieren</button><button class="btn secondary" data-action="import">'+ico("upload")+' Importieren</button></div><input id="import-file" class="hidden" type="file" accept=".json,application/json"></section>';
 }
 function personSettings(){
- showModal('<div class="modal-inner"><div class="modal-head"><h2>Person wählen</h2>'+button("close","close-modal","Schließen")+'</div><button class="person-option" data-action="person-reference"><img src="model-front.jpg" alt=""><span><strong>Studio-Referenz</strong><small>Vier echte Fotoansichten</small></span>'+ico("right")+'</button><button class="person-option" data-action="person-own">'+(state.profile.photos.front?'<img src="'+esc(state.profile.photos.front)+'" alt="">':'<span class="mode-placeholder">'+ico("camera")+'</span>')+'<span><strong>Meine Fotos</strong><small>Eigenes Ganzkörperfoto verwenden</small></span>'+ico("right")+'</button><button class="btn secondary" data-action="go-profile">'+ico("profile")+' Profil bearbeiten</button></div>');
+ showModal('<div class="modal-inner"><div class="modal-head"><h2>Person wählen</h2>'+button("close","close-modal","Schließen")+'</div><button class="person-option" data-action="person-reference"><img src="avatar-preview.jpg" alt=""><span><strong>3D-Avatar</strong><small>Frei um 360° drehen</small></span>'+ico("right")+'</button><button class="person-option" data-action="person-own">'+(state.profile.photos.front?'<img src="'+esc(state.profile.photos.front)+'" alt="">':'<span class="mode-placeholder">'+ico("camera")+'</span>')+'<span><strong>Meine Fotos</strong><small>Bis zu vier persönliche Fotoansichten</small></span>'+ico("right")+'</button>'+avatarForm()+'<button class="btn secondary" data-action="go-profile">'+ico("profile")+' Profil & Körperfotos</button></div>');
 }
+function photoInstructions(key){const g=photoGuides[key];return '<div class="guide-hero"><div class="guide-image"><img src="pose-'+key+'.jpg" alt="Beispiel für die Aufnahme '+esc(g.title)+'"></div><div><h3>'+esc(g.title)+'</h3><p>'+esc(g.pose)+'</p></div></div><ol class="guide-steps"><li>Stelle dich vor eine leere, gut beleuchtete Wand.</li><li>Trage normale, möglichst körpernahe Kleidung. Bedecke dich so, wie du dich wohlfühlst.</li><li>Halte die Kamera gerade auf etwa Brust- bis Hüfthöhe und mit genug Abstand, sodass Kopf und Füße komplett im Bild sind.</li><li>Nutze dieselbe Kameraposition, dasselbe Licht und dieselbe Entfernung für alle vier Ansichten.</li></ol>'}
 function bodyPhotoDialog(key){
- photoTarget=key;
- showModal('<div class="modal-inner"><div class="modal-head"><h2>'+esc(views.find(v=>v[0]===key)?.[1]||"Körper")+' fotografieren</h2>'+button("close","close-modal","Schließen")+'</div><p class="muted">Ganzkörperfoto in normaler Kleidung aufnehmen oder aus der Galerie auswählen. Am besten mit etwas Abstand und geradem Kamerawinkel.</p><div class="upload-buttons"><button class="btn primary" data-action="body-camera">'+ico("camera")+' Kamera</button><button class="btn secondary" data-action="body-gallery">'+ico("image")+' Galerie</button></div><input id="body-camera" class="hidden" type="file" accept="image/*" capture="user"><input id="body-gallery" class="hidden" type="file" accept="image/*"></div>');
+ photoTarget=key;const n=views.findIndex(v=>v[0]===key)+1;
+ showModal('<div class="modal-inner"><div class="modal-head"><h2>Körperfoto · '+esc(photoGuides[key].title)+'</h2>'+button("close","close-modal","Schließen")+'</div><div class="photo-guide-nav">'+views.map(([k,label],j)=>'<button type="button" class="pill '+(k===key?'active':'')+'" data-action="body-photo" data-view="'+k+'">'+(state.profile.photos[k]?ico("check"):'')+esc(label)+'</button>').join("")+'</div>'+photoInstructions(key)+'<p class="muted">Aufnahme '+n+' von 4 · Du kannst auch ein passendes vorhandenes Foto auswählen.</p><div class="upload-buttons"><button class="btn primary" data-action="body-camera">'+ico("camera")+' Kamera</button><button class="btn secondary" data-action="body-gallery">'+ico("image")+' Galerie</button></div><input id="body-camera" class="hidden" type="file" accept="image/*" capture="environment"><input id="body-gallery" class="hidden" type="file" accept="image/*"></div>');
 }
-function editModal(category="",id=""){
- let i=id?getItem(id):null;modalData={id:i?.id||null,name:i?.name||"",category:i?.category||(categories.includes(category)?category:"T-Shirt"),brand:i?.brand||"",size:i?.size||"",color:i?.color||"#8f968a",photo:i?.photo||"",original:i?.original||i?.photo||"",cutout:i?.cutout||"",useCutout:!!i?.useCutout,threshold:i?.threshold||42,favorite:!!i?.favorite,scanMessage:""};
+function editModal(category="",id="",type=""){
+ let i=id?getItem(id):null;modalData={id:i?.id||null,name:i?.name||type||"",category:i?.category||(categories.includes(category)?category:"T-Shirt"),type:i?.type||type||"",brand:i?.brand||"",size:i?.size||"",color:i?.color||"#8f968a",photo:i?.photo||"",original:i?.original||i?.photo||"",cutout:i?.cutout||"",useCutout:!!i?.useCutout,threshold:i?.threshold||42,favorite:!!i?.favorite,scanMessage:""};
  drawEditModal();
+}
+function garmentGuide(cat){
+ const group=groupFor(cat);
+ const specific=cat==="Schuhe"?"Stelle beide Schuhe nebeneinander, mit den Spitzen nach vorne. Fotografiere sie von oben oder leicht schräg, ohne dass sie sich überdecken.":cat==="Tasche"?"Lege die Tasche frontal hin und richte Henkel und Träger gerade aus.":group==="Unterteile"?"Lege die Hose oder den Rock glatt hin. Beine nicht übereinanderlegen, Bund und Saum müssen vollständig sichtbar sein.":group==="Jacken"||group==="Oberteile"||group==="Kleider & Einteiler"?"Lege das Kleidungsstück mit der Vorderseite nach oben hin. Breite Ärmel aus, schließe bei Bedarf Knöpfe oder Reißverschluss und streiche Falten glatt.":"Lege das Teil vollständig und ohne Überlappungen auf die Fläche.";
+ return '<div class="scan-guide"><div class="guide-title">'+ico("scan")+'<h3>So gelingt dein Scan</h3></div><ol class="guide-steps"><li>Wähle eine einfarbige Fläche, die sich farblich deutlich von der Kleidung abhebt.</li><li id="garment-specific-tip">'+esc(specific)+'</li><li>Fotografiere möglichst senkrecht von oben. Lasse um das Teil rundherum etwas freien Rand.</li><li>Nutze gleichmäßiges Licht ohne harte Schatten. Halte die Kamera ruhig und achte darauf, dass nichts abgeschnitten ist.</li></ol><p class="subtle-text">Die App versucht, den Hintergrund zu entfernen. Marke und Kleidungsart wählst du selbst.</p></div>';
 }
 function drawEditModal(){
  if(!modalData)return;
  const m=modalData;
- showModal('<form class="modal-inner" id="item-form"><div class="modal-head"><h2>'+(m.id?'Kleidungsstück bearbeiten':'Kleidungsstück scannen')+'</h2>'+button("close","close-modal","Schließen")+'</div><div id="upload-preview" class="upload-preview '+(m.photo?'checkerboard':'')+'">'+(m.photo?'<img src="'+esc(m.photo)+'" alt="Kleidungsfoto">':'<div class="scan-placeholder">'+ico("scan")+'<strong>Kleidung fotografieren</strong><p class="muted">Lege das Teil flach auf einen einfarbigen, kontrastreichen Hintergrund.</p></div>')+'</div><div class="upload-buttons"><button type="button" class="btn primary" data-action="camera">'+ico("camera")+' Kamera</button><button type="button" class="btn secondary" data-action="gallery">'+ico("image")+' Galerie</button></div><input type="file" id="camera-input" class="hidden" accept="image/*" capture="environment"><input type="file" id="gallery-input" class="hidden" accept="image/*">'+(m.original?'<div class="scan-controls"><div class="section-head"><h3>Hintergrund freistellen</h3><button type="button" class="small-link" data-action="scan-again">'+ico("wand")+' Neu</button></div><div class="scan-toggle"><button type="button" class="pill '+(!m.useCutout?'active':'')+'" data-action="scan-original">Original</button><button type="button" class="pill '+(m.useCutout?'active':'')+'" data-action="scan-cutout">Freigestellt</button></div><label class="field">Stärke <input type="range" min="12" max="105" value="'+m.threshold+'" id="scan-threshold" aria-label="Freistellstärke"></label><p class="muted" id="scan-status">'+esc(m.scanMessage||"Die Kanten werden lokal erkannt. Stelle die Stärke bei Bedarf nach.")+'</p></div>':'')+'<div class="form-grid"><label class="field wide"><span>Name</span><input id="item-name" maxlength="70" value="'+esc(m.name)+'" placeholder="z. B. meine Jeans"></label><label class="field wide"><span>Kategorie</span><select id="item-category">'+groups.map(([group,cats])=>'<optgroup label="'+esc(group)+'">'+cats.map(c=>'<option '+(c===m.category?'selected':'')+'>'+esc(c)+'</option>').join("")+'</optgroup>').join("")+'</select></label><label class="field"><span>Marke (optional)</span><input id="item-brand" maxlength="60" value="'+esc(m.brand)+'" placeholder="Marke"></label><label class="field"><span>Größe</span><input id="item-size" maxlength="20" value="'+esc(m.size)+'" placeholder="M"></label></div><div class="modal-actions">'+(m.id?button("trash","delete-item","Kleidungsstück löschen",'data-id="'+esc(m.id)+'"'):'')+'<button type="submit" class="btn primary">'+ico("check")+' Speichern</button></div></form>');
+ showModal('<form class="modal-inner" id="item-form"><div class="modal-head"><h2>'+(m.id?'Kleidungsstück bearbeiten':'Kleidungsstück scannen')+'</h2>'+button("close","close-modal","Schließen")+'</div><div class="field catalog-field"><span>Kleidungsart suchen</span><div class="search-box">'+ico("search")+'<input id="item-type-search" type="search" value="'+esc(m.type)+'" placeholder="z. B. Bomberjacke, Sneaker" aria-label="Kleidungsart suchen"></div><div id="item-catalog-results" class="catalog-list hidden"></div></div><label class="field"><span>Kategorie</span><select id="item-category">'+groups.map(([group,cats])=>'<optgroup label="'+esc(group)+'">'+cats.map(c=>'<option '+(c===m.category?'selected':'')+'>'+esc(c)+'</option>').join("")+'</optgroup>').join("")+'</select></label>'+(!m.original?garmentGuide(m.category):'<details class="guide-details"><summary>Tipps für ein gutes Kleidungsfoto</summary>'+garmentGuide(m.category)+'</details>')+'<div id="upload-preview" class="upload-preview '+(m.photo?'checkerboard':'')+'">'+(m.photo?'<img src="'+esc(m.photo)+'" alt="Kleidungsfoto">':'<div class="scan-placeholder">'+ico("scan")+'<strong>Kleidung fotografieren</strong><p class="muted">Ganzes Kleidungsstück, mit freiem Rand.</p></div>')+'</div><div class="upload-buttons"><button type="button" class="btn primary" data-action="camera">'+ico("camera")+' Kamera</button><button type="button" class="btn secondary" data-action="gallery">'+ico("image")+' Galerie</button></div><input type="file" id="camera-input" class="hidden" accept="image/*" capture="environment"><input type="file" id="gallery-input" class="hidden" accept="image/*">'+(m.original?'<div class="scan-controls"><div class="section-head"><h3>Hintergrund freistellen</h3><button type="button" class="small-link" data-action="scan-again">'+ico("wand")+' Neu</button></div><div class="scan-toggle"><button type="button" class="pill '+(!m.useCutout?'active':'')+'" data-action="scan-original">Original</button><button type="button" class="pill '+(m.useCutout?'active':'')+'" data-action="scan-cutout">Freigestellt</button></div><label class="field">Stärke <input type="range" min="12" max="105" value="'+m.threshold+'" id="scan-threshold" aria-label="Freistellstärke"></label><p class="muted" id="scan-status">'+esc(m.scanMessage||"Die Kanten werden lokal erkannt. Stelle die Stärke bei Bedarf nach.")+'</p></div>':'')+'<div class="form-grid"><label class="field wide"><span>Name</span><input id="item-name" maxlength="70" value="'+esc(m.name)+'" placeholder="z. B. meine Jeans"></label><label class="field"><span>Marke (optional)</span><input id="item-brand" maxlength="60" value="'+esc(m.brand)+'" placeholder="Marke"></label><label class="field"><span>Größe</span><input id="item-size" maxlength="20" value="'+esc(m.size)+'" placeholder="M"></label></div><div class="modal-actions">'+(m.id?button("trash","delete-item","Kleidungsstück löschen",'data-id="'+esc(m.id)+'"'):'')+'<button type="submit" class="btn primary">'+ico("check")+' Speichern</button></div></form>');
 }
 function updateModalFields(){
  if(!modalData||!$("#item-name"))return;
- modalData.name=$("#item-name").value;modalData.category=$("#item-category").value;modalData.brand=$("#item-brand").value;modalData.size=$("#item-size").value;
+ modalData.name=$("#item-name").value;modalData.category=$("#item-category").value;modalData.type=$("#item-type-search").value.trim().slice(0,70);modalData.brand=$("#item-brand").value;modalData.size=$("#item-size").value;
 }
 function imageFrom(src){return new Promise((resolve,reject)=>{let img=new Image();img.onload=()=>resolve(img);img.onerror=()=>reject(Error("Bild konnte nicht geladen werden."));img.src=src})}
 async function compress(file,max=1200){
@@ -237,7 +291,7 @@ async function scanCurrent(auto=true){
 }
 function saveItem(){
  updateModalFields();let m=modalData;if(!m?.photo){toast("Bitte zuerst ein Kleidungsfoto hinzufügen.");return}
- let i={...m,id:m.id||uid(),name:m.name.trim()||[m.brand.trim(),m.category].filter(Boolean).join(" "),brand:m.brand.trim(),size:m.size.trim()};delete i.scanMessage;
+ let i={...m,id:m.id||uid(),name:m.name.trim()||[m.brand.trim(),m.type||m.category].filter(Boolean).join(" "),brand:m.brand.trim(),size:m.size.trim()};delete i.scanMessage;
  let idx=state.items.findIndex(x=>x.id===i.id);
  if(idx>=0){let prior=state.items[idx];state.items[idx]=i;if(prior.category!==i.category){if(state.selected[prior.category]===i.id)delete state.selected[prior.category];for(let o of state.outfits)if(o.pieces[prior.category]===i.id){delete o.pieces[prior.category];o.pieces[i.category]=i.id;o.activeCats=unique([...o.activeCats,i.category]).slice(0,10)}}}
  else state.items.unshift(i);
@@ -284,8 +338,17 @@ function bindStudioGestures(){
    });el.addEventListener("pointercancel",clear);el.addEventListener("lostpointercapture",clear);
  }
  const frame=$("#model-frame");if(!frame)return;let swipe=null;
- frame.addEventListener("pointerdown",e=>{if(e.target.closest(".garment-layer.editing"))return;swipe={x:e.clientX,y:e.clientY,id:e.pointerId};try{frame.setPointerCapture(e.pointerId)}catch{}});
- frame.addEventListener("pointerup",e=>{if(!swipe||swipe.id!==e.pointerId)return;let dx=e.clientX-swipe.x,dy=e.clientY-swipe.y;swipe=null;if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.3){suppressClickUntil=Date.now()+250;rotate(dx<0?1:-1)}});
+ frame.addEventListener("pointerdown",e=>{if(e.target.closest(".garment-layer.editing"))return;swipe={x:e.clientX,y:e.clientY,id:e.pointerId,angle};try{frame.setPointerCapture(e.pointerId)}catch{}});
+ frame.addEventListener("pointermove",e=>{
+  if(!swipe||swipe.id!==e.pointerId||ownMode())return;
+  const dx=e.clientX-swipe.x,dy=e.clientY-swipe.y;
+  if(!swipe.dragging&&Math.abs(dx)<5)return;
+  if(swipe.dragging||Math.abs(dx)>Math.abs(dy)*.8){swipe.dragging=true;setAvatarAngle(swipe.angle+dx*1.1);}
+ });
+ frame.addEventListener("pointerup",e=>{if(!swipe||swipe.id!==e.pointerId)return;let dx=e.clientX-swipe.x,dy=e.clientY-swipe.y,dragged=swipe.dragging;swipe=null;
+  if(ownMode()&&Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.3){suppressClickUntil=Date.now()+250;rotate(dx<0?1:-1)}
+  else if(dragged){if(nearFront(angle))setAvatarAngle(0);suppressClickUntil=Date.now()+250}
+ });
  frame.addEventListener("pointercancel",()=>swipe=null);
  for(const layer of $$(".garment-layer.editing")){
    let drag=null;
@@ -327,6 +390,7 @@ document.addEventListener("click",e=>{
  }
  case "wheel-page":wheelPage=clamp(wheelPage+Number(d.dir),0,Math.max(0,Math.ceil(state.activeCats.length/4)-1));render();break;
  case "rotate":rotate(Number(d.dir));break;
+ case "reset-rotation":goFront();break;
  case "cycle":cycle(d.category,Number(d.dir));break;
  case "apply-piece":applyPiece(d.id);break;
  case "remove-piece":removePiece(d.category);break;
@@ -339,12 +403,16 @@ document.addEventListener("click",e=>{
  case "person-reference":state.profile.mode="reference";angle=0;closeModal();persist();render();break;
  case "person-own":if(state.profile.photos.front){state.profile.mode="own";angle=0;closeModal();persist();render()}else{closeModal();changeView("profile");bodyPhotoDialog("front")}break;
  case "go-profile":closeModal();changeView("profile");break;
- case "use-reference":state.profile.mode="reference";angle=0;persist();render();toast("Studio-Referenz ausgewählt");break;
+ case "use-reference":state.profile.mode="reference";angle=0;persist();render();toast("3D-Avatar ausgewählt");break;
+ case "show-avatar":state.profile.mode="reference";angle=0;persist();changeView("studio");break;
  case "use-own":if(state.profile.photos.front){state.profile.mode="own";angle=0;persist();render();toast("Eigene Fotos ausgewählt")}else bodyPhotoDialog("front");break;
  case "body-photo":bodyPhotoDialog(d.view);break;
  case "body-camera":$("#body-camera")?.click();break;
  case "body-gallery":$("#body-gallery")?.click();break;
  case "delete-body-photo":if(confirm("Diese Körperansicht löschen?")){delete state.profile.photos[d.view];if(d.view==="front")state.profile.mode="reference";angle=0;persist();render();toast("Foto entfernt")}break;
+ case "catalog":showCatalog(query);break;
+ case "catalog-add":closeModal();editModal(d.category,"",d.type);break;
+ case "catalog-pick":if(modalData){const previousType=modalData.type;updateModalFields();modalData.category=d.category;modalData.type=d.type;if(!modalData.name.trim()||modalData.name.trim()===previousType)modalData.name=d.type;drawEditModal()}break;
  case "add-item":editModal(d.category||"");break;
  case "edit-item":editModal("",d.id);break;
  case "close-modal":closeModal();break;
@@ -367,6 +435,9 @@ document.addEventListener("click",e=>{
 document.addEventListener("input",e=>{
  let t=e.target;
  if(t.id==="search"){query=t.value;$("#wardrobe-results").innerHTML=renderWardrobeResults();return}
+ if(t.id==="catalog-search"){$("#catalog-results").innerHTML=catalogCards(t.value, t.value?60:100);return}
+ if(t.id==="category-search"){let hits=new Set(searchCatalog(t.value,400).map(e=>e.category));for(const l of $$("[data-category-label]"))l.hidden=!!t.value&&!hits.has(l.dataset.categoryLabel);for(const g of $$(".category-group"))g.hidden=Array.from(g.querySelectorAll("[data-category-label]")).every(l=>l.hidden);return}
+ if(t.id==="item-type-search"){const el=$("#item-catalog-results");el.innerHTML=catalogCards(t.value,8,"catalog-pick");el.classList.toggle("hidden",!t.value.trim());return}
  if(t.dataset.profile){state.profile[t.dataset.profile]=t.value;clearTimeout(profileTimer);profileTimer=setTimeout(persist,250);return}
  if(t.dataset.fitSize&&fitId){let i=getItem(fitId);if(i){let p={...pos(i),[t.dataset.fitSize]:Number(t.value)};state.positions[i.id]=p;const layer=$('[data-layer-id="'+i.id+'"]');if(layer)layer.style.setProperty("--"+t.dataset.fitSize,p[t.dataset.fitSize]+"%")}return}
  if(t.id==="scan-threshold"&&modalData)modalData.threshold=Number(t.value);
@@ -374,6 +445,8 @@ document.addEventListener("input",e=>{
 document.addEventListener("change",async e=>{
  const t=e.target;
  if(t.classList.contains("cat-pick")){let a=$$(".cat-pick:checked");if(a.length>10){t.checked=false;a=$$(".cat-pick:checked");toast("Maximal zehn Kategorien.")}$("#cat-count").textContent=a.length+" / 10 ausgewählt";return}
+ if(t.dataset.avatar){const k=t.dataset.avatar,values={tone:ClosetteAvatar.tones,hair:ClosetteAvatar.hairs,build:ClosetteAvatar.builds};if(values[k]&&Object.prototype.hasOwnProperty.call(values[k],t.value)){state.profile.avatar[k]=t.value;persist();if($("#avatar-host"))ClosetteAvatar.mount($("#avatar-host"),state.profile.avatar,angle)}return}
+ if(t.id==="item-category"&&modalData){updateModalFields();const tip=$("#garment-specific-tip");if(tip){const wrap=document.createElement("div");wrap.innerHTML=garmentGuide(modalData.category);tip.textContent=wrap.querySelector("#garment-specific-tip").textContent}return}
  if(t.dataset.profile){clearTimeout(profileTimer);state.profile[t.dataset.profile]=t.value;persist();return}
  if(t.dataset.fitSize){persist();return}
  if(t.id==="scan-threshold"&&modalData){modalData.threshold=Number(t.value);scanCurrent(false);return}
@@ -382,7 +455,7 @@ document.addEventListener("change",async e=>{
    try{updateModalFields();const target=modalData,original=await compress(t.files[0],1100);if(target!==modalData)return;target.original=original;target.photo=original;target.cutout="";target.useCutout=false;target.scanMessage="Konturen werden erkannt …";drawEditModal();await scanCurrent(true)}catch(err){toast(err.message||"Foto konnte nicht geladen werden.")}return;
  }
  if(t.id==="body-camera"||t.id==="body-gallery"){
-  if(!t.files?.[0])return;try{const key=photoTarget,photo=await compress(t.files[0],1500);state.profile.photos[key]=photo;if(key==="front")state.profile.mode="own";angle=0;closeModal();persist();render();toast("Körperfoto gespeichert")}catch(err){toast(err.message||"Foto konnte nicht geladen werden.")}return
+  if(!t.files?.[0])return;try{const key=photoTarget,photo=await compress(t.files[0],1500);state.profile.photos[key]=photo;angle=0;closeModal();persist();render();toast("Körperfoto gespeichert");const next=views.find(([k])=>!state.profile.photos[k]);if(next&&view==="profile")bodyPhotoDialog(next[0])}catch(err){toast(err.message||"Foto konnte nicht geladen werden.")}return
  }
  if(t.id==="import-file"){
   if(!t.files?.[0])return;try{const next=sanitize(JSON.parse(await t.files[0].text()));if(confirm("Sicherung importieren? Die derzeitigen Daten werden ersetzt.")){state=next;angle=0;wheelPage=0;wheelCandidate={};fitId=null;persist();render();toast("Sicherung importiert")}}catch(err){toast(err.message||"Sicherung ist ungültig.")}return
