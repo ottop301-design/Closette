@@ -218,10 +218,132 @@ function profilePantsRows(body,t,hip,knee,ankle,heel,toe,kind,item){
  }return smooth(rows)
 }
 function bounds(c){let d=c.getContext("2d",{willReadFrequently:true}).getImageData(0,0,c.width,c.height).data,l=c.width,r=0,t=c.height,b=0;for(let y=0;y<c.height;y+=2)for(let x=0;x<c.width;x+=2)if(d[(y*c.width+x)*4+3]>60){l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y)}return r>l&&b>t?[l,t,r+1,b+1]:null}
+// A single inverse deformation field for a frontal garment. All its panels
+// share the same texture coordinates. This avoids separate pasted sleeve/
+// chest rectangles and a hard waistband seam. Existing preview remains a
+// fallback if a garment's outline is too incomplete for the mesh.
+function solveTPS(pairs,scale,w,h){
+ const clean=[];
+ for(const p of pairs){if(!p[0].every(Number.isFinite)||!p[1].every(Number.isFinite))continue;
+  if(clean.some(q=>len(sub(q[0],p[0]))<scale*.017))continue;
+  clean.push(p)
+ }
+ if(clean.length<8)return null;
+ const n=clean.length,N=n+3,pts=clean.map(p=>mul(p[0],1/scale)),U=(a,b)=>{let r=(a[0]-b[0])**2+(a[1]-b[1])**2;return r*Math.log(r+1e-10)};
+ let m=Array.from({length:N},()=>new Float64Array(N+2));
+ for(let i=0;i<n;i++){for(let j=0;j<n;j++)m[i][j]=U(pts[i],pts[j])+(i===j?.000055:0);m[i][n]=m[n][i]=1;m[i][n+1]=m[n+1][i]=pts[i][0];m[i][n+2]=m[n+2][i]=pts[i][1];m[i][N]=clean[i][1][0]/w;m[i][N+1]=clean[i][1][1]/h}
+ for(let i=0;i<N;i++){let p=i;for(let j=i+1;j<N;j++)if(Math.abs(m[j][i])>Math.abs(m[p][i]))p=j;if(Math.abs(m[p][i])<1e-10)return null;[m[p],m[i]]=[m[i],m[p]];let div=m[i][i];for(let j=i;j<N+2;j++)m[i][j]/=div;for(let k=0;k<N;k++)if(k!==i){let f=m[k][i];if(Math.abs(f)>1e-12)for(let j=i;j<N+2;j++)m[k][j]-=f*m[i][j]}}
+ return (x,y)=>{const a=[x/scale,y/scale];let sx=m[n][N]+a[0]*m[n+1][N]+a[1]*m[n+2][N],sy=m[n][N+1]+a[0]*m[n+1][N+1]+a[1]*m[n+2][N+1];for(let i=0;i<n;i++){const k=U(a,pts[i]);sx+=k*m[i][N];sy+=k*m[i][N+1]}return [sx*w,sy*h]}
+}
+function sourceSection(im,center,n,guess){
+ const at=p=>{let x=Math.round(p[0]),y=Math.round(p[1]);return x>=0&&y>=0&&x<im.w&&y<im.h&&im.d[(y*im.w+x)*4+3]>100};
+ let r=[];for(let sign of [-1,1]){let end=0,miss=0,hit=false;for(let v=0;v<=guess*1.6;v+=Math.max(1,guess*.035)){if(at(add(center,mul(n,sign*v)))){end=v;hit=true;miss=0}else if(hit&&++miss>=3)break}r.push(clamp(end,guess*.35,guess*1.45))}
+ return [add(center,mul(n,-r[0])),add(center,mul(n,r[1]))]
+}
+function sourceArm(im,mapper,sign,long){
+ const row=mapper(.26),s=row[sign<0?0:1],points=[],limit=im.h*(long?.95:.53);
+ for(let y=0;y<limit;y+=Math.max(1,Math.floor(im.h/100)))for(let x=0;x<im.w;x+=Math.max(1,Math.floor(im.w/100))){
+  if(sign*(x-s[0])<im.w*.025||im.d[(y*im.w+x)*4+3]<170)continue;
+  let d=len(sub([x,y],s));points.push({p:[x,y],d})
+ }
+ if(points.length<8)return null;
+ points.sort((a,b)=>b.d-a.d);let far=points.slice(0,Math.max(5,Math.round(points.length*.085))).map(q=>q.p),end=[median(far.map(q=>q[0])),median(far.map(q=>q[1]))];
+ if(len(sub(end,s))<im.w*.07)return null;
+ const n=perp(unit(sub(end,s))),guess=Math.max(im.w*.065,Math.min(im.w*.13,im.h*.11));
+ return v=>sourceSection(im,lerp(s,end,v),n,guess*mix(1,.74,v))
+}
+function armPanel(body,t,ids,kind){
+ const short=kind==="tee",shoulder=t.P(ids[0]),elbow=t.P(ids[1]),wrist=t.ok(ids[2])?t.P(ids[2]):lerp(shoulder,elbow,2),dir=unit(sub(elbow,shoulder)),sr=t.sw*.16||t.L*.12,guess=Math.max(sr,t.L*.108);
+ let start=add(shoulder,mul(dir,-t.L*.15)),end=short?lerp(shoulder,elbow,.56):wrist,rs=[];
+ for(let j=0;j<=32;j++){
+  const v=j/32,p=short?lerp(start,end,v):armPath(start,elbow,end,true,v),q=short?lerp(start,end,Math.min(1,v+.025)):armPath(start,elbow,end,true,Math.min(1,v+.025)),prev=short?lerp(start,end,Math.max(0,v-.025)):armPath(start,elbow,end,true,Math.max(0,v-.025)),n=perp(unit(sub(q,prev))),r=guess*mix(1,.64,v);
+  if(v<.16)rs.push(section(p,n,r*(.48+.52*Math.sin(v/.16*Math.PI/2))));
+  else rs.push(contourRow(body,p,n,r,r*.65,r*1.18,t.L*.022))
+ }
+ return smooth(rs)
+}
+function alignSections(pairs,target,source,values,centers=true){
+ for(const f of values){const a=target[Math.round(f*(target.length-1))],b=source(f);if(!a||!b)continue;
+  // Orient each strip consistently: source and target sleeve strip normals
+  // may otherwise point in opposite directions after the sleeve drapes.
+  const ta=sub(a[1],a[0]),tb=sub(b[1],b[0]);let reverse=dot(ta,tb)<0;
+  if(centers&&Math.abs(ta[0])>Math.abs(ta[1])&&Math.abs(tb[0])>Math.abs(tb[1]))reverse=ta[0]*tb[0]<0;
+  pairs.push([a[0],b[reverse?1:0]],[a[1],b[reverse?0:1]]);
+  if(centers)pairs.push([mid(...a),mid(...b)])
+ }
+}
+function rgbaAt(im,x,y){
+ if(x<0||y<0||x>=im.w-1||y>=im.h-1)return null;
+ let X=Math.floor(x),Y=Math.floor(y),u=x-X,v=y-Y,i=(Y*im.w+X)*4,j=i+im.w*4,out=[];
+ for(let k=0;k<4;k++)out[k]=mix(mix(im.d[i+k],im.d[i+k+4],u),mix(im.d[j+k],im.d[j+k+4],u),v);
+ return out
+}
+function paintMesh(body,matte,im,material,pairs,real,open){
+ const b=bounds(matte);if(!b)return null;const [l,t,r,bot]=b,dw=r-l,dh=bot-t;
+ if(dw<6||dh<6)return null;
+ const warp=real?solveTPS(pairs,body.h,im.w,im.h):null;if(real&&!warp)return null;
+ const c=make(body.w,body.h),g=c.getContext("2d",{willReadFrequently:true}),mask=matte.getContext("2d",{willReadFrequently:true}).getImageData(l,t,dw,dh).data,out=g.createImageData(dw,dh),md=material.getContext("2d",{willReadFrequently:true}).getImageData(0,0,material.width,material.height).data;
+ let grid=[],cols=0,rows=0,step=5,known=0,total=0;
+ if(warp){cols=Math.ceil(dw/step)+1;rows=Math.ceil(dh/step)+1;for(let y=0;y<rows;y++)for(let x=0;x<cols;x++)grid.push(warp(l+x*step,t+y*step))}
+ for(let y=0;y<dh;y++)for(let x=0;x<dw;x++){
+  const i=(y*dw+x)*4,a=mask[i+3];if(!a)continue;total++;
+  let p=null;if(warp){const gx=x/step,gy=y/step,X=Math.floor(gx),Y=Math.floor(gy),u=gx-X,v=gy-Y,z=Y*cols+X,uv=lerp(lerp(grid[z],grid[z+1],u),lerp(grid[z+cols],grid[z+cols+1],u),v);p=rgbaAt(im,...uv)}
+  let mx=Math.min(material.width-1,Math.floor(x/dw*material.width)),my=Math.min(material.height-1,Math.floor(y/dh*material.height)),k=(my*material.width+mx)*4;
+  let alpha=p?clamp(p[3]/255,0,1):0;if(alpha>.70)known++;
+  // Reconstruct only tiny missing cloth edges from fabric, never the logo.
+  // An open jacket keeps its actual opening instead of becoming a vest.
+  if(open&&Math.abs(x/dw-.5)<.22&&y/dh<.97&&alpha<.45){out.data[i+3]=0;continue}
+  for(let j=0;j<3;j++)out.data[i+j]=Math.round(mix(md[k+j],p?.[j]??md[k+j],alpha));
+  out.data[i+3]=a
+ }
+ if(real&&known/Math.max(1,total)<.58)return null;
+ g.putImageData(out,l,t);return {canvas:c,bounds:bounds(c),approx:!real,mesh:true}
+}
+async function frontalMesh(body,t,item,key,im,real,rec,kind){
+ if(!["front","back"].includes(key)||!["tee","long","tank","jacket","pants","short","skirt","dress"].includes(kind))return null;
+ // A source photo with its original background is not a clothing texture.
+ if(real&&!rec?.useCutout&&!rec?.fit3d)return null;
+ const matte=make(body.w,body.h),g=matte.getContext("2d",{willReadFrequently:true}),pairs=[],material=await fabricSurface(item,192,320);
+ const addPanel=rs=>solidBand(g,rs,"#fff");
+ if(["tee","long","tank","jacket","dress"].includes(kind)){
+  let rs=torsoRows(body,t,key,kind,item),source=torsoSource(im,kind);
+  // Fill the shoulder bridge from each collar point to the actual high
+  // shoulder before the sleeve/torso curves merge. This is especially
+  // important in back photos where the scapulae otherwise remain bare.
+  if(["tee","long","jacket"].includes(kind)){
+   const shoulder=[t.P(11),t.P(12)].sort((a,b)=>a[0]-b[0]),collar=add(t.s,mul(t.d,-t.L*.20)),L=add(shoulder[0],mul(t.d,-t.L*.095)),R=add(shoulder[1],mul(t.d,-t.L*.095));
+   g.fillStyle="#fff";g.beginPath();g.moveTo(...add(collar,mul(t.n,-t.L*.17)));g.quadraticCurveTo(...lerp(collar,L,.50),...L);g.quadraticCurveTo(...add(L,mul(t.n,-t.L*.08)),...add(shoulder[0],mul(t.d,t.L*.19)));g.lineTo(...add(shoulder[1],mul(t.d,t.L*.19)));g.quadraticCurveTo(...add(R,mul(t.n,t.L*.08)),...R);g.quadraticCurveTo(...lerp(collar,R,.50),...add(collar,mul(t.n,t.L*.17)));g.closePath();g.fill()
+  }
+  addPanel(rs);
+  alignSections(pairs,rs,source,[.035,.18,.36,.57,.79,.98],true);
+  if(["tee","long","jacket"].includes(kind))for(const ids of armIds.filter(ids=>t.ok(ids[0],ids[1]))){
+   const rows=armPanel(body,t,ids,kind);addPanel(rows);
+   if(real){const sign=t.P(ids[0])[0]<t.s[0]?-1:1,arm=sourceArm(im,source,sign,kind!=="tee");if(arm)alignSections(pairs,rows,arm,[.22,.58,.96],false)}
+  }
+  collarOpening(g,t,key,item,kind);
+ }else{
+  if(!t.ok(25,26))return null;
+  let hs=t.hs,ks=[t.P(25),t.P(26)],as=[t.ok(27)?t.P(27):lerp(hs[0],ks[0],2),t.ok(28)?t.P(28):lerp(hs[1],ks[1],2)],ps=pantSource(im,real),waist=[],start=add(t.h,mul(t.d,-t.L*.22)),end=add(t.h,mul(t.d,t.L*(kind==="skirt"?1.02:.32))),guess=Math.max(t.hw*.65,t.L*.33);
+  for(let j=0;j<=24;j++){const v=j/24,p=lerp(start,end,v),r=guess*(kind==="skirt"?mix(.87,1.30,v):mix(.88,1.06,v));waist.push(contourRow(body,p,t.n,r,r*.80,r*1.42,t.L*.055))}
+  waist=smooth(waist);addPanel(waist);
+  if(kind==="skirt")alignSections(pairs,waist,rowStrip(im,0,im.w-1,0,im.h-1),[0,.25,.5,.75,1]);
+  else{
+   alignSections(pairs,waist,ps.waist,[0,.36,.73,1]);
+   for(const i of [0,1]){
+    let heel=t.ok(29+i)?t.P(29+i):null,toe=t.ok(31+i)?t.P(31+i):null,rows=legRows(body,t,hs[i],ks[i],as[i],kind,key,item,heel,toe);addPanel(rows);
+    const which=hs[i][0]<t.h[0]?-1:1,src=ps.leg(which),lower=rows.slice(Math.round(rows.length*.16));
+    alignSections(pairs,lower,src,[.08,.32,.61,.96],true)
+   }
+  }
+ }
+ return paintMesh(body,matte,im,material,pairs,real,kind==="jacket"&&real)
+}
+
 async function drawPiece(body,item,key){
  const c=make(body.w,body.h),g=c.getContext("2d",{willReadFrequently:true}),kind=ClosetteGarmentFit.expectedKind(item),t=getTorso(body,key);
  if(!t)return null;
  const {im,real,rec}=await sourceFor(item,key),side=key==="left"||key==="right",color=item.color||"#777",source=picture(rec);
+ try{const mesh=await frontalMesh(body,t,item,key,im,real,rec,kind);if(mesh?.bounds)return mesh}catch(e){console.warn("Closette unified garment fallback",e)}
  const backingCanvas=await fabricSurface(item,192,320),backing={c:backingCanvas,w:backingCanvas.width,h:backingCanvas.height};
  const fill=(rows,tex,mapper,under=true,part="torso",opaque=false,fadeEnd=false)=>{
   const panel=make(body.w,body.h),pg=panel.getContext("2d");
@@ -300,7 +422,7 @@ async function drawPiece(body,item,key){
 async function render(source,key,items,adjustments={}){
  const b=await analyze(source),c=make(b.w,b.h),g=c.getContext("2d"),boxes={},missing=[];
  if(!b.pose||!getTorso(b,key))return {canvas:c,boxes,untracked:true,missing:items.map(i=>i.id),estimated:false};
- let estimated=false;
+ let estimated=false,meshes=0;
  for(const i of items){
   try{
    let map=drawCache.get(b);if(!map){map=new Map();drawCache.set(b,map)}
@@ -308,7 +430,7 @@ async function render(source,key,items,adjustments={}){
    const r=await cached(map,cacheKey,()=>drawPiece(b,i,key),10);if(!r?.bounds){missing.push(i.id);continue}
    const [l,t,rr,bb]=r.bounds,w=rr-l,h=bb-t,a=adjustments[i.id]||{},sx=clamp(Number(a.w)||1,.65,1.55),sy=clamp(Number(a.h)||1,.65,1.55),dx=clamp(Number(a.x)||0,-.30,.30)*b.w,dy=clamp(Number(a.y)||0,-.30,.30)*b.h,cx=(l+rr)/2,cy=(t+bb)/2;
    g.save();g.translate(cx+dx,cy+dy);g.scale(sx,sy);g.translate(-cx,-cy);g.drawImage(r.canvas,0,0);g.restore();
-   boxes[i.id]=[(cx+dx-w*sx/2)/b.w,(cy+dy-h*sy/2)/b.h,w*sx/b.w,h*sy/b.h];estimated||=r.approx
+   boxes[i.id]=[(cx+dx-w*sx/2)/b.w,(cy+dy-h*sy/2)/b.h,w*sx/b.w,h*sy/b.h];estimated||=r.approx;if(r.mesh)meshes++
   }catch(e){console.warn("Closette photo fit",e);missing.push(i.id)}
  }
  if(b.skin&&b.pose){
@@ -335,7 +457,7 @@ async function render(source,key,items,adjustments={}){
   }
   ctx.putImageData(alpha,0,0)
  }
- return {canvas:c,boxes,untracked:false,estimated,missing}
+ return {canvas:c,boxes,untracked:false,estimated,missing,meshes}
 }
 globalThis.ClosettePhotoFit={analyze,render,drawPiece,fabricSurface,sourceFor};
 })();

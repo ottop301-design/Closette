@@ -1,4 +1,4 @@
-const CACHE="closette-v1-20261226-191";
+const CACHE="closette-v1-20261226-192";
 self.addEventListener("install",e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(["./","./index.html","./style.css","./app.js","./manifest.json","./icon.png","./version.json","./avatar.js","./worn-scan.js","./photo-tryon.js","./outfit-ai.js","./garment-ai.js","./avatar-mesh.png","./vision-bundle.js","./vision-wasm.js","./local-ai.js","./garment-align.js","./alignment-model.json","./garment-fit.js","./fashion-ai.js","./fashion-head.json","./garment-views.js","./ai-runtime.png","./ai-clothes.png","./ai-pose.png","./ai-touch.png","./ai-embed.png","./catalog.js","./avatar-preview.jpg","./avatar-male.jpg","./avatar-neutral.jpg","./pose-front.jpg","./pose-left.jpg","./pose-back.jpg","./pose-right.jpg"]))));
 self.addEventListener("message",e=>{if(e.data?.type==="SKIP_WAITING")self.skipWaiting()});
 self.addEventListener("activate",e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
