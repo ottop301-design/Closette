@@ -28,6 +28,7 @@ public final class AiLabActivity extends Activity {
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private volatile boolean closed=false;
     private LocalParser parser;
+    private LocalInstances instances;
     private VerifiedModelStore store;
     private VerifiedModelStore.Model loaded;
     private LinearLayout result;
@@ -69,7 +70,7 @@ public final class AiLabActivity extends Activity {
     }
     private void refresh(){
         VerifiedModelStore.Model m=preferred();
-        modelState.setText(m==null?"Kein Testmodell installiert":("Lokales Modell: "+(m==VerifiedModelStore.Model.FASHN_PARSER?"FASHN Human Parser":"SegFormer")));
+        modelState.setText(m==null?"Kein Testmodell installiert":("Lokales Modell: "+(m==VerifiedModelStore.Model.FASHN_PARSER?"FASHN Human Parser":"SegFormer")+(store.present(VerifiedModelStore.Model.INSTANCES)?" + Kleidungs-Instanzen":"")));
         photoButton.setEnabled(!busy&&m!=null);modelButton.setEnabled(!busy);clearButton.setEnabled(!busy);selfTestButton.setEnabled(!busy);
     }
     private void start(String note){busy=true;status.setText(note);refresh();}
@@ -91,7 +92,7 @@ public final class AiLabActivity extends Activity {
             try(InputStream in=getContentResolver().openInputStream(uri)){
                 if(in==null)throw new IOException("Datei nicht verfügbar.");
                 VerifiedModelStore.Model kind=store.importFile(in);closeParser();
-                post(()->done(kind==VerifiedModelStore.Model.INSTANCES?"Instanzmodell erkannt; diese Laborversion nutzt nur die beiden Human-Parser.":"Modellprüfung erfolgreich. Jetzt kannst du ein Outfitfoto auswählen."));
+                post(()->done(kind==VerifiedModelStore.Model.INSTANCES?"Instanzmodell geprüft. Mit einem Human-Parser lassen sich getrennte Kleiderlagen vorschlagen.":"Modellprüfung erfolgreich. Jetzt kannst du ein Outfitfoto auswählen."));
             }catch(Exception e){post(()->done("Import fehlgeschlagen: "+safeError(e)));}
         });
     }
@@ -101,29 +102,33 @@ public final class AiLabActivity extends Activity {
         worker.execute(()->{
             long begin=SystemClock.elapsedRealtime();
             Bitmap source=null,overlay=null;
-            java.util.ArrayList<MaskOps.Part> parts=new java.util.ArrayList<>();
+            java.util.List<MaskOps.Proposal> parts;
             try{
                 source=decode(uri);
                 if(parser==null||loaded!=requested){closeParser();parser=new LocalParser(store.require(requested),requested);loaded=requested;}
                 long ready=SystemClock.elapsedRealtime();
                 int[] ids=parser.predict(source);
+                java.util.List<MaskOps.Instance> detected=java.util.Collections.emptyList();
+                if(store.present(VerifiedModelStore.Model.INSTANCES)){
+                    if(instances==null)instances=new LocalInstances(store.require(VerifiedModelStore.Model.INSTANCES));
+                    detected=instances.predict(source);
+                }
                 long inferred=SystemClock.elapsedRealtime();
                 int w=source.getWidth(),h=source.getHeight();int[] rgb=new int[w*h];
                 source.getPixels(rgb,0,w,0,0,w,h);
                 overlay=Bitmap.createBitmap(MaskOps.overlay(rgb,ids),w,h,Bitmap.Config.ARGB_8888);
-                for(int label:new int[]{3,6,5,4,15,9,10,7,8}){
-                    MaskOps.Part part=MaskOps.extract(rgb,ids,w,h,label);if(part!=null)parts.add(part);
-                }
+                parts=MaskOps.proposals(rgb,ids,w,h,detected);
                 long elapsed=SystemClock.elapsedRealtime()-begin;
                 Bitmap finalOverlay=overlay;overlay=null;
                 post(()->{
                     result.addView(text("Erkannte Bereiche",19,INK,true));addImage(finalOverlay,dp(360));
                     result.addView(text("Sichtbare Einzelteile · zur Kontrolle",19,INK,true),lp());
-                    for(MaskOps.Part p:parts){
+                    for(MaskOps.Proposal proposal:parts){
+                        MaskOps.Part p=proposal.part;
                         LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(12),dp(9),dp(12),dp(9));row.setOrientation(LinearLayout.HORIZONTAL);row.setBackgroundColor(WHITE);
                         ImageView im=new ImageView(this);im.setScaleType(ImageView.ScaleType.FIT_CENTER);im.setImageBitmap(Bitmap.createBitmap(p.pixels,p.width,p.height,Bitmap.Config.ARGB_8888));
                         row.addView(im,new LinearLayout.LayoutParams(dp(105),dp(105)));
-                        TextView label=text(german(p.label)+"\nNur sichtbarer Stoff",15,INK,false);label.setPadding(dp(12),0,0,0);row.addView(label,new LinearLayout.LayoutParams(0,-2,1));
+                        TextView label=text(proposal.name+"\n"+(proposal.review?"Bitte kontrollieren":"Sichtbarer Stoff"),15,INK,false);label.setPadding(dp(12),0,0,0);row.addView(label,new LinearLayout.LayoutParams(0,-2,1));
                         result.addView(row,lp());
                     }
                     if(parts.isEmpty())result.addView(text("Keine ausreichend große Kleidung erkannt.",15,MUTED,false));
@@ -188,7 +193,7 @@ public final class AiLabActivity extends Activity {
         start("Lösche Testmodelle …");result.removeAllViews();
         worker.execute(()->{try{closeParser();store.clear();post(()->done("Testmodelle gelöscht. Dein Schrank bleibt unverändert."));}catch(Exception e){post(()->done("Löschen fehlgeschlagen."));}});
     }
-    private void closeParser()throws OrtException{if(parser!=null){try{parser.close();}finally{parser=null;loaded=null;}}}
+    private void closeParser()throws OrtException{try{if(parser!=null)parser.close();}finally{parser=null;loaded=null;if(instances!=null){try{instances.close();}finally{instances=null;}}}}
     private void post(Runnable work){runOnUiThread(()->{if(!closed)work.run();});}
     private static String safeError(Exception e){String m=e.getMessage();return m==null?"Unbekannter Fehler":m.replaceAll("[\\r\\n]+"," ").substring(0,Math.min(m.replaceAll("[\\r\\n]+"," ").length(),160));}
     @Override protected void onDestroy(){closed=true;worker.execute(()->{try{closeParser();}catch(Exception ignored){}});worker.shutdown();super.onDestroy();}

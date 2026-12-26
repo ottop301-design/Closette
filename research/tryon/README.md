@@ -158,7 +158,7 @@ completed virtual try-on.
 ## Stage 3 — native Android laboratory (staging branch only)
 
 The `research/vton-offline` branch adds a non-exported `AiLabActivity` reachable
-from the profile on an internal build. It uses ONNX Runtime Android 1.22.1 on
+from the profile on an internal build. It uses ONNX Runtime Android 1.22.0 on
 a serial background worker. It imports only known exact model files from a
 user-selected local document, enforces size and SHA-256, stores the model
 under the app's no-backup directory, and does not send anything over a network.
@@ -170,9 +170,7 @@ tiny original ONNX Add graph, not a clothing model.
 A user can select a single-person outfit photo, locally run the FASHN or
 SegFormer semantic parser, inspect an overlay and separate visible transparent
 top/pants/skirt/dress/shoes/accessories in memory, and see measured elapsed time.
-No wardrobe write, no new fitting claim. The instance checkpoint is recognized
-by importer but not executed by the Android prototype yet; same-class layers
-are still merged by the semantic parser. Native image preprocessing uses
+No wardrobe write, no new fitting claim. The optional instance checkpoint is imported and executed locally to propose visibly separate jackets and tops; overlapping or incomplete masks require review. Same-class layers remain ambiguous without distinct instance evidence. Native image preprocessing uses
 Android bitmap bilinear scaling (differs from Python FASHN Lanczos).
 No generative model integrated yet, no multi-garment or rear fit.
 

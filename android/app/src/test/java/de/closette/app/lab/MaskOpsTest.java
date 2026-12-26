@@ -27,4 +27,14 @@ public class MaskOpsTest {
             assertEquals(0,dir.list().length);assertFalse(s.present(VerifiedModelStore.Model.FASHN_PARSER));
         } finally {s.clear();dir.delete();}
     }
+
+    @Test public void visibleJacketAndTopAreSeparate(){
+        int w=32,h=32;int[] rgb=new int[w*h],map=new int[w*h];boolean[] coat=new boolean[w*h],shirt=new boolean[w*h];
+        for(int y=5;y<20;y++)for(int x=4;x<28;x++){int pos=y*w+x;map[pos]=3;rgb[pos]=0xffbbbbbb;if(x<13||x>=20)coat[pos]=true;else shirt[pos]=true;}
+        java.util.List<MaskOps.Proposal> result=MaskOps.proposals(rgb,map,w,h,java.util.Arrays.asList(
+            new MaskOps.Instance("long_sleeve_outwear",.9f,coat),new MaskOps.Instance("short_sleeve_top",.9f,shirt)));
+        assertEquals(2,result.size());
+        assertEquals("Jacke / Mantel",result.get(0).name);assertEquals("Oberteil",result.get(1).name);
+        assertEquals(24*15,result.get(0).part.count+result.get(1).part.count);
+    }
 }

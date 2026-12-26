@@ -56,4 +56,68 @@ public final class MaskOps {
             int c=((a&255)*58+(b&255)*42)/100;out[i]=0xff000000|(r<<16)|(g<<8)|c;
         }return out;
     }
+
+    public static final class Instance {
+        public final String kind;public final float score;public final boolean[] mask;
+        public Instance(String kind,float score,boolean[] mask){this.kind=kind;this.score=score;this.mask=mask;}
+    }
+    public static final class Proposal {
+        public final String name;public final Part part;public final boolean review;
+        Proposal(String name,Part part,boolean review){this.name=name;this.part=part;this.review=review;}
+    }
+    private static String group(String kind){
+        if(kind.endsWith("_outwear"))return "Jacke / Mantel";
+        if(kind.endsWith("_top")||kind.equals("vest")||kind.equals("sling"))return "Oberteil";
+        if(kind.equals("trousers"))return "Hose";
+        if(kind.equals("shorts"))return "Kurze Hose";
+        if(kind.equals("skirt"))return "Rock";
+        if(kind.endsWith("_dress"))return "Kleid";
+        return null;
+    }
+    private static int semantic(String group){
+        switch(group){case "Jacke / Mantel":case "Oberteil":return 3;case "Hose":case "Kurze Hose":return 6;case "Rock":return 5;case "Kleid":return 4;default:return -1;}
+    }
+    private static String name(int label){
+        switch(label){case 3:return "Oberteil";case 6:return "Hose";case 5:return "Rock";case 4:return "Kleid";case 15:return "Schuhe";case 9:return "Kopfbedeckung";case 10:return "Schal";case 7:return "Gürtel";case 8:return "Tasche";default:return "Kleidung";}
+    }
+    /** A single wearer only. Uncertain overlapping garment pixels are not duplicated. */
+    public static List<Proposal> proposals(int[] rgb,int[] ids,int w,int h,List<Instance> instances){
+        if(rgb.length!=w*h||ids.length!=w*h)throw new IllegalArgumentException("Invalid image shape");
+        int n=ids.length,min=Math.max(32,(int)(n*.001));
+        Map<String,boolean[]> groups=new LinkedHashMap<>();Map<String,Float> scores=new HashMap<>();
+        for(Instance i:instances){
+            String g=group(i.kind);if(g==null||i.score<.45f||i.score>1||!Float.isFinite(i.score))continue;
+            if(i.mask.length!=n)throw new IllegalArgumentException("Invalid instance shape");
+            int label=semantic(g),count=0;for(int p=0;p<n;p++)if(i.mask[p]&&ids[p]==label)count++;
+            if(count<min)continue;
+            boolean[] union=groups.computeIfAbsent(g,k->new boolean[n]);
+            for(int p=0;p<n;p++)if(i.mask[p]&&ids[p]==label)union[p]=true;
+            scores.merge(g,i.score,Math::max);
+        }
+        Set<String> expanded=new HashSet<>();
+        for(Map.Entry<String,boolean[]> e:groups.entrySet()){
+            String g=e.getKey();if(g.equals("Jacke / Mantel"))continue;
+            int label=semantic(g),other=0;for(String x:groups.keySet())if(semantic(x)==label)other++;
+            if(other!=1)continue;
+            boolean[] m=e.getValue();int area=0,covered=0;
+            for(int p=0;p<n;p++){if(ids[p]==label)area++;if(m[p])covered++;}
+            double fraction=(double)covered/Math.max(1,area);
+            if(fraction>=(g.equals("Oberteil")?.60:.25)&&fraction<.95){for(int p=0;p<n;p++)if(ids[p]==label)m[p]=true;expanded.add(g);}
+        }
+        byte[] overlap=new byte[n];
+        for(boolean[] m:groups.values())for(int p=0;p<n;p++)if(m[p])overlap[p]++;
+        List<Proposal> result=new ArrayList<>();Set<Integer> coveredLabels=new HashSet<>();
+        for(Map.Entry<String,boolean[]> e:groups.entrySet()){
+            String g=e.getKey();int label=semantic(g);coveredLabels.add(label);
+            boolean[] mask=e.getValue();int[] isolated=new int[n];boolean conflict=false;int count=0,area=0;
+            for(int p=0;p<n;p++){if(ids[p]==label)area++;if(mask[p]){if(overlap[p]==1){isolated[p]=label;count++;}else conflict=true;}}
+            Part part=extract(rgb,isolated,w,h,label);
+            if(part!=null)result.add(new Proposal(g,part,conflict||expanded.contains(g)||count<.8*area||scores.get(g)<.7f));
+        }
+        for(int label:new int[]{3,6,5,4,15,9,10,7,8}){
+            if(coveredLabels.contains(label))continue;
+            Part part=extract(rgb,ids,w,h,label);if(part!=null)result.add(new Proposal(name(label),part,true));
+        }
+        return result;
+    }
 }
