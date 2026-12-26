@@ -52,7 +52,7 @@ function garmentLimit(mask,pixels,w,h,sx,sy,category){
  if(!Number.isFinite(best))return null;
  const isSleeveless=/Top|Tanktop|Unterhemd/i.test(category)||width/span<.55;
  const margin=Math.max(2,Math.round(width*(isSleeveless?.012:.035)));
- if(tops)return [Math.max(0,left-margin),Math.max(0,t-3),Math.min(w,right+margin+1),Math.min(h,cut+Math.round(span*.012))];
+ if(tops)return [Math.max(0,l-3),Math.max(0,t-3),Math.min(w,r+4),Math.min(h,cut+Math.round(span*.012))];
  return [Math.max(0,l-3),Math.max(0,cut),Math.min(w,r+4),Math.min(h,b+4)];
 }
 async function segment(canvas,seed,bounds=null,category=""){

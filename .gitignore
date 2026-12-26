@@ -9,3 +9,5 @@ web/ai-pose.png
 *.keystore
 android/.gradle/
 android/app/build/
+web/ai-type.png
+__pycache__/

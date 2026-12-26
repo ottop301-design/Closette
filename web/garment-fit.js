@@ -93,7 +93,7 @@ function poseSpec(im,pose,offset,original,item){
  const kind=expectedKind(item),maxLen=kind==="dress"?body+shoulderWidth*2.7:kind==="jacket"?body+shoulderWidth*.64:body+shoulderWidth*.32;
  max=Math.min(max,maxLen);
  const upperAxis=unit(sub(R.s,L.s)),hipAxis=L.hv>.38&&R.hv>.38?unit(sub(R.h,L.h)):upperAxis;
- const upperWidth=shoulderWidth*1.08,hipWidth=clamp(length(sub(R.h,L.h))*1.18,shoulderWidth*.65,shoulderWidth*1.13);
+ const upperWidth=shoulderWidth*1.18,hipWidth=clamp(length(sub(R.h,L.h))*1.30,shoulderWidth*.74,shoulderWidth*1.25);
  const topCenter=add(sc,mul(down,min)),hemCenter=add(sc,mul(down,max));
  const topA=sub(topCenter,mul(upperAxis,upperWidth*.5)),topB=add(topCenter,mul(upperAxis,upperWidth*.5));
  const bottomA=sub(hemCenter,mul(hipAxis,hipWidth*.5)),bottomB=add(hemCenter,mul(hipAxis,hipWidth*.5));
@@ -111,6 +111,31 @@ function silhouetteSpec(im,item){
  const top=b.t+Math.round(b.h*.015),bottom=b.b-Math.round(b.h*.018),w=clamp(median(widths)||b.w,b.w*.46,b.w),down=unit([slope,1]),axis=right(down);
  const tc=[intercept+slope*top,top],bc=[intercept+slope*bottom,bottom];
  return {quad:[sub(tc,mul(axis,w*.5)),add(tc,mul(axis,w*.5)),sub(bc,mul(axis,w*.5)),add(bc,mul(axis,w*.5))],arms:[],width:w,down,side:axis,kind:expectedKind(item),method:"outline"};
+}
+function flatSpec(im,item){
+ const b=bbox(im),outer=expectedKind(item),cx=(b.l+b.r)/2,rows=[];
+ for(let y=b.t;y<=b.b;y+=Math.max(1,Math.floor(b.h/90))){
+  const runs=[];let start=-1;
+  for(let x=b.l;x<=b.r+1;x++){const fg=x<=b.r&&alpha(im,[x,y])>.55;if(fg&&start<0)start=x;if(!fg&&start>=0){runs.push([start,x-1]);start=-1}}
+  if(!runs.length)continue;
+  const r=runs.sort((a,z)=>(z[1]-z[0])-Math.abs(mid([z[0],0],[z[1],0])[0]-cx)*1.6-((a[1]-a[0])-Math.abs((a[0]+a[1])/2-cx)*1.6))[0];rows.push({y,l:r[0],r:r[1],w:r[1]-r[0]+1});
+ }
+ const low=rows.filter(q=>q.y>b.t+b.h*.49&&q.y<b.t+b.h*.89&&q.w>b.w*.18);
+ if(low.length<4)return silhouetteSpec(im,item);
+ const width=clamp(median(low.map(q=>q.w)),b.w*.27,b.w*.86),center=median(low.map(q=>(q.l+q.r)/2));
+ const valid=rows.filter(q=>q.w>width*.51&&q.l<center&&q.r>center);
+ const t=Math.max(b.t,Math.min(...valid.map(q=>q.y))-b.h*.025),bottom=Math.min(b.b,Math.max(...valid.map(q=>q.y))+b.h*.015);
+ if(bottom-t<b.h*.35)return silhouetteSpec(im,item);
+ const up=width*1.12,arms=[];
+ for(const sign of [-1,1]){
+  const shoulder=[center+sign*up*.43,t+(bottom-t)*.12],points=[];
+  for(let y=b.t;y<=b.b;y+=2)for(let x=b.l;x<=b.r;x+=2)if(sign*(x-center)>width*.52&&alpha(im,[x,y])>.65)points.push([x,y]);
+  if(!points.length){arms.push({s:shoulder,e:shoulder,w:shoulder,ev:0,wv:0});continue}
+  points.sort((a,z)=>length(sub(z,shoulder))-length(sub(a,shoulder)));
+  const far=points.slice(0,Math.max(5,Math.round(points.length*.12))),w=[median(far.map(p=>p[0])),median(far.map(p=>p[1]))],e=mix(shoulder,w,.50);
+  arms.push({s:shoulder,e,w,ev:1,wv:1});
+ }
+ return {quad:[[center-up/2,t],[center+up/2,t],[center-width*.53,bottom],[center+width*.53,bottom]],arms,width:up,down:[0,1],side:[1,0],kind:outer,method:"outline"};
 }
 function manualSpec(im,item,quad,base){
  if(!Array.isArray(quad)||quad.length!==4||!quad.every(p=>Array.isArray(p)&&p.length===2&&p.every(n=>Number.isFinite(n)&&n>=0&&n<=1)))return base;
@@ -132,7 +157,7 @@ function sleeveCoverage(im,a,width){
 function writeAtlas(im,spec,item){
  const c=document.createElement("canvas");c.width=W;c.height=H;const ctx=c.getContext("2d",{willReadFrequently:true}),out=ctx.createImageData(W,H),q=spec.quad,cover=spec.arms.map(a=>sleeveCoverage(im,a,spec.width));
  let kind=spec.kind;
- if((!item.form3d||item.form3d==="auto")&&kind==="tee"&&cover.some(a=>a.long>.58))kind="long";
+ if((!item.form3d||item.form3d==="auto")&&kind==="tee"&&item.captureMode==="worn"&&cover.some(a=>a.long>.58))kind="long";
  const long=kind==="long"||kind==="jacket";let observed=0;
  for(let y=0;y<H;y++){const v=y/(H-1),l=mix(q[0],q[2],v),r=mix(q[1],q[3],v);
   for(let x=0;x<TW;x++){const u=x/(TW-1),p=mix(l,r,u),rgba=pixel(im,p[0],p[1]),i=(y*W+x)*4;
@@ -155,7 +180,7 @@ function writeAtlas(im,spec,item){
   }
  }
  ctx.putImageData(out,0,0);
- return {version:1,atlas:c.toDataURL("image/webp",.92),kind,method:spec.method,coverage:observed/(TW*H)};
+ return {version:2,atlas:c.toDataURL("image/webp",.92),kind,method:spec.method,coverage:observed/(TW*H)};
 }
 async function normalize(item,manual=null){
  const source=item.cutout||item.photo;if(!source)throw Error("Kein Kleidungsfoto vorhanden.");
@@ -173,7 +198,7 @@ async function normalize(item,manual=null){
    }
   }catch(e){console.warn("Closette pose fallback",e)}
  }
- if(!spec)spec=silhouetteSpec(cut,item);
+ if(!spec)spec=item.captureMode==="flat"?flatSpec(cut,item):silhouetteSpec(cut,item);
  if(manual)spec=manualSpec(cut,item,manual,spec);
  const result=writeAtlas(cut,spec,item);
  if(result.coverage<.12&&spec.method==="pose"){const fallback=silhouetteSpec(cut,item);return writeAtlas(cut,manual?manualSpec(cut,item,manual,fallback):fallback,item)}

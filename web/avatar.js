@@ -198,6 +198,7 @@ function buildCloth(slot,item,detail,gender){
  let minX=1,maxX=-1,minY=2,maxY=-1;for(let i=0;i<m.length;i+=10){minX=Math.min(minX,m[i]);maxX=Math.max(maxX,m[i]);minY=Math.min(minY,m[i+1]);maxY=Math.max(maxY,m[i+1])}
  // x,y,width,height in rest-mesh coordinates. Texture coordinates rotate with the mesh.
  surfaceBounds[slot]=[minX,minY,Math.max(.001,maxX-minX),Math.max(.001,maxY-minY)];
+ let minZ=1,maxZ=-1;for(let i=0;i<m.length;i+=10){minZ=Math.min(minZ,m[i+2]);maxZ=Math.max(maxZ,m[i+2])}surfaceBounds[slot+"Depth"]=[minZ,Math.max(.001,maxZ-minZ)];
  return m;
 }
 function buildGeometry(detail=1,gender="female",opts={}){
@@ -227,13 +228,26 @@ function atlasUV(x,y,tag){
  if(u<0||u>1||v<0||v>1)return [-2,-2];
  return [sleeve?(side<0?.5:.75)+.002+u*.246:.002+u*.496,v];
 }
+function multiPixel(tex,slot,tag,x,y,z,nx,nz){
+ const item=settings.garments[slot],box=surfaceBounds[slot],depth=surfaceBounds[slot+"Depth"],f=textureFit(slot),back=nz<0,right=nx<0,xx=(x-box[0])/box[2],zz=(z-depth[0])/depth[1],vy=(box[1]+box[3]-y)/box[3];
+ let u=back?1-xx:xx,v=vy,su=right?zz:1-zz,sv=vy;
+ function adjust(u,v){return [(u-.5)/f[0]+.5-f[2],(v-.5)/f[1]+.5-f[3]]}
+ [u,v]=adjust(u,v);[su,sv]=adjust(su,sv);
+ if(slot==="top"&&item.viewFlags?.[back?2:0]){const sleeve=tag===3.125||tag===3.25,side=tag===3.125?-1:1,b=surfaceBounds[sleeve?(side<0?"sleeveL":"sleeveR"):"topTorso"]||box;let tx=(x-b[0])/b[2],ty=(b[1]+b[3]-y)/b[3];
+  if(sleeve){const cy=clamp((1.39-y)/.55,0,1),center=side*mix(.159,.249,cy),radius=mix(.054,.034,cy)+.009;tx=.5+(x-center)/(2*radius)}
+  if(back)tx=1-tx;[tx,ty]=adjust(tx,ty);if(tx<0||tx>1||ty<0||ty>1){u=v=-2}else{u=sleeve?((back?-side:side)<0?.5:.75)+.002+tx*.246:.002+tx*.496;v=ty}
+ }
+ const wz=Math.abs(nz)**4,wx=Math.abs(nx)**4,total=wz+wx||1;let r=0,g=0,b=0,a=0;
+ function sample(px,py,ox,oy,w){if(px<0||px>1||py<0||py>1)return;const ix=Math.min(tex.w-1,Math.floor((ox+.003+px*.494)*tex.w)),iy=Math.min(tex.h-1,Math.floor((oy+.003+py*.494)*tex.h)),j=(iy*tex.w+ix)*4,weight=w*tex.data[j+3]/255;r+=tex.data[j]*weight;g+=tex.data[j+1]*weight;b+=tex.data[j+2]*weight;a+=weight}
+ sample(u,v,0,back?.5:0,wz/total);sample(su,sv,.5,right?0:.5,wx/total);return a>0?[r/a,g/a,b/a,a]:null;
+}
 function uv(x,y,slot,tag){if(slot==="top"&&settings.garments?.top?.atlas)return atlasUV(x,y,tag);const box=surfaceBounds[slot]||[0,0,1,1],f=textureFit(slot);return [((x-box[0])/box[2]-.5)/f[0]+.5-f[2],((box[1]+box[3]-y)/box[3]-.5)/f[1]+.5-f[3]]}
 
 let geometry=null,canvas=null,gl=null,program=null,uniforms=null,vertexCount=0,observer=null,host=null,settings={},rotation=0,mode="",soft=null,softFrame=0,meshGender="",gpuBuffer=null;
 const vert=`
  attribute vec3 aPosition; attribute vec3 aNormal; attribute vec3 aColor; attribute float aTag;
  uniform float uAngle; uniform float uAspect; uniform vec4 uShape; uniform vec4 uMeasures; uniform vec2 uCamera;
- varying vec3 vNormal; varying vec3 vColor; varying float vTag; varying vec3 vPosition; varying vec3 vLocal; varying float vFront;
+ varying vec3 vNormal; varying vec3 vColor; varying float vTag; varying vec3 vPosition; varying vec3 vLocal; varying float vFront;varying vec3 vRestNormal;
  void main(){
   float c=cos(uAngle),s=sin(uAngle); mat3 rot=mat3(c,0.,-s,0.,1.,0.,s,0.,c);
   float y=aPosition.y;float bodyScale;
@@ -245,15 +259,15 @@ const vert=`
   vec3 p=aPosition;p.x*=bodyScale;p.z*=mix(1.,bodyScale,.45)*mix(uMeasures.z,1.,smoothstep(1.38,1.49,y));
   if(y<.89)p.y=y*uMeasures.y;else if(y<1.48)p.y=.89*uMeasures.y+(y-.89)*(1.48*uMeasures.x-.89*uMeasures.y)/.59;else p.y=y+1.48*(uMeasures.x-1.);
   vec3 world=rot*p; vPosition=world; vNormal=normalize(rot*vec3(aNormal.x/bodyScale,aNormal.y,aNormal.z));
-  vColor=aColor;vTag=aTag;vLocal=aPosition;vFront=aNormal.z;
+  vColor=aColor;vTag=aTag;vLocal=aPosition;vFront=aNormal.z;vRestNormal=aNormal;
   gl_Position=vec4(world.x/(uCamera.x*.5*uAspect),(world.y-uCamera.y)/(uCamera.x*.5),-world.z/.85,1.);
  }`;
 const frag=`
- precision mediump float; varying vec3 vNormal; varying vec3 vColor; varying float vTag; varying vec3 vPosition; varying vec3 vLocal; varying float vFront;
+ precision mediump float; varying vec3 vNormal; varying vec3 vColor; varying float vTag; varying vec3 vPosition; varying vec3 vLocal; varying float vFront;varying vec3 vRestNormal;
  uniform sampler2D uTexTop;uniform sampler2D uTexBottom;uniform sampler2D uTexShoes;
  uniform vec4 uBoxTop;uniform vec4 uBoxBottom;uniform vec4 uBoxShoes;
  uniform vec4 uFitTop;uniform vec4 uFitBottom;uniform vec4 uFitShoes;
- uniform vec3 uTextureReady; uniform float uTopAtlas;uniform vec4 uBoxTorso;uniform vec4 uBoxSleeveL;uniform vec4 uBoxSleeveR;
+ uniform vec3 uTextureReady; uniform float uTopAtlas;uniform vec3 uMulti;uniform vec2 uDepthTop;uniform vec2 uDepthBottom;uniform vec2 uDepthShoes;uniform vec4 uViewFlags;uniform vec4 uBoxTorso;uniform vec4 uBoxSleeveL;uniform vec4 uBoxSleeveR;
  vec4 sampleCloth(sampler2D tex,vec4 box,vec4 fit){
   vec2 p=vec2((vLocal.x-box.x)/box.z,(box.y+box.w-vLocal.y)/box.w);
   p=(p-.5)/fit.xy+.5-fit.zw;
@@ -269,12 +283,39 @@ const frag=`
   p.x=sleeve?(left?.5:.75)+.002+p.x*.246:.002+p.x*.496;
   return texture2D(uTexTop,p);
  }
+ vec4 sampleTile(sampler2D tex,vec2 p,vec2 offset){
+  if(p.x<0.||p.x>1.||p.y<0.||p.y>1.)return vec4(0.);
+  return texture2D(tex,offset+(p*.494+.003));
+ }
+ vec2 normalizedTop(bool back){
+  bool sleeve=vTag>3.07;bool left=vTag<3.20;vec4 box=sleeve?(left?uBoxSleeveL:uBoxSleeveR):uBoxTorso;
+  vec2 p=vec2((vLocal.x-box.x)/box.z,(box.y+box.w-vLocal.y)/box.w);
+  if(sleeve){float cy=clamp((1.39-vLocal.y)/.55,0.,1.);float center=(left?-1.:1.)*mix(.159,.249,cy);float radius=mix(.054,.034,cy)+.009;p.x=.5+(vLocal.x-center)/(2.*radius);}
+  if(back)p.x=1.-p.x;
+  p=(p-.5)/uFitTop.xy+.5-uFitTop.zw;
+  if(p.x<0.||p.x>1.||p.y<0.||p.y>1.)return vec2(-3.);
+  if(back)left=!left;
+  p.x=sleeve?(left?.5:.75)+.002+p.x*.246:.002+p.x*.496;
+  return p;
+ }
+ vec4 sampleMulti(sampler2D tex,vec4 box,vec4 fit,vec2 depth,bool top){
+  vec3 rest=normalize(vRestNormal);
+  float vy=(box.y+box.w-vLocal.y)/box.w;float xx=(vLocal.x-box.x)/box.z,zz=(vLocal.z-depth.x)/depth.y;
+  bool back=rest.z<0.;bool rightSide=rest.x<0.;
+  vec2 f=vec2(back?1.-xx:xx,vy),side=vec2(rightSide?zz:1.-zz,vy);
+  f=(f-.5)/fit.xy+.5-fit.zw;side=(side-.5)/fit.xy+.5-fit.zw;
+  if(top&&((!back&&uViewFlags.x>.5)||(back&&uViewFlags.z>.5)))f=normalizedTop(back);
+  vec4 a=sampleTile(tex,f,back?vec2(0.,.5):vec2(0.,0.)),b=sampleTile(tex,side,rightSide?vec2(.5,0.):vec2(.5,.5));
+  float wz=pow(abs(rest.z),4.),wx=pow(abs(rest.x),4.),total=max(wz+wx,.0001);
+  a.a*=wz/total;b.a*=wx/total;float alpha=a.a+b.a;
+  return vec4((a.rgb*a.a+b.rgb*b.a)/max(alpha,.0001),alpha);
+ }
  void main(){
   vec3 n=normalize(vNormal);vec3 base=vColor;vec4 ink=vec4(0.);float ready=0.;
-  if(vTag>4.5&&vTag<5.5){ink=sampleCloth(uTexShoes,uBoxShoes,uFitShoes);ready=uTextureReady.z;}
-  else if(vTag>3.5&&vTag<4.5){ink=sampleCloth(uTexBottom,uBoxBottom,uFitBottom);ready=uTextureReady.y;}
-  else if(vTag>2.5&&vTag<3.5){ink=uTopAtlas>.5?sampleTopAtlas():sampleCloth(uTexTop,uBoxTop,uFitTop);ready=uTextureReady.x;}
-  base=mix(base,ink.rgb,ink.a*ready*smoothstep(-.12,.65,vFront));
+  if(vTag>4.5&&vTag<5.5){ink=uMulti.z>.5?sampleMulti(uTexShoes,uBoxShoes,uFitShoes,uDepthShoes,false):sampleCloth(uTexShoes,uBoxShoes,uFitShoes);ready=uTextureReady.z*(uMulti.z>.5?1.:smoothstep(-.12,.65,vFront));}
+  else if(vTag>3.5&&vTag<4.5){ink=uMulti.y>.5?sampleMulti(uTexBottom,uBoxBottom,uFitBottom,uDepthBottom,false):sampleCloth(uTexBottom,uBoxBottom,uFitBottom);ready=uTextureReady.y*(uMulti.y>.5?1.:smoothstep(-.12,.65,vFront));}
+  else if(vTag>2.5&&vTag<3.5){ink=uMulti.x>.5?sampleMulti(uTexTop,uBoxTop,uFitTop,uDepthTop,true):uTopAtlas>.5?sampleTopAtlas():sampleCloth(uTexTop,uBoxTop,uFitTop);ready=uTextureReady.x*(uMulti.x>.5?1.:smoothstep(-.12,.65,vFront));}
+  base=mix(base,ink.rgb,ink.a*ready);
   vec3 key=normalize(vec3(-.6,.85,.85));vec3 fill=normalize(vec3(.8,.3,-.25));
   float diffuse=max(0.,dot(n,key));float secondary=max(0.,dot(n,fill));float rim=pow(1.-abs(n.z),2.)*.10;
   float spec=pow(max(0.,dot(n,normalize(key+vec3(0.,0.,1.)))),40.)*.075;
@@ -292,7 +333,7 @@ function initialize(){
  gl.useProgram(program);geometry=buildGeometry(1,settings.gender||"female",settings);meshGender=meshKey();vertexCount=geometry.length/10;
  gpuBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,gpuBuffer);gl.bufferData(gl.ARRAY_BUFFER,geometry,gl.STATIC_DRAW);
  for(const [name,size,offset] of [["aPosition",3,0],["aNormal",3,12],["aColor",3,24],["aTag",1,36]]){const loc=gl.getAttribLocation(program,name);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,size,gl.FLOAT,false,40,offset);}
- uniforms=Object.fromEntries(["uAngle","uAspect","uShape","uMeasures","uCamera","uTexTop","uTexBottom","uTexShoes","uBoxTop","uBoxBottom","uBoxShoes","uFitTop","uFitBottom","uFitShoes","uTextureReady","uTopAtlas","uBoxTorso","uBoxSleeveL","uBoxSleeveR"].map(n=>[n,gl.getUniformLocation(program,n)]));
+ uniforms=Object.fromEntries(["uAngle","uAspect","uShape","uMeasures","uCamera","uTexTop","uTexBottom","uTexShoes","uBoxTop","uBoxBottom","uBoxShoes","uFitTop","uFitBottom","uFitShoes","uTextureReady","uTopAtlas","uMulti","uDepthTop","uDepthBottom","uDepthShoes","uViewFlags","uBoxTorso","uBoxSleeveL","uBoxSleeveR"].map(n=>[n,gl.getUniformLocation(program,n)]));
  gpuTextures={};gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.clearColor(0,0,0,0);mode="webgl";
  canvas.addEventListener("webglcontextlost",e=>{e.preventDefault();const h=host;canvas.remove();canvas=null;gl=null;mode="";if(h){initSoftware();mount(h,settings,rotation)}});
  
@@ -338,7 +379,10 @@ function paintSoft(){
     const t=1-u-v;if(u<-.001||v<-.001||t<-.001)continue;
     const z=u*az+v*bz+t*cz;if(z<=zbuf[idx])continue;zbuf[idx]=z;
     const q=idx*4;pix[q]=u*ar+v*br+t*cr;pix[q+1]=u*ag+v*bg+t*cg;pix[q+2]=u*ab+v*bb+t*cb;pix[q+3]=255;
-    if(tex){const tx=u*p[a+6]+v*p[b+6]+t*p[c+6],ty=u*p[a+7]+v*p[b+7]+t*p[c+7];if(tx>=0&&tx<=1&&ty>=0&&ty<=1){
+    if(tex&&settings.garments?.[slot]?.multi){
+     const x=u*g[a]+v*g[b]+t*g[c],y=u*g[a+1]+v*g[b+1]+t*g[c+1],z0=u*g[a+2]+v*g[b+2]+t*g[c+2],nx=u*g[a+3]+v*g[b+3]+t*g[c+3],nz=u*g[a+5]+v*g[b+5]+t*g[c+5],ink=multiPixel(tex,slot,tag,x,y,z0,nx,nz),light=u*p[a+9]+v*p[b+9]+t*p[c+9];
+     if(ink)for(let k=0;k<3;k++)pix[q+k]=mix(pix[q+k],ink[k]*light,ink[3]);
+    }else if(tex){const tx=u*p[a+6]+v*p[b+6]+t*p[c+6],ty=u*p[a+7]+v*p[b+7]+t*p[c+7];if(tx>=0&&tx<=1&&ty>=0&&ty<=1){
      const j=(Math.min(tex.h-1,Math.round(ty*(tex.h-1)))*tex.w+Math.min(tex.w-1,Math.round(tx*(tex.w-1))))*4,alpha=tex.data[j+3]/255*(u*p[a+8]+v*p[b+8]+t*p[c+8]),light=u*p[a+9]+v*p[b+9]+t*p[c+9];
      for(let k=0;k<3;k++)pix[q+k]=mix(pix[q+k],tex.data[j+k]*light,alpha)
     }}
@@ -347,7 +391,7 @@ function paintSoft(){
  r.ctx.putImageData(r.image,0,0);
 }
 function bindTextures(){
- const ready=[];
+ const ready=[],multi=[];
  slots.forEach((slot,i)=>{
   const label=slot[0].toUpperCase()+slot.slice(1),record=textureFor(slot),src=settings.garments?.[slot]?.photo,old=gpuTextures[slot];gl.activeTexture(gl.TEXTURE0+i);
   if(!old||old.src!==src||old.record!==record){
@@ -358,9 +402,9 @@ function bindTextures(){
    else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,0]));
    gpuTextures[slot]={tex,src,record};
   }else gl.bindTexture(gl.TEXTURE_2D,old.tex);
-  gl.uniform1i(uniforms["uTex"+label],i);gl.uniform4fv(uniforms["uBox"+label],surfaceBounds[slot]||[0,0,1,1]);gl.uniform4fv(uniforms["uFit"+label],textureFit(slot));ready.push(record?1:0)
+  gl.uniform1i(uniforms["uTex"+label],i);gl.uniform4fv(uniforms["uBox"+label],surfaceBounds[slot]||[0,0,1,1]);gl.uniform4fv(uniforms["uFit"+label],textureFit(slot));ready.push(record?1:0);multi.push(settings.garments?.[slot]?.multi?1:0);gl.uniform2fv(uniforms["uDepth"+label],surfaceBounds[slot+"Depth"]||[-.12,.24]);
  });
- gl.uniform3fv(uniforms.uTextureReady,ready);gl.uniform1f(uniforms.uTopAtlas,settings.garments?.top?.atlas?1:0);
+ gl.uniform3fv(uniforms.uTextureReady,ready);gl.uniform3fv(uniforms.uMulti,multi);gl.uniform4fv(uniforms.uViewFlags,settings.garments?.top?.viewFlags||[0,0,0,0]);gl.uniform1f(uniforms.uTopAtlas,settings.garments?.top?.atlas?1:0);
  for(const [name,key] of [["uBoxTorso","topTorso"],["uBoxSleeveL","sleeveL"],["uBoxSleeveR","sleeveR"]])gl.uniform4fv(uniforms[name],surfaceBounds[key]||[0,0,1,1]);
 }
 function paint(){

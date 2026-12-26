@@ -119,3 +119,14 @@ main#content>*{flex-shrink:0;max-width:100%;min-width:0}
 .garment-fit-panel{padding:12px;gap:10px}
 .fit-point-instruction{font-weight:650;color:var(--accent);padding:10px 12px;border-radius:12px;background:#edf2eb}
 #fit-point-canvas{touch-action:none;cursor:crosshair}
+/* Each capture button controls exactly one clothing perspective. */
+.garment-view-panel,.type-recognition{background:#f5f7f2;border:1px solid #dfe5da;border-radius:20px;padding:14px;display:grid;gap:12px}
+.garment-view-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.garment-view-tab{position:relative;min-width:0;padding:7px 3px;border:1px solid #dce1d8;border-radius:12px;background:white;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:5px;color:#526455;font:inherit;font-size:12px;font-weight:650;overflow:hidden}
+.garment-view-tab.active{border:2px solid #385543;background:#e4ece1;color:#233b2c;padding:6px 2px}
+.garment-view-tab>img,.garment-view-tab>svg{width:100%;height:48px;object-fit:contain;display:block}
+.garment-view-tab>svg{width:25px;padding:8px 0}
+.garment-view-tab .view-done{position:absolute;top:3px;right:3px;border-radius:50%;background:#34553c;color:white;width:16px;height:16px;display:grid;place-items:center}
+.garment-view-tab .view-done svg{width:12px;height:12px}
+.garment-view-panel p,.type-recognition p{margin:0}
+.type-recognition .row-wrap{gap:6px}
