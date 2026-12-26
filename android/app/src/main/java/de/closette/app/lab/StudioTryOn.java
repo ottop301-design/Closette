@@ -62,9 +62,9 @@ public final class StudioTryOn implements AutoCloseable {
                 if(parser==null)parser=new LocalParser(store.require(VerifiedModelStore.Model.FASHN_PARSER),VerifiedModelStore.Model.FASHN_PARSER);
                 MirrorTryOn.Image image=decode(input);w=image.w;h=image.h;
                 int[] ids=parser.predict(image);
-                byte[] packed=new byte[ids.length];
-                for(int i=0;i<ids.length;i++){if(ids[i]<0||ids[i]>=MaskOps.LABELS.length)throw new IOException("Ungültige KI-Ausgabe");packed[i]=(byte)ids[i];}
-                encoded=Base64.encodeToString(packed,Base64.NO_WRAP);
+                byte[] packed=MaskOps.encodeRuns(ids);
+                if(packed.length>420000)throw new IOException("KI-Maske zu fragmentiert. Bitte ein klareres Foto verwenden.");
+                encoded="rle:"+Base64.encodeToString(packed,Base64.NO_WRAP);
             }catch(OutOfMemoryError e){release();message="Nicht genügend Arbeitsspeicher für die Freistellung.";}
              catch(Exception e){message="Lokale Kleidungsanalyse nicht möglich. Prüfe das KI-Modell.";}
             synchronized(this){scanBusy=false;if(!closed)callback.result(token,message,encoded,w,h,SystemClock.elapsedRealtime()-start);}

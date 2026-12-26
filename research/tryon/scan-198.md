@@ -4,7 +4,7 @@ Scope: 18-class FASHN semantic ONNX parser exposed through Android bridge; one l
 ## Validation (desktop, not phone)
 - Actual Java ONNX FASHN parser: 15 public or synthetic non-private fixtures (12 exploratory dataset training examples, two synthetic front/rear, one public FASHN sample). Model load 2.128 s; 15 parses 1.301–2.535 s warm. 57 class proposals after filtering; tests verify no overlap between masks or pixels outside the chosen semantic class — this does NOT establish accuracy of predicted labels.
 - Browser integration: real FASHN labels produced by Java passed through simulated native bridge; 3 visible pieces from a front photo, a single model request; two real local MagicTouch runs on synthetic flat-lay tee and trousers, plausible masks with foreground ratios .334 and .403. No Android bridge timing or S23/S26 Ultra performance claim.
-- All 31 Node regression tests passed (including 8 new semantic-scan tests).
+- All 32 Node regression tests passed (including 9 new semantic-scan tests). Class maps use lossless RLE to avoid huge Android bridge messages.
 - Inspection: clean, separated top/trousers/shoes on neutral front and rear photos; complex layered jackets and dresses sometimes incompletely separated or misclassified, accessories can be fragmented. User review remains required; no hallucination of missing cloth.
  
 ## Try-on blocker

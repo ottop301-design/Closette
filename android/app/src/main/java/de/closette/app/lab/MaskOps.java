@@ -33,6 +33,15 @@ public final class MaskOps {
     private static void axis(int target,int source,int[] a,int[] b,float[] f){
         for(int i=0;i<target;i++){float p=Math.max(0,Math.min(source-1,(i+.5f)*source/target-.5f));a[i]=(int)p;b[i]=Math.min(source-1,a[i]+1);f[i]=p-a[i];}
     }
+    /** Run-length encoding keeps the JS bridge transfer tiny for real masks.
+     * Each run: unsigned label, 16-bit unsigned big-endian length. */
+    public static byte[] encodeRuns(int[] ids){
+        java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();
+        for(int i=0;i<ids.length;){int label=ids[i];if(label<0||label>=LABELS.length)throw new IllegalArgumentException("Invalid label");
+            int n=1;while(i+n<ids.length&&n<65535&&ids[i+n]==label)n++;
+            out.write(label);out.write(n>>>8);out.write(n&255);i+=n;}
+        return out.toByteArray();
+    }
     public static final class Part {
         public final int label,left,top,width,height;public final int[] pixels;public final int count;
         Part(int label,int l,int t,int w,int h,int[] pixels,int count){this.label=label;left=l;top=t;width=w;height=h;this.pixels=pixels;this.count=count;}

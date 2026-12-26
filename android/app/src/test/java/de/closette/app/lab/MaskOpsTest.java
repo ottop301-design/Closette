@@ -4,6 +4,10 @@ import static org.junit.Assert.*;
 import java.util.Arrays;
 
 public class MaskOpsTest {
+    @Test public void labelRunsDoNotOverflow(){
+        int[] ids=new int[65600];Arrays.fill(ids,65536,65600,3);
+        assertArrayEquals(new byte[]{0,(byte)255,(byte)255,0,0,1,3,0,64},MaskOps.encodeRuns(ids));
+    }
     @Test public void actualBilinearBeforeArgmax(){
         float[][][] x={{{4,0},{4,0}},{{0,4},{0,4}}};
         int[] m=MaskOps.labels(x,new int[]{3,6},4,2);

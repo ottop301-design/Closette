@@ -30,3 +30,10 @@ test("one native request per photo, reject stale replies, local memory cache",as
  assert.equal((await a).elapsed,50);assert.equal((await S.request(p,bridge)).labels[30*w+30],3);assert.equal(sent,1);S.clear();
 });
 test("old APK gracefully reports unavailable",async()=>assert.equal(await S.request("data:image/jpeg;base64,AAAA",{}),null));
+
+test("RLE native bridge transfers long masks losslessly and rejects corrupt runs",()=>{
+ const bytes=Buffer.from([0,255,255,0,0,1,3,0,64]),encoded="rle:"+bytes.toString("base64");
+ const a=S.decode(encoded,320,205);assert.equal(a.labels.length,65600);assert.equal(a.labels[65535],0);assert.equal(a.labels[65536],3);assert.equal(a.labels.at(-1),3);
+ assert.throws(()=>S.decode("rle:"+Buffer.from([3,0,0]).toString("base64"),2,2));
+ assert.throws(()=>S.decode("rle:"+Buffer.from([3,0,5]).toString("base64"),2,2));
+});

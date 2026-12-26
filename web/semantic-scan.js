@@ -22,8 +22,14 @@ function categoryLabels(category){
 }
 function decode(encoded,w,h){
  if(!Number.isInteger(w)||!Number.isInteger(h)||w<2||h<2||w>1200||h>1200||typeof encoded!=="string"||encoded.length>2000000)throw Error("Ungültige KI-Maske.");
- const binary=atob(encoded);if(binary.length!==w*h)throw Error("Unvollständige KI-Maske.");
- const labels=Uint8Array.from(binary,c=>c.charCodeAt(0));if(labels.some(n=>n>17))throw Error("Ungültige KI-Klassen.");return {width:w,height:h,labels}
+ let labels;
+ if(encoded.startsWith("rle:")){
+  const bytes=atob(encoded.slice(4));if(bytes.length%3)throw Error("Unvollständige KI-Maske.");
+  labels=new Uint8Array(w*h);let pos=0;
+  for(let i=0;i<bytes.length;i+=3){const id=bytes.charCodeAt(i),n=bytes.charCodeAt(i+1)*256+bytes.charCodeAt(i+2);if(id>17||n<1||pos+n>labels.length)throw Error("Ungültige KI-Maske.");labels.fill(id,pos,pos+n);pos+=n}
+  if(pos!==labels.length)throw Error("Unvollständige KI-Maske.");
+ }else{const binary=atob(encoded);if(binary.length!==w*h)throw Error("Unvollständige KI-Maske.");labels=Uint8Array.from(binary,c=>c.charCodeAt(0));}
+ if(labels.some(n=>n>17))throw Error("Ungültige KI-Klassen.");return {width:w,height:h,labels}
 }
 let active=null,cache=null,serial=0;
 function receive(token,message,encoded,w,h,ms){
