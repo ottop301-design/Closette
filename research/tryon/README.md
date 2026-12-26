@@ -62,3 +62,19 @@ both devices, cached combinations almost instant. This remains unverified.
 New native inference runtime requires a compatible signed APK; do not attempt
 to deliver a native library or hundreds of MB of model weights through the
 old 24 MiB web OTA. Existing data and updater must remain compatible.
+
+## Local adapter benchmark (26 Dec 2026)
+
+A research-only stdio adapter connected the above coordinator to the real
+MIRROR model (fixed public front-view fixtures, two alternative tops). It
+returned encoded full-picture PNGs; not synthetic test blobs.
+- Cold process startup, model load, parsing and first composed image: 7.37 s.
+- Warm requests: black 1.089 s, white 1.286 s (including settle interval, local
+  IPC, image encoding and decoding into a Blob).
+- Repeated requests: black 2.0 ms, white 0.8 ms, exact output hashes matched.
+- Two inference calls total; two cache hits. Multi-garment and rear requests
+  correctly returned unsupported. No Android device or screen-display timing.
+- Visual inspection shows a shirt following the pose, but visible halos along
+  silhouette, shirt edge and blurred arm details. Reject as release quality.
+  This is evidence for workflow speed, **not** evidence of production-quality
+  multi-garment generation.
