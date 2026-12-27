@@ -1189,6 +1189,33 @@ function joinRegularShoulders(c,body,t,im,cut){
  }
  if(changed)ctx.putImageData(layer,0,0);return changed;
 }
+// Join shoulder caps on both photographed and estimated views. Only cover
+// visible upper-body pixels adjacent to the existing textile; never a face,
+// neck opening, bare lower arm, hair or background.
+function repairShoulderCaps(c,b,t,im,cut){
+ const {w,h,mask,labels,matte}=b;if(!mask||!t.ok(11,12,13,14))return 0;
+ const g=c.getContext("2d"),layer=g.getImageData(0,0,w,h),d=layer.data,a=d.slice(),r=Math.max(3,Math.round(t.L*.125)),sample=new Uint8ClampedArray(4);let count=0;
+ const left=Math.max(0,Math.floor(t.s[0]-t.sw*.84)),right=Math.min(w-1,Math.ceil(t.s[0]+t.sw*.84)),top=Math.max(0,Math.floor(Math.min(t.a[1],t.b[1])-t.L*.24)),bottom=Math.min(h-1,Math.ceil(Math.max(t.a[1],t.b[1])+t.L*.23));
+ for(let y=top;y<=bottom;y++)for(let x=left;x<=right;x++){
+  const k=y*w+x,j=k*4;if(!mask[k]||a[j+3]>244||[1,2,9,13,14,15,17].includes(labels?.[k]))continue;
+  const u=dot(sub([x,y],t.s),t.n),v=dot(sub([x,y],t.s),t.d)/t.L;
+  if(Math.abs(u)<t.L*.182||Math.abs(u)>t.sw*.73||v<-.235||v>.20)continue;
+  const sh=Math.sign(dot(sub(t.a,t.s),t.n))===Math.sign(u)?t.a:t.b;
+  if(len(sub([x,y],sh))>t.L*.30)continue;
+  let best=r*r+1,near=-1;
+  for(let dy=-r;dy<=r;dy+=2)for(let dx=-r;dx<=r;dx+=2){
+   const z=dx*dx+dy*dy,X=x+dx,Y=y+dy;if(z>=best||X<0||X>=w||Y<0||Y>=h)continue;
+   const q=(Y*w+X)*4;if(a[q+3]>235){best=z;near=q}
+  }
+  if(near<0)continue;
+  const f=clamp(.5+u/(t.sw*1.65),.06,.94),sy=clamp((v+.235)/1.30,.04,.32)*(im.h-1),row=rowRange(im,sy);
+  let good=row&&textureSample(im,mix(row[0],row[1],f),sy,sample,0);
+  const alpha=Math.min(matte?.[k]??255,Math.round(255*clamp((r-Math.sqrt(best))/(r*.17),0,1)));if(alpha<=d[j+3])continue;
+  for(let ch=0;ch<3;ch++)d[j+ch]=good?mix(a[near+ch],sample[ch],.24):a[near+ch];
+  d[j+3]=alpha;count++
+ }
+ if(count)g.putImageData(layer,0,0);return count;
+}
 function fitPhotographicShirt(c,body,t,key,item,im,regular=false){
  if(key!=="front"&&key!=="back"||item.captureMode==="worn")return false;
  const ctx=c.getContext("2d"),guide=ctx.getImageData(0,0,body.w,body.h),result=(matchingReference(body.labels,guide.data,body.w,body.h,3)?shirtRegistration(body,im,guide.data,t,key):null)||registerToGuide(body,im,guide.data,t,key,regular);
@@ -1300,6 +1327,38 @@ async function studioNeural(source,key,generated){
  const canvas=make(W,H),g=canvas.getContext("2d");g.imageSmoothingQuality="high";
  g.drawImage(stage,0,0);g.drawImage(cut,dx,dy,w*scale,h*scale);
  return {canvas,boxes:{},studio:true,scale,scaleX,scaleY};
+}
+// Feed the installed MIRROR model a locally dressed reference, using the
+// existing garment cutout. The rendered pants are never sent as the shirt.
+async function neuralOutfitSeed(source,shirt,adjustments,combined,current){
+ const b=await detailedBody(source,"front"),w=b.w,h=b.h;
+ const top=await render(source,"front",[shirt],adjustments,null,{isCurrent:current});
+ if(!current()||top.untracked||top.missing.length||!top.boxes[shirt.id]||combined.canvas.width!==w||combined.canvas.height!==h)return null;
+ const {im}=await sourceFor(shirt,"front","raw");if(!im||!current())return null;
+ const seed=make(w,h),g=seed.getContext("2d");g.drawImage(b.photoCanvas,0,0,w,h);g.drawImage(combined.canvas,0,0);
+ return {base:seed.toDataURL("image/jpeg",.96),garment:im.c.toDataURL("image/png"),mask:top.canvas,combined,source,seed};
+}
+// The native output is JPEG, so even unchanged areas may differ. Apply it
+// only within the fitted top; preserve all other rendered pixels exactly.
+function mergeTopPixels(dst,mask,generated,seed,labels){
+ let count=0,delta=0,old=0,next=0;
+ for(let k=0;k<dst.length;k+=4){
+  const id=labels?.[k/4],a=mask[k+3];if(a<180||dst[k+3]<180||[1,2,9,13,14,15,17].includes(id))continue;
+  const weight=clamp((a-180)/65,0,1);
+  for(let ch=0;ch<3;ch++){
+   const j=k+ch,v=generated[j];delta+=Math.abs(v-seed[j])*weight;old+=seed[j]*weight;next+=v*weight;dst[j]=mix(dst[j],v,weight)
+  }
+  count+=weight
+ }
+ return count>100&&delta/(count*3)>1.25&&Math.abs(next-old)/(count*3)<55;
+}
+async function neuralOutfitResult(job,generated){
+ const b=await detailedBody(job.source,"front"),{w,h}=b,pic=await image(generated,1200);if(!registeredAspect(pic.w,pic.h,w,h))return null;
+ const c=make(w,h),g=c.getContext("2d"),scratch=make(w,h),sg=scratch.getContext("2d");
+ g.drawImage(job.combined.canvas,0,0);sg.drawImage(pic.c,0,0,w,h);
+ const d=g.getImageData(0,0,w,h),m=job.mask.getContext("2d").getImageData(0,0,w,h).data,p=sg.getImageData(0,0,w,h).data,seed=job.seed.getContext("2d").getImageData(0,0,w,h).data;
+ if(!mergeTopPixels(d.data,m,p,seed,b.labels))return null;
+ g.putImageData(d,0,0);return studio(job.source,"front",{...job.combined,canvas:c});
 }
 function registeredAspect(w,h,refW,refH){
  return [w,h,refW,refH].every(v=>Number.isFinite(v)&&v>1)&&Math.abs((w/h)/(refW/refH)-1)<.01;
@@ -1453,7 +1512,8 @@ async function drawPiece(body,item,key,style=finish){
    if(regular)joinRegularShoulders(c,body,t,im,regular);
    if(real)fitPhotographicShirt(c,body,t,key,rec,im,!!regular);
    else fitReference(c,body,t);
-   if(regular)constrainOuter(c,body,t,"tee");
+   repairShoulderCaps(c,body,t,im,cut);
+   constrainOuter(c,body,t,"tee");
   }
  }else if(["pants","short","skirt"].includes(kind)){
   // Transfer fabric detail from each front trouser leg below the crotch.
@@ -1651,5 +1711,5 @@ async function render(source,key,items,adjustments={},reference=null,options={})
  const remaining=b.semanticQuality==="coarse"?[]:oldFabricRemaining(b.labels,final.data,c.width,c.height,items.map(i=>ClosetteGarmentFit.expectedKind(i)));
  return {canvas:c,boxes,untracked:false,estimated,missing,remaining,assets,meshes,semanticQuality:b.semanticQuality,method:b.method,quality:b.quality,passes:b.passes}
 }
-globalThis.ClosettePhotoFit={setFinish:v=>{finish=v},setQuality:v=>{detailQuality=v==="fast"?"fast":"high"},soften,studio,studioNeural,analyze,render,drawPiece,fabricSurface,sourceFor,diagnostics:{joinRegularShoulders,reduceFlatTeeCreases,regularFrontTee,centralTorsoExtents,fitRegularTorsoRows,torsoLightField,measureBottomCut,coarseSemantic,alignedSemantic,preserveOccluders,measureTopCut,matchingReference,registerToGuide,alphaInfo,flatForeground,hasForeground,stageTransform,registeredAspect,silhouette,contourPose,transferredPose,poseScore,getTorso,torsoRows,legRows,pantSource,rasterizeBand,rowProfile,shirtRegistration,pantShape,registeredPants,suppressDrape,oldFabricRemaining,guidedMaps,ankleContact,pantEnd,settleCuffRows,wrapCuff,contactShadow}};
+globalThis.ClosettePhotoFit={setFinish:v=>{finish=v},setQuality:v=>{detailQuality=v==="fast"?"fast":"high"},soften,studio,studioNeural,neuralOutfitSeed,neuralOutfitResult,analyze,render,drawPiece,fabricSurface,sourceFor,diagnostics:{repairShoulderCaps,mergeTopPixels,joinRegularShoulders,reduceFlatTeeCreases,regularFrontTee,centralTorsoExtents,fitRegularTorsoRows,torsoLightField,measureBottomCut,coarseSemantic,alignedSemantic,preserveOccluders,measureTopCut,matchingReference,registerToGuide,alphaInfo,flatForeground,hasForeground,stageTransform,registeredAspect,silhouette,contourPose,transferredPose,poseScore,getTorso,torsoRows,legRows,pantSource,rasterizeBand,rowProfile,shirtRegistration,pantShape,registeredPants,suppressDrape,oldFabricRemaining,guidedMaps,ankleContact,pantEnd,settleCuffRows,wrapCuff,contactShadow}};
 })();

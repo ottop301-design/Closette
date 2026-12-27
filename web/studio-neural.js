@@ -1,16 +1,16 @@
-/* Local native T-shirt engine. Every other combination retains the independent
-   approximate studio renderer; this controller never replaces it with a blank. */
+/* Local MIRROR tee refinement. Pants remain independently rendered. */
 (function(root){
 "use strict";
 const photo=s=>typeof s==="string"&&/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s)&&s.length<=8*1024*1024?s:"";
-function decide({view,items,base,bridge}){
+const eligible=(view,items)=>view==="front"&&items.filter(i=>i.category==="T-Shirt").length===1&&items.length<=2&&items.every(i=>i.category==="T-Shirt"||["Jogginghose","Jeans","Hose","Stoffhose","Sporthose","Shorts","Kurze Hose","Lange Hose"].includes(i.category));
+function decide({view,items,base,bridge,garment:prepared}){
  if(!items.length)return {status:"empty",why:"Wähle Kleidung aus."};
- if(view!=="front"||items.length!==1||items[0].category!=="T-Shirt")return {status:"unsupported",why:"Für diesen Look ist die Körperpunkt-Vorschau verfügbar; die neuronale Beta unterstützt einzelne T-Shirts von vorne."};
+ if(!eligible(view,items))return {status:"unsupported",why:"Für diesen Look ist die Körperpunkt-Vorschau verfügbar; die MIRROR-Beta unterstützt T-Shirts mit oder ohne Hose von vorne."};
  if(!bridge||typeof bridge.renderTryOn!=="function")return {status:"native",why:"Für die neuronale Anprobe ist Android 1.9.5 nötig."};
  let count=0;try{count=Number(bridge.getTryOnModelCount?.()||0)}catch{}
  if(count!==4)return {status:"setup",why:"Richte die lokale KI einmalig ein."};
  if(!photo(base))return {status:"base",why:"Wähle ein frontales KI-Referenzfoto in einem einfachen T-Shirt."};
- const i=items[0],garment=photo(i.cutout)||photo(i.captureMode==="worn"?i.original||i.photo:i.photo);
+ const i=items.find(i=>i.category==="T-Shirt"),garment=photo(prepared)||photo(i.cutout)||photo(i.captureMode==="worn"?i.original||i.photo:i.photo);
  if(!garment)return {status:"garment",why:"Dieses T-Shirt benötigt ein lesbares Kleidungsfoto."};
  return {status:"ready",base,garment,category:i.category};
 }
@@ -36,5 +36,5 @@ function create(bridge,notify,{timeout=60000,setTimer=setTimeout,clearTimer=clea
  }
  return {begin,cancel,result};
 }
-const api={decide,create};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.ClosetteStudioNeural=api;
+const api={eligible,decide,create};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.ClosetteStudioNeural=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

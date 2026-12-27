@@ -1,0 +1,155 @@
+{
+  "version": "1.10.4",
+  "status": "installable experimental MIRROR shirt refinement with contour pants; not FASHN",
+  "tests": {
+    "passed": 121,
+    "failed": 0
+  },
+  "device_verified": false,
+  "actual_native_inference_this_turn": false,
+  "visual_fixture": "synthetic standing front/back; original photo wears gray tee, torso-label variants ONLY relabel existing shirt as torso to exercise fallback",
+  "visual_results": [
+    {
+      "version": "old",
+      "key": "front",
+      "variant": "torso",
+      "dimensions": [
+        900,
+        1350
+      ],
+      "boxes": {
+        "pants": [
+          0.3577023498694517,
+          0.416015625,
+          0.283289817232376,
+          0.4814453125
+        ],
+        "tee": [
+          0.31592689295039167,
+          0.166015625,
+          0.35900783289817234,
+          0.3251953125
+        ]
+      },
+      "missing": [],
+      "remaining": [],
+      "ms": 9828
+    },
+    {
+      "version": "new",
+      "key": "front",
+      "variant": "torso",
+      "dimensions": [
+        900,
+        1350
+      ],
+      "boxes": {
+        "pants": [
+          0.3577023498694517,
+          0.416015625,
+          0.283289817232376,
+          0.4814453125
+        ],
+        "tee": [
+          0.31592689295039167,
+          0.166015625,
+          0.35900783289817234,
+          0.3251953125
+        ]
+      },
+      "missing": [],
+      "remaining": [],
+      "ms": 9121
+    },
+    {
+      "version": "old",
+      "key": "back",
+      "variant": "torso",
+      "dimensions": [
+        900,
+        1350
+      ],
+      "boxes": {
+        "pants": [
+          0.34986945169712796,
+          0.416015625,
+          0.2885117493472585,
+          0.4912109375
+        ],
+        "tee": [
+          0.30548302872062666,
+          0.166015625,
+          0.37989556135770236,
+          0.3330078125
+        ]
+      },
+      "missing": [],
+      "remaining": [],
+      "ms": 5939
+    },
+    {
+      "version": "new",
+      "key": "back",
+      "variant": "torso",
+      "dimensions": [
+        900,
+        1350
+      ],
+      "boxes": {
+        "pants": [
+          0.34986945169712796,
+          0.416015625,
+          0.2885117493472585,
+          0.4912109375
+        ],
+        "tee": [
+          0.30548302872062666,
+          0.166015625,
+          0.37989556135770236,
+          0.3330078125
+        ]
+      },
+      "missing": [],
+      "remaining": [],
+      "ms": 5939
+    },
+    {
+      "version": "new",
+      "key": "front",
+      "variant": "actual",
+      "dimensions": [
+        900,
+        1350
+      ],
+      "boxes": {
+        "pants": [
+          0.3577023498694517,
+          0.416015625,
+          0.283289817232376,
+          0.4814453125
+        ],
+        "tee": [
+          0.3185378590078329,
+          0.162109375,
+          0.35900783289817234,
+          0.3134765625
+        ]
+      },
+      "missing": [],
+      "remaining": [],
+      "ms": 9827,
+      "compositor": {
+        "changedPixels": 95606,
+        "changedBelowTee": 0,
+        "fixture": "pre-existing FASHN output, simulated native callback only"
+      }
+    }
+  ],
+  "shoulder_changed_pixels": {
+    "front": 1036,
+    "back": 4313
+  },
+  "pants_layer_exact_both_views": true,
+  "privacy": "Only local synthetic images, no user images used or committed. Native model download only; app WebView denies remote requests.",
+  "limitations": "MIRROR refines existing rendered shirt interior only, cannot guarantee real drape or logo preservation. Front tee with optional pants only; generated return tested using an existing FASHN fixture, not a live MIRROR Android inference. If inference fails or output is unsafe, visible 2D preview remains distinctly labelled. Rear stays estimated unless rear garment photo available. FASHN is not integrated."
+}
