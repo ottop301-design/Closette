@@ -86,3 +86,4 @@ require("./drape-natural.test.cjs");
 require("./edge-contact.test.cjs");
 require("./textile-registration.test.cjs");
 require("./beta-compat.test.cjs");
+require("./source-quality.test.cjs");

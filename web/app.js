@@ -1,5 +1,5 @@
 "use strict";
-const APP_VERSION="1.10.1";let swRegistration=null, updateRequested=false, updateAvailable=false;
+const APP_VERSION="1.10.2";let swRegistration=null, updateRequested=false, updateAvailable=false;
 const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
 const icons={studio:'<path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/>',closet:'<path d="M9 3 3 6l2 5 3-1v11h8V10l3 1 2-5-6-3a3 3 0 0 1-6 0Z"/>',outfits:'<path d="M20.8 8.6c0 3.3-4.6 7.5-8.8 11.1C7.8 16.1 3.2 11.9 3.2 8.6A5 5 0 0 1 12 5.3a5 5 0 0 1 8.8 3.3Z"/>',profile:'<circle cx="12" cy="8" r="3.5"/><path d="M4.5 21v-2a7.5 7.5 0 0 1 15 0v2"/>',plus:'<path d="M12 5v14M5 12h14"/>',minus:'<path d="M5 12h14"/>',shuffle:'<path d="M3 7h3c5 0 7 10 12 10h3m-4-4 4 4-4 4M3 17h3c1.7 0 3-1.1 4.2-2.7M14 9.8C15.2 8 16.6 7 18 7h3m-4-4 4 4-4 4"/>',left:'<path d="m14 6-6 6 6 6"/>',right:'<path d="m10 6 6 6-6 6"/>',close:'<path d="m6 6 12 12M18 6 6 18"/>',search:'<circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4 4"/>',camera:'<path d="M4 7h4l2-3h4l2 3h4a1 1 0 0 1 1 1v11H3V8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.5"/>',image:'<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="2"/><path d="m3 17 6-5 4 4 4-6 4 5"/>',trash:'<path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/>',edit:'<path d="m14 5 5 5M4 20l5-1 12-12-5-5L4 14Z"/>',check:'<path d="m5 12 4 4L19 6"/>',download:'<path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/>',upload:'<path d="M12 16V4m-5 5 5-5 5 5M4 17v4h16v-4"/>',lock:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',hanger:'<path d="M9 6a3 3 0 1 1 3 3v3L3 17a1.5 1.5 0 0 0 1 3h16a1.5 1.5 0 0 0 1-3l-9-5"/>',more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'};
 const ico=(name)=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(icons[name]||icons.closet)+'</svg>';
@@ -105,7 +105,7 @@ function changeView(next){
   if(location.hash!=="#"+next)location.hash=next;
   render(changed?0:undefined);
 }
-function avatarPreview(){return state.profile.gender==="male"?"avatar-male.jpg":state.profile.gender==="neutral"?"avatar-neutral.jpg":"avatar-preview.jpg"}
+function avatarPreview(){return state.profile.gender==="male"?"avatar-male.webp":state.profile.gender==="neutral"?"avatar-neutral.webp":"avatar-preview.webp"}
 function avatarProfileSettings(){
  const p=state.profile;return {gender:p.gender,measures:{height:p.height,chest:p.chest,waist:p.waist,hips:p.hips,shoulder:p.shoulder,inseam:p.inseam},photoShape:p.photoShape};
 }
@@ -265,11 +265,12 @@ function showOwnStatus(){
  const note=$("#studio-note"),label=$("#model-view-label"),frame=$("#model-frame"),retry=$('[data-action="retry-neural"]');
  if(!frame||!ownMode()||studioBoard())return;
  const neural=neuralState,ready=neural.status==="done",working=neural.status==="working",baseLabel=currentView()[1];
- if(label)label.textContent=ready?"KI-Beta · "+baseLabel:photoPreviewState==="ready"?(baseLabel==="Hinten"&&pieces().some(i=>!i.garmentViews?.back)?"Hinten · geschätzt":"Vorschau · "+baseLabel):photoPreviewState==="partial"?"Teilvorschau · "+baseLabel:photoPreviewState==="failed"?"Körper nicht erkannt · "+baseLabel:photoPreviewState==="loading"?"Anprobe läuft · "+baseLabel:"Original · "+baseLabel;
+ if(label)label.textContent=ready?"KI-Beta · "+baseLabel:photoPreviewState==="ready"?(baseLabel==="Hinten"&&pieces().some(i=>!i.garmentViews?.back)?"Hinten · geschätzt":"Vorschau · "+baseLabel):photoPreviewState==="partial"?"Teilvorschau · "+baseLabel:photoPreviewState==="source"?"Kleidungsfoto prüfen · "+baseLabel:photoPreviewState==="failed"?"Körper nicht erkannt · "+baseLabel:photoPreviewState==="loading"?"Anprobe läuft · "+baseLabel:"Original · "+baseLabel;
  if(retry)retry.hidden=neural.status!=="error";
  if(!note)return;
  if(ready){note.textContent="Neuronale T-Shirt-Vorschau · "+(neural.elapsed/1000).toFixed(1)+" s"+(neural.cached?" · aus dem RAM":"")+". Prüfe die Passform.";return}
- let fit=photoPreviewState==="ready"?(baseLabel==="Hinten"&&pieces().some(i=>!i.garmentViews?.back)?"Rückseite geschätzt · Schnitt, Nähte und Taschen können abweichen.":"Anprobe-Test · Passform ist eine Annäherung."):photoPreviewState==="partial"?"Einige Teile konnten nicht sicher angepasst werden. Prüfe die Fotos.":photoPreviewState==="empty"?"Wähle deine Kleidungsstücke.":photoPreviewState==="failed"?"Körperpunkte nicht sicher erkannt. Nutze ein aufrechtes Ganzkörperfoto mit sichtbaren Schultern, Hüfte, Knien und Füßen; die Arme etwas vom Körper entfernt.":"Körperpunkte werden bestimmt …";
+ let fit=photoPreviewState==="ready"?(baseLabel==="Hinten"&&pieces().some(i=>!i.garmentViews?.back)?"Rückseite geschätzt · Schnitt, Nähte und Taschen können abweichen.":"Anprobe-Test · Passform ist eine Annäherung."):photoPreviewState==="partial"?"Einige Teile konnten nicht sicher angepasst werden. Prüfe die Fotos.":photoPreviewState==="empty"?"Wähle deine Kleidungsstücke.":photoPreviewState==="source"?"Keines der ausgewählten Kleidungsfotos konnte sicher freigestellt werden. Die Originalfotos wurden nicht verändert.":photoPreviewState==="failed"?"Körperpunkte nicht sicher erkannt. Nutze ein aufrechtes Ganzkörperfoto mit sichtbaren Schultern, Hüfte, Knien und Füßen; die Arme etwas vom Körper entfernt.":"Körperpunkte werden bestimmt …";
+ if(ownLastFrame?.result.assets&&["partial","source"].includes(photoPreviewState)){const ids=Object.keys(ownLastFrame.result.assets).filter(id=>ownLastFrame.result.assets[id]==="unusable"),names=ids.map(id=>getItem(id)?.name).filter(Boolean);if(names.length)fit="Foto prüfen: "+names.join(", ")+". Die übrigen Teile werden angezeigt; gespeicherte Bilder bleiben erhalten.";}
  if(photoPreviewState==="partial"&&ownLastFrame?.result.remaining?.length)fit="Ein Teil der Kleidung vom Körperfoto bleibt sichtbar. Nutze ein neutrales, körpernahes Referenzoutfit; die Vorschau kann verdeckte Haut oder Stoff nicht sicher rekonstruieren.";
  if(working)fit+=" Lokale KI berechnet das T-Shirt im Hintergrund.";
  else if(neural.status==="error")fit+=" "+neural.why;
@@ -303,7 +304,7 @@ let lastModelCount=null,lastInstancesReady=null;
 function modelCount(){try{return Number(window.NativeUpdate?.getTryOnModelCount?.()||0)}catch{return 0}}
 window.closetteNativeResume=()=>{const n=modelCount(),r=!!window.ClosetteInstanceScan?.available();if(n!==lastModelCount||r!==lastInstancesReady){lastModelCount=n;lastInstancesReady=r;if(view==="studio"||view==="profile")render()}};
 
-function baseNeuralPhoto(key="front"){return key==="front"?(state.profile.neuralPhoto||state.profile.photos.front):state.profile.photos[key]}
+function baseNeuralPhoto(key="front"){return key==="front"?(neuralEnabled&&state.profile.neuralPhoto||state.profile.photos.front):state.profile.photos[key]}
 function displayOwnResult(frame,result,source,kind){
  const canvas=frame.querySelector("#photo-fit-canvas"),im=frame.querySelector(".model-image.own");
  if(!canvas||!im||neuralState.status==="done")return;
@@ -333,7 +334,7 @@ async function updateOwnLayers(retry=false){
   if(!current()||neuralState.status==="done")return;
   if(base?.studio){displayOwnResult(frame,base,source,items.length?"loading":"empty");if(!items.length)return}
   else im.style.opacity="1";
-  let result=await ClosettePhotoFit.render(source,key,items,adjustments,reference);
+  let result=await ClosettePhotoFit.render(source,key,items,adjustments,reference,{isCurrent:current});
   if(!current()||neuralState.status==="done")return;
   try{result=await ClosettePhotoFit.studio(source,key,result,reference)}catch(e){console.warn("Studio",e)}
   if(!current()||neuralState.status==="done")return;
@@ -342,6 +343,7 @@ async function updateOwnLayers(retry=false){
   }
   if(!current()||neuralState.status==="done")return;
   if(!result.untracked&&Object.keys(result.boxes).length)displayOwnResult(frame,result,source,result.missing.length||result.remaining?.length?"partial":"ready");
+  else if(!result.untracked&&result.assets&&Object.values(result.assets).includes("unusable")){displayOwnResult(frame,result,source,"source")}
   else{photoPreviewState="failed";showOwnStatus()}
  }catch(e){console.warn("Closette photo preview",e);if(current()&&neuralState.status!=="done"){if(ownLastFrame?.frame!==frame||!ownLastFrame.result.studio)im.style.opacity="1";photoPreviewState="failed";showOwnStatus()}}
 
@@ -693,10 +695,10 @@ function updateModalFields(){
  const c=$("#item-category").value||modalData.category,f=$("#item-form3d")?.value||modalData.form3d||"auto",type=$("#item-type-search").value.trim().slice(0,70);if(c!==modalData.category||f!==cleanForm(modalData.form3d)||type!==modalData.type){modalData.fit3d=null;modalData.texture4=null;if(modalData.frontDraft)modalData.frontDraft.fit3d=null;for(const v of Object.values(modalData.garmentViews||{}))v.fit3d=null;}modalData.category=c;modalData.form3d=cleanForm(f);modalData.name=$("#item-name").value;modalData.type=type;modalData.brand=$("#item-brand").value;modalData.size=$("#item-size").value;
 }
 function imageFrom(src){return new Promise((resolve,reject)=>{let img=new Image();img.onload=()=>resolve(img);img.onerror=()=>reject(Error("Bild konnte nicht geladen werden."));img.src=src})}
-async function compress(file,max=1200){
+async function compress(file,max=1200,garment=false){
  if(!file||!file.type?.startsWith("image/"))throw Error("Bitte eine Bilddatei auswählen.");
  const url=URL.createObjectURL(file);
- try{const img=await imageFrom(url);let scale=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));let can=document.createElement("canvas");can.width=Math.max(1,Math.round(img.naturalWidth*scale));can.height=Math.max(1,Math.round(img.naturalHeight*scale));let ctx=can.getContext("2d");ctx.fillStyle="#f1f0eb";ctx.fillRect(0,0,can.width,can.height);ctx.drawImage(img,0,0,can.width,can.height);return can.toDataURL("image/jpeg",.88)}finally{URL.revokeObjectURL(url)}
+ try{const img=await imageFrom(url);let scale=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));let can=document.createElement("canvas");can.width=Math.max(1,Math.round(img.naturalWidth*scale));can.height=Math.max(1,Math.round(img.naturalHeight*scale));let ctx=can.getContext("2d",{willReadFrequently:garment});ctx.drawImage(img,0,0,can.width,can.height);if(garment){const a=ctx.getImageData(0,0,can.width,can.height).data;let transparent=0;for(let i=3;i<a.length;i+=4)if(a[i]<245)transparent++;if(transparent>a.length/4*.002){let encoded=can.toDataURL("image/png");if(encoded.length<=5500000)return encoded;encoded=can.toDataURL("image/webp",.96);if(encoded.startsWith("data:image/webp")&&encoded.length<=5500000)return encoded;for(const maxAlpha of [1500,1200,900]){const f=Math.min(1,maxAlpha/Math.max(can.width,can.height)),small=document.createElement("canvas");small.width=Math.max(1,Math.round(can.width*f));small.height=Math.max(1,Math.round(can.height*f));const g=small.getContext("2d");g.imageSmoothingQuality="high";g.drawImage(can,0,0,small.width,small.height);encoded=small.toDataURL("image/png");if(encoded.length<=5500000)return encoded;}return encoded;}}ctx.globalCompositeOperation="destination-over";ctx.fillStyle="#f1f0eb";ctx.fillRect(0,0,can.width,can.height);return can.toDataURL("image/jpeg",garment?.93:.88)}finally{URL.revokeObjectURL(url)}
 }
 const median=arr=>arr.sort((a,b)=>a-b)[Math.floor(arr.length/2)];
 async function cutoutPhoto(photo,threshold=42){
@@ -704,6 +706,15 @@ async function cutoutPhoto(photo,threshold=42){
  const w=canvas.width=Math.max(2,Math.round(img.naturalWidth*scale)),h=canvas.height=Math.max(2,Math.round(img.naturalHeight*scale));
  const ctx=canvas.getContext("2d",{willReadFrequently:true});ctx.drawImage(img,0,0,w,h);
  const image=ctx.getImageData(0,0,w,h),a=image.data;
+ let transparent=0,opaque=0,alphaLeft=w,alphaTop=h,alphaRight=-1,alphaBottom=-1;
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){const k=(y*w+x)*4,v=a[k+3];if(v<20)transparent++;if(v>200)opaque++;if(v>100){alphaLeft=Math.min(alphaLeft,x);alphaTop=Math.min(alphaTop,y);alphaRight=Math.max(alphaRight,x);alphaBottom=Math.max(alphaBottom,y)}}
+ if(transparent>w*h*.01&&opaque>w*h*.025&&alphaRight-alphaLeft>=8&&alphaBottom-alphaTop>=8){
+  const pad=4,c=document.createElement("canvas");c.width=alphaRight-alphaLeft+1+2*pad;c.height=alphaBottom-alphaTop+1+2*pad;
+  c.getContext("2d").drawImage(canvas,alphaLeft,alphaTop,alphaRight-alphaLeft+1,alphaBottom-alphaTop+1,pad,pad,alphaRight-alphaLeft+1,alphaBottom-alphaTop+1);
+  const samples=[[],[],[]];for(let j=0;j<a.length;j+=32)if(a[j+3]>235)for(let k=0;k<3;k++)samples[k].push(a[j+k]);
+  const color=samples[0].length?"#"+samples.map(v=>median(v).toString(16).padStart(2,"0")).join(""):"#8f968a";
+  return {photo:c.toDataURL("image/png"),color,ratio:opaque/(w*h),crop:{x:alphaLeft-pad,y:alphaTop-pad,w,h},bounds:{width:alphaRight-alphaLeft+1,height:alphaBottom-alphaTop+1},method:"alpha",message:"Vorhandene transparente Kontur übernommen."};
+ }
  // Border-connected, color-adaptive segmentation. The original photograph is always retained.
  const patch=Math.max(3,Math.floor(Math.min(w,h)*.07));
  const corner=(x0,y0)=>{let r=[],g=[],b=[];for(let y=y0;y<Math.min(h,y0+patch);y+=2)for(let x=x0;x<Math.min(w,x0+patch);x+=2){let i=(y*w+x)*4;r.push(a[i]);g.push(a[i+1]);b.push(a[i+2]);}return [median(r),median(g),median(b)]};
@@ -791,7 +802,7 @@ async function scanCurrent(auto=true){
  try{
   let result=await cutoutPhoto(target.original,target.threshold);
   if(token!==scanToken||target!==modalData)return;
-  if(auto){
+  if(auto&&result.method!=="alpha"){
    const heuristic=result;
    try{
     const a=await ClosetteWornScan.extract(target.original,{tool:"auto",seed:heuristic.seed||[.5,.5]},target.category,{flat:true});
@@ -1056,7 +1067,7 @@ document.addEventListener("change",async e=>{
  if(t.id==="scan-threshold"&&modalData){modalData.threshold=Number(t.value);scanCurrent(false);return}
  if(t.id==="camera-input"||t.id==="gallery-input"){
    if(!t.files?.[0]||!modalData)return;
-   try{updateModalFields();scanToken++;const target=modalData,key=target.garmentView,original=await compress(t.files[0],1100);if(target!==modalData||key!==target.garmentView)return;if(key==="front"){target.featureCode=null;target.featurePhoto="";target.learnConfirmed=false;}target.original=original;target.cutout="";target.fit3d=null;target.texture4=null;target.crop=null;target.manualQuad=null;target.useCutout=false;target.selection=null;target.wornSeed=null;target.wornPoints=[];target.wornBounds=null;target.wornLimitPoints=[];target.wornLimitPicking=false;target.wornNotice="";target.wornMessage="";if(target.captureMode==="worn"){target.photo="";target.wornEditing=true;target.wornTool="auto";drawEditModal()}else{target.photo=original;target.scanMessage="Konturen werden erkannt …";drawEditModal();await scanCurrent(true)}}catch(err){toast(err.message||"Foto konnte nicht geladen werden.")}return;
+   try{updateModalFields();scanToken++;const target=modalData,key=target.garmentView,original=await compress(t.files[0],1800,true);if(target!==modalData||key!==target.garmentView)return;if(key==="front"){target.featureCode=null;target.featurePhoto="";target.learnConfirmed=false;}target.original=original;target.cutout="";target.fit3d=null;target.texture4=null;target.crop=null;target.manualQuad=null;target.useCutout=false;target.selection=null;target.wornSeed=null;target.wornPoints=[];target.wornBounds=null;target.wornLimitPoints=[];target.wornLimitPicking=false;target.wornNotice="";target.wornMessage="";if(target.captureMode==="worn"){target.photo="";target.wornEditing=true;target.wornTool="auto";drawEditModal()}else{target.photo=original;target.scanMessage="Konturen werden erkannt …";drawEditModal();await scanCurrent(true)}}catch(err){toast(err.message||"Foto konnte nicht geladen werden.")}return;
  }
  if(t.id==="outfit-camera"||t.id==="outfit-gallery"){
   if(!t.files?.[0]||!outfitDraft)return;const draft=outfitDraft,key=draft.key;draft.name=$("#photo-outfit-name").value;

@@ -48,9 +48,18 @@ async function personMask(canvas){
   const labels=engine.getLabels(),index=labels.findIndex(l=>/background/i.test(l));
   if(index<0||!result.confidenceMasks[index])return null;
   const p=resample(result.confidenceMasks[index],w,h);
-  const mask=Uint8Array.from(p,v=>v<.55?1:0),skin=new Float32Array(w*h);
-  for(let i=0;i<labels.length;i++)if(/body.skin|body_skin|skin/i.test(labels[i])&&!/face/i.test(labels[i])){let a=resample(result.confidenceMasks[i],w,h);for(let j=0;j<a.length;j++)skin[j]=Math.max(skin[j],a[j])}
-  return {mask,skin};
+  const mask=Uint8Array.from(p,v=>v<.55?1:0),skin=new Float32Array(w*h),classes=new Uint8Array(w*h),confidence=p.slice();
+  // Retain the actual multiclass predictions, not just a binary silhouette.
+  // Local class IDs: background 0, hair 2, body skin 12, face 1,
+  // cloth 3, accessories/other 17. Pose divides limbs only later.
+  let cloth=false,face=false;
+  for(let i=0;i<labels.length;i++){
+   if(i===index||!result.confidenceMasks[i])continue;
+   const name=labels[i].toLowerCase(),id=/face/.test(name)?1:/hair/.test(name)?2:/skin/.test(name)?12:/cloth/.test(name)?3:17,a=resample(result.confidenceMasks[i],w,h);
+   cloth||=id===3;face||=id===1;
+   for(let j=0;j<a.length;j++){if(id===12)skin[j]=Math.max(skin[j],a[j]);if(a[j]>confidence[j]&&mask[j]){confidence[j]=a[j];classes[j]=id}}
+  }
+  return {mask,skin,classes:cloth&&face?classes:null};
  }finally{result.close()}
 }
 async function touch(canvas,seed,rect){
