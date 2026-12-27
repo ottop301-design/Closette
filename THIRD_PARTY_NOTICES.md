@@ -13,3 +13,9 @@ Closette fashion-only classification layer: trained by Closette from frozen Effi
 Closette alignment model (1.8.1): trained locally by Closette on public Fashionpedia garment mask annotations (CC BY 2.0 / Public Domain Mark licensed source images only), synthetically rotated. No source images or masks are distributed. See training/train-alignment.py and training/README.md.
 
 Closette 1.8.2 additionally uses Google MediaPipe MagicTouch Interactive Segmenter (version 1; https://storage.googleapis.com/mediapipe-models/interactive_segmenter/magic_touch/float32/1/magic_touch.tflite). Closette converts frozen FP16 constant weights to FP16 storage with the three low mantissa bits rounded. Existing inference uses DEQUANTIZE to reconstruct float32 weights. Official documentation: https://ai.google.dev/edge/mediapipe/solutions/vision/interactive_segmenter . The generic ImageNet classifier output has been removed; the fashion-specialized classification layer remains.
+
+Closette 1.9.9-beta: optional native DeepFashion2 clothing instance detection,
+model card https://huggingface.co/HasanKabir23/Yolov26s-DeepFashion2/tree/670bd8b4a9a94c687c85df0b1376497c40a3759b .
+The model is downloaded directly by the private tester; it is not redistributed
+with Closette. Model card declares Apache-2.0 while exporter metadata mentions
+Ultralytics AGPL; license provenance must be resolved before public distribution.

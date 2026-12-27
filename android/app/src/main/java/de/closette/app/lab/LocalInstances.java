@@ -1,6 +1,5 @@
 package de.closette.app.lab;
 
-import android.graphics.*;
 import ai.onnxruntime.*;
 import java.io.File;
 import java.nio.FloatBuffer;
@@ -21,17 +20,20 @@ public final class LocalInstances implements AutoCloseable {
         }
         if(!session.getInputNames().equals(Collections.singleton("images"))){session.close();throw new IllegalArgumentException("Unexpected instance model input");}
     }
-    public List<MaskOps.Instance> predict(Bitmap source)throws Exception{
-        int w=source.getWidth(),h=source.getHeight();
+    public List<MaskOps.Instance> predict(MirrorTryOn.Image source)throws Exception{
+        int w=source.w,h=source.h;
         if(w<=0||h<=0||w>1200||h>1200)throw new IllegalArgumentException("Image too large");
         float scale=Math.min((float)SIZE/w,(float)SIZE/h);
         int nw=Math.max(1,Math.round(w*scale)),nh=Math.max(1,Math.round(h*scale));
         int left=(SIZE-nw)/2,top=(SIZE-nh)/2;
-        Bitmap boxed=Bitmap.createBitmap(SIZE,SIZE,Bitmap.Config.ARGB_8888);
-        Canvas canvas=new Canvas(boxed);canvas.drawColor(Color.rgb(114,114,114));
-        canvas.drawBitmap(source,null,new Rect(left,top,left+nw,top+nh),new Paint(Paint.FILTER_BITMAP_FLAG));
-        int n=SIZE*SIZE;int[] pixels=new int[n];boxed.getPixels(pixels,0,SIZE,0,0,SIZE,SIZE);boxed.recycle();
-        float[] input=new float[n*3];for(int i=0;i<n;i++){int p=pixels[i];input[i]=((p>>16)&255)/255f;input[i+n]=((p>>8)&255)/255f;input[i+2*n]=(p&255)/255f;}
+        int n=SIZE*SIZE;
+        float[] input=new float[n*3];Arrays.fill(input,114/255f);
+        for(int y=0;y<nh;y++)for(int x=0;x<nw;x++){
+            float u=Math.max(0,Math.min(w-1,(x+.5f)*w/nw-.5f)),v=Math.max(0,Math.min(h-1,(y+.5f)*h/nh-.5f));
+            int x0=(int)u,y0=(int)v,x1=Math.min(w-1,x0+1),y1=Math.min(h-1,y0+1),k=(top+y)*SIZE+left+x;
+            for(int c=0;c<3;c++){int shift=16-8*c;float a=channel(source.pixels[y0*w+x0],shift),b=channel(source.pixels[y0*w+x1],shift),d=channel(source.pixels[y1*w+x0],shift),e=channel(source.pixels[y1*w+x1],shift);
+                input[k+c*n]=(a+(b-a)*(u-x0)+(d+(e-d)*(u-x0)-a-(b-a)*(u-x0))*(v-y0))/255f;}
+        }
         try(OnnxTensor tensor=OnnxTensor.createTensor(env,FloatBuffer.wrap(input),new long[]{1,3,SIZE,SIZE});
             OrtSession.Result result=session.run(Collections.singletonMap("images",tensor))){
             Object data=result.get("output0").orElseThrow(()->new IllegalArgumentException("Missing detections")).getValue();
@@ -68,5 +70,6 @@ public final class LocalInstances implements AutoCloseable {
             return items;
         }
     }
+    private static float channel(int p,int shift){float alpha=((p>>>24)&255)/255f;return ((p>>>shift)&255)*alpha+114*(1-alpha);}
     @Override public void close()throws OrtException{session.close();}
 }

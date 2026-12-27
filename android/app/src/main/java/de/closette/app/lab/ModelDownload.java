@@ -10,13 +10,14 @@ public final class ModelDownload {
         "https://huggingface.co/faisal-shohag/fashn-human-parser-onnx/resolve/main/onnx/model_quantized.onnx",
         "https://drive.usercontent.google.com/download?id=11vSIMje8ZZVVm4YGXHmNgwStOUoh89EQ&export=download&confirm=t",
         "https://drive.usercontent.google.com/download?id=1alssLq7uJOzgHnIpFUhyQp1ovVYcci0c&export=download&confirm=t",
-        "https://drive.usercontent.google.com/download?id=1OFSx6-eTGstV0okGtJI_NC_zfq3Nm0Eh&export=download&confirm=t"};
+        "https://drive.usercontent.google.com/download?id=1OFSx6-eTGstV0okGtJI_NC_zfq3Nm0Eh&export=download&confirm=t",
+        "https://huggingface.co/HasanKabir23/Yolov26s-DeepFashion2/resolve/670bd8b4a9a94c687c85df0b1376497c40a3759b/best.onnx"};
     public interface Progress {void update(int completed,int total,String filename,long bytes,long all);}
     static boolean permitted(URL u){String h=u.getHost().toLowerCase(java.util.Locale.ROOT);return "https".equals(u.getProtocol())&&u.getUserInfo()==null&&(u.getPort()==-1||u.getPort()==443)&&(h.equals("huggingface.co")||h.endsWith(".huggingface.co")||h.endsWith(".hf.co")||h.equals("drive.usercontent.google.com")||h.equals("drive.google.com")||h.endsWith(".googleusercontent.com"));}
     public static void install(VerifiedModelStore store,Progress status)throws Exception{
-        int n=StudioTryOn.REQUIRED.length;
+        int n=StudioTryOn.REQUIRED.length+1;
         for(int i=0;i<n;i++){
-            VerifiedModelStore.Model model=StudioTryOn.REQUIRED[i];
+            VerifiedModelStore.Model model=i==n-1?VerifiedModelStore.Model.INSTANCES:StudioTryOn.REQUIRED[i];
             if(store.present(model)){try{store.require(model);status.update(i+1,n,model.filename,model.bytes,model.bytes);continue;}catch(IOException ignored){}}
             final int step=i;URL url=new URL(URLS[i]);HttpsURLConnection c=null;
             try{

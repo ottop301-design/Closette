@@ -24,7 +24,7 @@ function candidates(pose){
  return out
 }
 async function inspect(photo,learning=[]){
- if(globalThis.ClosetteSemanticScan?.available()){const map=await ClosetteSemanticScan.request(photo);return {pose:null,regions:ClosetteSemanticScan.regions(map),semanticMap:map}}
+ if(globalThis.ClosetteSemanticScan?.available()){try{const map=await ClosetteSemanticScan.request(photo);return {pose:null,regions:ClosetteSemanticScan.regions(map),semanticMap:map}}catch(e){console.warn("Closette outfit parser",e)}}
  const pose=await ClosetteGarmentFit.bodyLandmarks(photo),regions=candidates(pose);
  return {pose,regions};
 }

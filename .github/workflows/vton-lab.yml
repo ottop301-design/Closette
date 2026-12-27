@@ -37,6 +37,7 @@ jobs:
           node --test research/tryon/studio-neural.test.cjs
           node --test research/tryon/coordinator.test.mjs
           node --test research/tryon/semantic-scan.test.cjs
+          node --test research/tryon/instance-scan.test.cjs
           node --test research/tryon/photo-fit.test.cjs
       - uses: actions/setup-java@v4
         with:
@@ -55,7 +56,7 @@ jobs:
           cp "$sdk/lib/apksigner.jar" apksigner.jar
           "$sdk/aapt" dump badging Closette-KI-Labor-unsigned.apk > manifest-check.txt
           grep -q "name='de.closette.app'" manifest-check.txt
-          grep -q "versionCode='198'" manifest-check.txt
+          grep -q "versionCode='199'" manifest-check.txt
           unzip -l Closette-KI-Labor-unsigned.apk | grep 'lib/arm64-v8a/libonnxruntime.so' > native-check.txt
           unzip -l Closette-KI-Labor-unsigned.apk | grep 'assets/lab-entry.js' >> native-check.txt
           # Never package optional third-party research model files or private photos.

@@ -15,6 +15,7 @@ public final class StudioTryOn implements AutoCloseable {
     private final Listener listener;
     private final PreviewCache cache=new PreviewCache();
     private LocalParser parser;
+    private LocalInstances instances;
     private MirrorTryOn mirror;
     private MirrorTryOn.Person person;
     private String personHash;
@@ -70,6 +71,29 @@ public final class StudioTryOn implements AutoCloseable {
             synchronized(this){scanBusy=false;if(!closed)callback.result(token,message,encoded,w,h,SystemClock.elapsedRealtime()-start);}
         });return true;
     }
+    public boolean instanceAvailable(){return store.present(VerifiedModelStore.Model.INSTANCES);}
+    /** Return independent clothing masks, not a single combined foreground. */
+    public synchronized boolean submitInstances(String token,String input,ScanListener callback){
+        if(closed||scanBusy||!instanceAvailable()||!data(input)||token==null||!token.matches("[0-9a-zA-Z_-]{1,80}"))return false;
+        scanBusy=true;worker.execute(()->{
+            long start=SystemClock.elapsedRealtime();String encoded=null,message="";int w=0,h=0;
+            try{
+                if(instances==null)instances=new LocalInstances(store.require(VerifiedModelStore.Model.INSTANCES));
+                MirrorTryOn.Image image=decode(input);w=image.w;h=image.h;
+                org.json.JSONArray list=new org.json.JSONArray();
+                int size=0;
+                for(MaskOps.Instance item:instances.predict(image)){
+                    int[] ids=new int[w*h];for(int i=0;i<ids.length;i++)ids[i]=item.mask[i]?1:0;
+                    byte[] packed=MaskOps.encodeRuns(ids);
+                    if(packed.length>180000||(size+=packed.length)>600000)continue;
+                    org.json.JSONObject o=new org.json.JSONObject();o.put("kind",item.kind);o.put("score",item.score);o.put("mask","rle:"+Base64.encodeToString(packed,Base64.NO_WRAP));list.put(o);
+                }
+                encoded=list.toString();
+            }catch(OutOfMemoryError e){release();message="Nicht genügend Arbeitsspeicher für die Kleidungs-KI.";}
+             catch(Exception e){message="Kleidungs-KI konnte nicht ausgeführt werden. Modell in KI-Einrichtung prüfen.";android.util.Log.w("ClosetteAI","Instance inference failed",e);}
+            synchronized(this){scanBusy=false;if(!closed)callback.result(token,message,encoded,w,h,SystemClock.elapsedRealtime()-start);}
+        });return true;
+    }
     private void ensure()throws Exception{
         if(mirror!=null)return;
         try{if(parser==null)parser=new LocalParser(store.require(VerifiedModelStore.Model.FASHN_PARSER),VerifiedModelStore.Model.FASHN_PARSER);
@@ -85,6 +109,6 @@ public final class StudioTryOn implements AutoCloseable {
     private static String encode(MirrorTryOn.Image image)throws IOException{
         Bitmap b=Bitmap.createBitmap(image.pixels,image.w,image.h,Bitmap.Config.ARGB_8888);try(ByteArrayOutputStream out=new ByteArrayOutputStream()){if(!b.compress(Bitmap.CompressFormat.JPEG,93,out))throw new IOException("Bildkodierung fehlgeschlagen");return "data:image/jpeg;base64,"+Base64.encodeToString(out.toByteArray(),Base64.NO_WRAP);}finally{b.recycle();}
     }
-    private void release(){person=null;personHash=null;cache.clear();try{if(mirror!=null)mirror.close();}catch(Exception ignored){}finally{mirror=null;}try{if(parser!=null)parser.close();}catch(Exception ignored){}finally{parser=null;}}
+    private void release(){try{if(instances!=null)instances.close();}catch(Exception ignored){}finally{instances=null;}person=null;personHash=null;cache.clear();try{if(mirror!=null)mirror.close();}catch(Exception ignored){}finally{mirror=null;}try{if(parser!=null)parser.close();}catch(Exception ignored){}finally{parser=null;}}
     @Override public synchronized void close(){if(closed)return;closed=true;epoch++;pending=null;worker.execute(this::release);worker.shutdown();}
 }

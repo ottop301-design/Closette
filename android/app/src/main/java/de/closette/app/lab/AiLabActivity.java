@@ -53,7 +53,7 @@ public final class AiLabActivity extends Activity {
         page.addView(text("KI einrichten",24,INK,true));
         page.addView(text("Einmalig einrichten. Danach berechnet Closette die T-Shirt-Anprobe direkt im Outfit-Studio auf deinem Gerät.",15,MUTED,false),lp());
         modelState=text("",15,INK,true);page.addView(modelState,lp());
-        downloadButton=button("Alle KI-Modelle herunterladen",true);page.addView(downloadButton,lp());downloadButton.setOnClickListener(v->confirmDownload());
+        downloadButton=button("Fehlende KI-Modelle herunterladen",true);page.addView(downloadButton,lp());downloadButton.setOnClickListener(v->confirmDownload());
         modelButton=button("Modelldateien manuell importieren",false);page.addView(modelButton,lp());modelButton.setOnClickListener(v->pick(MODEL_PICK,"*/*"));
         photoButton=button("Outfitfoto auswählen und erkennen",true);page.addView(photoButton,lp());photoButton.setOnClickListener(v->pick(PHOTO_PICK,"image/*"));
         selfTestButton=button("KI-Laufzeit testen",false);page.addView(selfTestButton,lp());selfTestButton.setOnClickListener(v->selfTest());
@@ -88,9 +88,9 @@ public final class AiLabActivity extends Activity {
     private void refresh(){
         VerifiedModelStore.Model m=preferred();
         modelState.setText(m==null?"Kein Testmodell installiert":("Lokales Modell: "+(m==VerifiedModelStore.Model.FASHN_PARSER?"FASHN Human Parser":"SegFormer")+(store.present(VerifiedModelStore.Model.INSTANCES)?" + Kleidungs-Instanzen":"")));
-        photoButton.setEnabled(!busy&&m!=null);modelButton.setEnabled(!busy);clearButton.setEnabled(!busy);selfTestButton.setEnabled(!busy);downloadButton.setEnabled(!busy&&!mirrorAvailable());
+        photoButton.setEnabled(!busy&&m!=null);modelButton.setEnabled(!busy);clearButton.setEnabled(!busy);selfTestButton.setEnabled(!busy);downloadButton.setEnabled(!busy&&(!mirrorAvailable()||!store.present(VerifiedModelStore.Model.INSTANCES)));
         int modelCount=0;for(VerifiedModelStore.Model kind:new VerifiedModelStore.Model[]{VerifiedModelStore.Model.FASHN_PARSER,VerifiedModelStore.Model.MIRROR_PARSE,VerifiedModelStore.Model.MIRROR_WARP,VerifiedModelStore.Model.MIRROR_GEN})if(store.present(kind))modelCount++;
-        tryOnState.setText(modelCount+"/4 Forschungsmodelle vorhanden (FASHN + 3 MIRROR-Dateien)."+(personReady?" Körperfoto vorbereitet.":""));
+        tryOnState.setText(modelCount+"/4 Anprobe-Modelle vorhanden. Kleidungs-KI: "+(store.present(VerifiedModelStore.Model.INSTANCES)?"installiert.":"fehlt (11 MB).")+(personReady?" Körperfoto vorbereitet.":""));
         personButton.setEnabled(!busy&&mirrorAvailable());topButton.setEnabled(!busy&&mirrorAvailable()&&personReady);
     }
     private void start(String note){busy=true;status.setText(note);refresh();}
@@ -108,8 +108,8 @@ public final class AiLabActivity extends Activity {
         Uri uri=data.getData();
         if(request==MODEL_PICK)importModel(uri);else if(request==PHOTO_PICK)scan(uri);else if(request==PERSON_PICK)selectPerson(uri);else if(request==TOP_PICK)tryTop(uri);
     }
-    private void confirmDownload(){new AlertDialog.Builder(this).setTitle("Lokale KI herunterladen").setMessage("Einmalig ca. 627 MB von den ursprünglichen Modellanbietern (Hugging Face und Google Drive). WLAN empfohlen. Nur die Forschungsmodelle werden heruntergeladen; keine Fotos oder Profildaten übertragen. Die Modelle sind für den privaten Forschungstest, nicht für eine allgemeine Veröffentlichung.").setNegativeButton("Abbrechen",null).setPositiveButton("Herunterladen",(d,w)->downloadModels()).show();}
-    private void downloadModels(){downloadActive=true;personReady=false;start("KI-Modelle werden heruntergeladen …");worker.execute(()->{try{closeParser();ModelDownload.install(store,(completed,total,name,bytes,all)->post(()->status.setText(String.format(Locale.GERMAN,"%d/%d Modelle · %s · %.0f%%",completed,total,name,100.0*bytes/all))));post(()->done("Modelle geprüft. Zurück zum Outfit-Studio – die Anprobe ist bereit."));}catch(Exception e){post(()->done("Download fehlgeschlagen: "+safeError(e)+". Erneut versuchen oder manuell importieren."));}finally{downloadActive=false;}});}
+    private void confirmDownload(){new AlertDialog.Builder(this).setTitle("Lokale KI herunterladen").setMessage("Nur fehlende Modelle (neue Kleidungs-KI ca. 11 MB; alle zusammen ca. 638 MB) von den ursprünglichen Modellanbietern (Hugging Face und Google Drive). WLAN empfohlen. Nur die Forschungsmodelle werden heruntergeladen; keine Fotos oder Profildaten übertragen. Die Modelle sind für den privaten Forschungstest, nicht für eine allgemeine Veröffentlichung.").setNegativeButton("Abbrechen",null).setPositiveButton("Herunterladen",(d,w)->downloadModels()).show();}
+    private void downloadModels(){downloadActive=true;personReady=false;start("KI-Modelle werden heruntergeladen …");worker.execute(()->{try{closeParser();ModelDownload.install(store,(completed,total,name,bytes,all)->post(()->status.setText(String.format(Locale.GERMAN,"%d/%d Modelle · %s · %.0f%%",completed,total,name,100.0*bytes/all))));post(()->done("Modelle geprüft. Zurück zu Closette – die Kleidungs-KI ist bereit."));}catch(Exception e){post(()->done("Download fehlgeschlagen: "+safeError(e)+". Erneut versuchen oder manuell importieren."));}finally{downloadActive=false;}});}
     private void importModels(java.util.List<Uri> uris){personReady=false;start("Modelldateien werden lokal geprüft …");worker.execute(()->{int success=0;try{closeParser();for(Uri u:uris){try(InputStream in=getContentResolver().openInputStream(u)){if(in==null)throw new IOException("Datei nicht verfügbar");store.importFile(in);success++;}}int doneCount=success;post(()->done(doneCount+" Modelldateien geprüft. Zurück zum Studio oder fehlende Modelle ergänzen."));}catch(Exception e){int doneCount=success;post(()->done(doneCount+" importiert. Weitere Datei nicht erkannt: "+safeError(e)));}});}
     private void importModel(Uri uri){
         personReady=false;start("Modell wird lokal geprüft und gespeichert …");
@@ -136,7 +136,7 @@ public final class AiLabActivity extends Activity {
                 java.util.List<MaskOps.Instance> detected=java.util.Collections.emptyList();
                 if(store.present(VerifiedModelStore.Model.INSTANCES)){
                     if(instances==null)instances=new LocalInstances(store.require(VerifiedModelStore.Model.INSTANCES));
-                    detected=instances.predict(source);
+                    detected=instances.predict(pixels(source));
                 }
                 long inferred=SystemClock.elapsedRealtime();
                 int w=source.getWidth(),h=source.getHeight();int[] rgb=new int[w*h];
