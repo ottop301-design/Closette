@@ -73,3 +73,9 @@ test("wide pose stays inside stage without horizontal stretching",()=>{
  assert.ok(q.dx+10*q.scale>=40);assert.ok(q.dx+590*q.scale<=560);
  assert.ok(q.scale<=.90);assert.ok(q.scaleX>0&&q.scaleY>0);
 });
+test("neural output must retain original source aspect ratio",()=>{
+ assert(d.registeredAspect(766,1024,583,780));
+ assert(d.registeredAspect(383,512,766,1024));
+ assert(!d.registeredAspect(600,900,766,1024));
+ assert(!d.registeredAspect(0,512,766,1024));
+});

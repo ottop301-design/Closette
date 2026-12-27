@@ -470,12 +470,34 @@ async function studio(source,key,result,reference=null){
   g.save();g.translate(W/2,H*.94-2);g.scale(Math.min(W*.30,(rect[2]-rect[0])*scale*.48),H*.019);
   const shadow=g.createRadialGradient(0,0,0,0,0,1);shadow.addColorStop(0,"#23272134");shadow.addColorStop(1,"#23272100");g.fillStyle=shadow;g.fillRect(-1,-1,2,2);g.restore();
   g.imageSmoothingQuality="high";g.drawImage(cut,dx,dy,w*scale,h*scale);
-  base={stage,...fit};portraits.set(b,base)
+  base={stage,mask,...fit};portraits.set(b,base)
  }
  const {stage,W,H,dx,dy,scale,scaleX,scaleY}=base,canvas=make(W,H),g=canvas.getContext("2d"),boxes={};
  g.imageSmoothingQuality="high";g.drawImage(stage,0,0);g.drawImage(result.canvas,dx,dy,w*scale,h*scale);
  for(const [id,[x,y,a,z]] of Object.entries(result.boxes))boxes[id]=[x*scaleX+dx/W,y*scaleY+dy/H,a*scaleX,z*scaleY];
  return {...result,canvas,boxes,studio:true,scale,scaleX,scaleY}
+}
+// Native MIRROR preserves the source background and silhouette. Use the same
+// source registration and matte for its output as for the local contour stage,
+// rather than detecting the synthesized person's size again.
+async function studioNeural(source,key,generated){
+ const b=await analyze(source,key),{w,h}=b;
+ if(!b.rect||!b.mask)return null;
+ let base=portraits.get(b);
+ if(!base){await studio(source,key,{canvas:make(2,2),boxes:{}});base=portraits.get(b)}
+ if(!base)return null;
+ const pic=await image(generated,1200);
+ if(!registeredAspect(pic.w,pic.h,w,h))return null;
+ const {W,H,dx,dy,scale,scaleX,scaleY,mask,stage}=base,cut=make(w,h),ctx=cut.getContext("2d");
+ const pixels=ctx.createImageData(w,h);
+ for(let k=0;k<mask.length;k++)pixels.data[4*k+3]=mask[k]?255:0;
+ ctx.putImageData(pixels,0,0);ctx.globalCompositeOperation="source-in";ctx.drawImage(pic.c,0,0,w,h);
+ const canvas=make(W,H),g=canvas.getContext("2d");g.imageSmoothingQuality="high";
+ g.drawImage(stage,0,0);g.drawImage(cut,dx,dy,w*scale,h*scale);
+ return {canvas,boxes:{},studio:true,scale,scaleX,scaleY};
+}
+function registeredAspect(w,h,refW,refH){
+ return [w,h,refW,refH].every(v=>Number.isFinite(v)&&v>1)&&Math.abs((w/h)/(refW/refH)-1)<.01;
 }
 // Add subdued seams and folds only for an unobserved rear. Never copy a print.
 function rearDetail(g,t,kind,item){
@@ -747,5 +769,5 @@ async function render(source,key,items,adjustments={},reference=null){
  }
  return {canvas:c,boxes,untracked:false,estimated,missing,meshes,method:b.method,quality:b.quality,passes:b.passes}
 }
-globalThis.ClosettePhotoFit={setFinish:v=>{finish=v},soften,studio,analyze,render,drawPiece,fabricSurface,sourceFor,diagnostics:{stageTransform,silhouette,contourPose,transferredPose,poseScore,getTorso,torsoRows,legRows,pantSource}};
+globalThis.ClosettePhotoFit={setFinish:v=>{finish=v},soften,studio,studioNeural,analyze,render,drawPiece,fabricSurface,sourceFor,diagnostics:{stageTransform,registeredAspect,silhouette,contourPose,transferredPose,poseScore,getTorso,torsoRows,legRows,pantSource}};
 })();

@@ -278,18 +278,22 @@ function showOwnStatus(){
 const neuralStudio=ClosetteStudioNeural.create(window.NativeUpdate,info=>{
  const im=$("#model-frame .model-image.own"),canvas=$("#photo-fit-canvas");
  if(view!=="studio"||!ownMode()||studioBoard()||!im||ownSessionFrame!==$("#model-frame"))return;
- neuralState=info;
  if(info.status==="done"){
-  const token=ownDrawToken;
-  im.style.opacity="1";
-  ClosettePhotoFit.studio(info.image,"front",{canvas:document.createElement("canvas"),boxes:{}}).then(r=>{
-   if(!r.studio||token!==ownDrawToken||neuralState!==info||canvas!==$("#photo-fit-canvas"))return;
+  const token=ownDrawToken,frame=ownSessionFrame,source=baseNeuralPhoto("front");
+  const pending={status:"working",compositing:true};neuralState=pending;
+  // Keep the already visible preview while the completed native image is
+  // registered. The original, preview and neural result use the same frame.
+  const current=()=>token===ownDrawToken&&neuralState===pending&&frame===$( "#model-frame")&&canvas===$( "#photo-fit-canvas");
+  ClosettePhotoFit.studioNeural(source,"front",info.image).then(r=>{
+   if(!current())return;
+   if(!r?.studio)throw Error("KI-Bild nicht sicher registriert.");
    canvas.width=r.canvas.width;canvas.height=r.canvas.height;canvas.getContext("2d").drawImage(r.canvas,0,0);
-   ownLastFrame={frame:ownSessionFrame,result:r,source:info.image};placeOwnBox(ownSessionFrame,r,info.image);
-   canvas.hidden=false;im.style.opacity="0";
-  }).catch(()=>{});
-  im.src=info.image;im.dataset.neural="ready";if(canvas)canvas.hidden=true;const box=$(".photo-fit-handle");if(box)box.hidden=true;}
- else{im.dataset.neural=info.status==="working"?"pending":"original";if(canvas)canvas.hidden=false;}
+   ownLastFrame={frame,result:r,source};placeOwnBox(frame,r,source);
+   canvas.hidden=false;im.style.opacity="0";im.dataset.neural="ready";const box=$(".photo-fit-handle");if(box)box.hidden=true;
+   neuralState=info;showOwnStatus();
+  }).catch(()=>{if(!current())return;neuralState={status:"error",why:"KI-Bild konnte nicht sicher ausgerichtet werden. Die Vorschau bleibt sichtbar."};showOwnStatus()});
+ }else{neuralState=info;im.dataset.neural=info.status==="working"?"pending":"original";if(canvas)canvas.hidden=false;}
+
  showOwnStatus();
 });
 window.closetteStudioResult=(token,message,image,cached,elapsed)=>neuralStudio.result(token,message,image,cached,elapsed);
