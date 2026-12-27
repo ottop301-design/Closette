@@ -87,3 +87,5 @@ require("./edge-contact.test.cjs");
 require("./textile-registration.test.cjs");
 require("./beta-compat.test.cjs");
 require("./source-quality.test.cjs");
+
+require("./regular-tee-212.test.cjs");

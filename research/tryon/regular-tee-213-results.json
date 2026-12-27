@@ -1,0 +1,74 @@
+{
+  "version": "1.10.3",
+  "status": "user requested installable test update; not final photorealistic release",
+  "unit_tests": {
+    "passed": 116,
+    "failed": 0
+  },
+  "local_update_archive": {
+    "version": "1.10.3",
+    "sha256": "7cd43adfc3ff58dc297fb1a8266fc1a5511666c24aff25394c91ebee2752fc7f"
+  },
+  "tests": [
+    {
+      "test": "actual",
+      "registration": "Synthetic model fixture with annotated fixed pose and actual local parser labels",
+      "pants_layer_exact": true,
+      "tee_changed_pixels": 15941,
+      "before_box": [
+        0.3185378590078329,
+        0.162109375,
+        0.35900783289817234,
+        0.3134765625
+      ],
+      "after_box": [
+        0.3185378590078329,
+        0.162109375,
+        0.35900783289817234,
+        0.3134765625
+      ],
+      "output_size": [
+        900,
+        1350
+      ],
+      "old_runtime_ms": 10675,
+      "new_runtime_ms": 14780
+    },
+    {
+      "test": "torso-labels",
+      "registration": "Same synthetic photo; upper-clothing labels deliberately replaced with torso labels to exercise the non-shirt registration fallback; not a true bare-body photo",
+      "pants_layer_exact": true,
+      "tee_changed_pixels": 74938,
+      "before_box": [
+        0.30809399477806787,
+        0.166015625,
+        0.3772845953002611,
+        0.3408203125
+      ],
+      "after_box": [
+        0.31592689295039167,
+        0.166015625,
+        0.35900783289817234,
+        0.3251953125
+      ],
+      "output_size": [
+        900,
+        1350
+      ],
+      "old_runtime_ms": 12033,
+      "new_runtime_ms": 13780
+    }
+  ],
+  "scope": [
+    "front regular measured flat-lay tees; crop/oversized/worn/side styles retain existing paths",
+    "body-relative upper arm length and torso extent, joined shoulder guide",
+    "adaptive crease correction on solid textured garment only",
+    "broad body illumination and local textile registration"
+  ],
+  "limitations": [
+    "FASHN v1.5 research model is not embedded in this update; this is improved device-compatible photographic contour renderer",
+    "test images still have residual flat-lay wrinkles and minor collar/edge approximation",
+    "no test on user wardrobe or physical Android device; no promise of exact physical fit"
+  ],
+  "privacy": "Synthetic images and source metadata only; no user photo used or uploaded."
+}
