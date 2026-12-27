@@ -228,3 +228,45 @@ def reconnect_hem_contact(ref,img,original,labels,base_labels,editable,geometry_
     changed=np.any(out!=img,axis=2)
     if np.any(changed&(old!=3)):raise AssertionError("non-shirt pixels affected")
     return out,{"changed_pixels":int(changed.sum()),"original_pants_identical":bool(np.array_equal(out[old==6],img[old==6])),"only_original_shirt_pixels":True}
+
+def recover_body_lighting(ref,img,original,labels,base_labels,editable,geometry_approved=False):
+    """Recover subdued body-specific lighting on an abnormally flat learned tee.
+
+    This is permitted only after same-category regular fit passes. Use actual
+    original photographed shirt illumination, not its chroma, silhouette,
+    logos or outline. The learned garment/reference color remain authoritative.
+    """
+    if geometry_approved is not True:raise ValueError("learned fitted geometry must pass")
+    ref,img,sm,dm,sl,dl,editable=_inputs(ref,img,labels,editable)
+    cloth=_solid(sl,sm)
+    original=np.asarray(original,dtype=np.uint8);old=np.asarray(base_labels)
+    if original.shape!=img.shape or old.shape!=dm.shape:raise ValueError("unregistered body lighting")
+    source=old==3;shared=dm&source&editable
+    if shared.sum()<dm.sum()*.70:raise ValueError("source shirt not comparable enough")
+    srcl=cv2.cvtColor(original.astype(np.float32)/255,cv2.COLOR_RGB2LAB)
+    oldcore=cv2.erode(source.astype(np.uint8),np.ones((7,7),np.uint8))>0
+    v=srcl[oldcore];cs=np.linalg.norm(np.quantile(v[:,1:],.95,axis=0)-np.quantile(v[:,1:],.05,axis=0))
+    if cs>10:raise ValueError("old shirt patterned or nonuniform")
+    h,w=dm.shape;scale=max(.7,h/1024)
+    low=masked_blur(srcl[...,0],source,8*scale)
+    smooth=masked_blur(srcl[...,0],source,2.4*scale)
+    # Reject source lettering and sharp old fabric marks. They cannot be
+    # interpreted as body illumination.
+    high=np.abs(srcl[...,0]-smooth)
+    if np.count_nonzero(oldcore&(high>16))/max(1,oldcore.sum())>.009:raise ValueError("old shirt has uncertain high-contrast detail")
+    # Only use if destination cloth is unusually flat compared with actual
+    # reference. Don't amplify the broad drape of already plausible outputs.
+    dstcore=cv2.erode(dm.astype(np.uint8),np.ones((7,7),np.uint8))>0
+    vals=dl[...,0][dstcore];refspan=float(np.quantile(cloth[:,0],.95)-np.quantile(cloth[:,0],.05))
+    dstspan=float(np.quantile(vals,.95)-np.quantile(vals,.05))
+    if dstspan>=refspan*.85:raise ValueError("learned cloth already has comparable shading")
+    d=cv2.distanceTransform(shared.astype(np.uint8),cv2.DIST_L2,5)
+    weight=np.clip((d-4*scale)/(8*scale),0,1)
+    # Broad photographic shading and lightly bounded medium folds; no source
+    # chroma/high-frequency print transfer. Leave any new print intact.
+    center=float(np.median(low[oldcore]))
+    residual=np.clip((low-center)*.25+(smooth-low)*.28,-5.5,5.5)
+    use=(weight>0)&(dl[...,0]<float(np.median(vals))+14)
+    dl[...,0]=np.clip(dl[...,0]+residual*weight*use,0,100)
+    out=_rgb(dl,img,use)
+    return out,{"source_illumination_only":True,"reference_lightness_span":round(refspan,3),"candidate_lightness_span_before":round(dstspan,3),"changed_pixels":int(np.count_nonzero(np.any(out!=img,axis=2))),"outside_shared_interior_identical":bool(np.array_equal(out[~use],img[~use]))}

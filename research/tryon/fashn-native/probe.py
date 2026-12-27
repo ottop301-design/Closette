@@ -31,6 +31,12 @@ def main():
     ap.add_argument("--dense-reference-upper",type=float,default=0,help="Fraction of reference height to retain densely, e.g. 0.55 for shirt chest details")
     ap.add_argument("--maskless-condition",action="store_true",help="Use original photo as conditioning; still regenerate target region from noise")
     ap.add_argument("--bounded-top-context",action="store_true",help="Experimental same-category short sleeve only; limit editable background to actual person silhouette envelope")
+    ap.add_argument("--regular-tee-fit",action="store_true",help="Standing same-category regular fit envelope, not physical size estimation")
+    ap.add_argument("--sweatshirt-hem-prior",type=Path,help="Local learned sweatshirt candidate with lower torso defect")
+    ap.add_argument("--sweatshirt-hem-labels",type=Path,help="Actual parser labels for prior sweatshirt")
+    ap.add_argument("--regular-long-sleeve-fit",action="store_true",help="Standing regular long-sleeve sweatshirt envelope")
+    ap.add_argument("--upper-focus",action="store_true",help="Focus native learned resolution on actual upper body; preserve full frame at output")
+    ap.add_argument("--neutral-fit-cue",action="store_true",help="Tone-normalize real existing shirt shape for conditioning only")
     ap.add_argument("--seed",type=int,default=42)
     ap.add_argument("--waist-hint",action="store_true",help="Use original upper-hip anatomy in model conditioning only")
     ap.add_argument("--compact-reference",action="store_true",help="Sparse reference context; never removes person edit-zone tokens")
@@ -42,6 +48,11 @@ def main():
         ap.error("cfg-steps must be between zero and total steps")
     if bool(args.repair_prior)!=bool(args.repair_labels):ap.error("provide both repair-prior and repair-labels")
     if not 0<=args.dense_reference_upper<=1:ap.error("dense-reference-upper must be in [0,1]")
+    if (args.regular_tee_fit or args.regular_long_sleeve_fit or args.upper_focus or args.neutral_fit_cue) and (args.category!="tops" or args.repair_prior):ap.error("regular fit and upper focus are same-category tee experiments only")
+    if bool(args.sweatshirt_hem_prior)!=bool(args.sweatshirt_hem_labels):ap.error("provide both sweatshirt hem prior and labels")
+    if args.sweatshirt_hem_prior and not (args.regular_long_sleeve_fit and args.upper_focus):ap.error("hem repair requires focused long-sleeve fit")
+    if args.regular_tee_fit and args.regular_long_sleeve_fit:ap.error("select either short or long sleeve fit")
+    if args.neutral_fit_cue and not (args.regular_tee_fit or args.regular_long_sleeve_fit):ap.error("neutral-fit-cue requires regular fit")
     if args.bounded_top_context and args.category!="tops":ap.error("bounded top context only applies to same-category short-sleeve tops")
     if args.repair_prior and (args.category!="bottoms" or args.waist_hint or args.maskless_condition):ap.error("waist repair is only for bottoms without the older waist hint")
     paths=[args.person,args.garment,args.labels,args.pose]
@@ -99,6 +110,15 @@ def main():
         ca,mask,context_report=bound_top_edit_zone(base,lab,mask,protected)
         print("bounded top context",context_report,flush=True)
     if args.maskless_condition:ca=base.copy()
+    fit_report=None;focus_box=None
+    if args.regular_tee_fit or args.regular_long_sleeve_fit:
+        from fit_context import regular_tee_zone,regular_long_sleeve_zone,neutral_tee_cue
+        fit_fn=regular_tee_zone if args.regular_tee_fit else regular_long_sleeve_zone
+        mask,fit_report=fit_fn(base,lab,mask,protected,points)
+        ca=base.copy()
+        if args.neutral_fit_cue:
+            ca=neutral_tee_cue(base,lab,np.asarray(Image.open(garment_path).convert("RGBA")))
+        print("regular tee fit",fit_report,flush=True)
     if args.waist_hint:
         if args.category!="bottoms":ap.error("waist hint only applies to bottoms")
         ca=waist_condition_hint(ca,base,lab,mask)
@@ -111,6 +131,25 @@ def main():
         ca,mask,repair_report=prepare_waist_repair(base,prior,lab,prior_labels,mask,protected,args.repair_cue)
         base=prior
         print("repair region",repair_report,flush=True)
+    hem_repair_report=None
+    if args.sweatshirt_hem_prior:
+        from fit_context import prepare_sweatshirt_hem_repair
+        prior=np.asarray(Image.open(args.sweatshirt_hem_prior).convert("RGB"))
+        prior_labels=np.load(args.sweatshirt_hem_labels,allow_pickle=False)
+        ca,mask,hem_repair_report=prepare_sweatshirt_hem_repair(base,prior,lab,prior_labels,mask,protected,np.asarray(Image.open(garment_path).convert("RGBA")))
+        base=prior
+        print("sweatshirt localized hem repair",hem_repair_report,flush=True)
+    full_base=base;full_protected=protected
+    if args.upper_focus:
+        from fit_context import upper_focus_box,remap_pose
+        focus_box=upper_focus_box(lab,points)
+        points,subset=remap_pose(points,subset,focus_box,lab.shape)
+        x0,y0,x1,y1=focus_box
+        base=base[y0:y1,x0:x1].copy();ca=ca[y0:y1,x0:x1].copy()
+        mask=mask[y0:y1,x0:x1].copy();protected=protected[y0:y1,x0:x1].copy()
+        lab=lab[y0:y1,x0:x1].copy();original=original[y0:y1,x0:x1].copy()
+        source=Image.fromarray(base)
+        print("upper focus",focus_box,flush=True)
     pose=draw.draw_bodypose_gray(np.zeros(lab.shape,np.uint8),points,subset)
     align=ResizePad((w,h),backend="opencv")
     b=align(base,mem_padding=True);c=align(ca);p=align(pose,interpolation=cv2.INTER_NEAREST_EXACT)
@@ -215,7 +254,14 @@ def main():
         unpad_mask=align.unpad(Image.fromarray(m)).resize(source.size,Image.Resampling.LANCZOS)
         mm=np.array(unpad_mask);mm[protected]=0
         result=Image.fromarray(protect_pixels(base,np.array(unpad.resize(source.size,Image.Resampling.LANCZOS)),mm,protected))
+        outside_identical=bool(np.all(np.asarray(result)[mm==0]==base[mm==0]))
+        protected_identical=bool(np.array_equal(np.asarray(result)[protected],original[protected]))
+        if focus_box:
+            full=full_base.copy();x0,y0,x1,y1=focus_box
+            full[y0:y1,x0:x1]=np.asarray(result)
+            protected_identical=bool(np.array_equal(full[full_protected],full_base[full_protected]))
+            result=Image.fromarray(full)
         result.save(args.out/("pants.png" if args.category=="bottoms" else args.category+".png"))
-        (args.out/"metrics.json").write_text(json.dumps({"resolution":[h,w],"category":args.category,"repair":repair_report,"bounded_top_context":context_report,"dense_waist_reference":args.dense_waist_reference,"dense_reference_upper":dense_upper,"maskless_condition":args.maskless_condition,"seed":args.seed,"waist_hint":args.waist_hint,"steps":args.steps,"guidance":1.5,"cfg_steps":args.cfg_steps if args.cfg_steps is not None else args.steps-1,"compact_reference":args.compact_reference,"person_tokens":len(ix),"garment_tokens":len(ig),"seconds":sum(timings),"outside_mask_pixels_identical":bool(np.all(np.asarray(result)[mm==0]==base[mm==0])),"original_protected_pixels_identical":bool(np.array_equal(np.asarray(result)[protected],original[protected]))},indent=2))
+        (args.out/"metrics.json").write_text(json.dumps({"resolution":[h,w],"category":args.category,"repair":repair_report,"sweatshirt_hem_repair":hem_repair_report,"bounded_top_context":context_report,"regular_tee_fit":fit_report if args.regular_tee_fit else None,"regular_long_sleeve_fit":fit_report if args.regular_long_sleeve_fit else None,"upper_focus_box":focus_box,"neutral_fit_cue":args.neutral_fit_cue,"dense_waist_reference":args.dense_waist_reference,"dense_reference_upper":dense_upper,"maskless_condition":args.maskless_condition,"seed":args.seed,"waist_hint":args.waist_hint,"steps":args.steps,"guidance":1.5,"cfg_steps":args.cfg_steps if args.cfg_steps is not None else args.steps-1,"compact_reference":args.compact_reference,"person_tokens":len(ix),"garment_tokens":len(ig),"seconds":sum(timings),"outside_mask_pixels_identical":outside_identical,"original_protected_pixels_identical":protected_identical},indent=2))
     sample()
 if __name__=="__main__":main()

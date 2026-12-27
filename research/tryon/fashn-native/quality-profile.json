@@ -1,6 +1,6 @@
 {
-  "id": "closette-quality-reference-v1",
-  "status": "research_reference_not_production_approved",
+  "id": "closette-quality-fit-v2",
+  "status": "pants_reference_accepted_upper_fit_experimental_not_production_approved",
   "native_resolution_hw": [
     864,
     576
@@ -10,22 +10,24 @@
   "reference": {
     "fixture": "fixture197 synthetic front, gray joggers, navy short-sleeve tee",
     "evidence": "localized-results.json",
-    "user_feedback": "New calculation quality accepted as the reference for continued development",
-    "visual_baseline": "pants and combined shirt output at 05-edge-matte",
+    "user_feedback": "Pants quality is good; previously shown oversized tee is explicitly rejected as a quality reference. Original supplied fit reference images govern upper-body work.",
+    "visual_baseline": "pants only at localized repaired 05-edge-matte; no approved upper-body baseline",
     "protected_other_garment": true,
     "phone_verified": false,
     "local_image_sha256": {
-      "pants": "70ed773361a3456ee24362cdf234b8a9942a04454b678f6f2113f0dd36d7214c",
-      "outfit": "40ab2b1cfe6bb7d906a404400de6fd3c147709f8c5c9e83346d1071f556f0533"
+      "pants": "70ed773361a3456ee24362cdf234b8a9942a04454b678f6f2113f0dd36d7214c"
     },
     "protected_pants_pixels_when_adding_tee": 69545,
     "automatic_measurements": {
       "pants_delta_e76": 1.86,
-      "shirt_delta_e76": 1.54,
       "pants_waist_shift_ratio": 0.0,
       "pants_leg_coverage_ratio": 0.9494
     },
-    "quality_gate_note": "These fixture-specific numeric checks are necessary, not sufficient for visual approval. Do not copy fixture-specific dimensions into other garment generation."
+    "quality_gate_note": "These fixture-specific numeric checks are necessary, not sufficient for visual approval. Do not copy fixture-specific dimensions into other garment generation.",
+    "rejected_upper_baseline": {
+      "outfit_sha256": "40ab2b1cfe6bb7d906a404400de6fd3c147709f8c5c9e83346d1071f556f0533",
+      "reason": "incorrect relative upper-body size and sleeve length; too broad/oversized"
+    }
   },
   "long_trousers": {
     "initial_args": [
@@ -56,24 +58,47 @@
       "5",
       "--compact-reference",
       "--dense-reference-upper",
-      "0.45",
-      "--maskless-condition"
+      "0.55",
+      "--regular-tee-fit",
+      "--upper-focus",
+      "--neutral-fit-cue"
     ],
     "refine_category": "T-Shirt",
-    "shirt_refinement": "reference"
+    "fit_gate": "regular standing short-sleeve",
+    "status": "experimental_not_user_approved",
+    "shirt_refinement": "experimental",
+    "finish_fit": "local visual background and cuff recheck required"
   },
   "composition_order": [
     "long_trousers",
-    "short_sleeve_tee"
+    "short_sleeve_tee OR long_sleeve_sweatshirt"
   ],
   "approval": {
     "required": [
       "geometry_and_color_gate",
+      "category_specific_body_relative_fit_gate_for_upper",
       "unchanged_protected_pixels",
       "manual_visual_comparison",
       "android_device_and_rights_gate"
     ],
     "never_use_2d_overlay_as_realistic_result": true,
     "unsupported_categories_fail_closed": true
+  },
+  "long_sleeve_sweatshirt": {
+    "initial_args": [
+      "--steps",
+      "10",
+      "--cfg-steps",
+      "5",
+      "--compact-reference",
+      "--dense-reference-upper",
+      "0.55",
+      "--regular-long-sleeve-fit",
+      "--upper-focus",
+      "--neutral-fit-cue"
+    ],
+    "refine_category": "Pullover",
+    "fit_gate": "regular standing long-sleeve crewneck",
+    "status": "experimental_not_user_approved"
   }
 }

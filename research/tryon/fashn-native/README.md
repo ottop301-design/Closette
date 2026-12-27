@@ -106,16 +106,27 @@ See `results.json`. All timings are from this desktop CPU, **not Android**.
   of synthetic fixtures; the mobile acceleration/quantization route remains
   unverified. No OTA, APK, or main-branch change.
 
-## Pinned quality reference (2026-12-27)
+## Pinned quality reference, corrected upper-body status (2026-12-27)
 
-The user approved the visual quality of the actual combined synthetic outfit
-from the localized waist repair and maskless same-category tee run as the
-reference for further development. This is now recorded explicitly in
-[quality-profile.json](quality-profile.json). That profile pins the native
-resolution, seed, guidance schedule, reference token options, confirmed
-localized repair path, and composition order. The accepted image hashes are
-recorded without adding any image to Git. The reference stays intact while
-new refinements are tested separately.
+The user clarified that **the trousers are good, but the prior top is not the
+reference**: the tee was much too wide and too long in the sleeves. The
+older combined benchmark remains historical evidence, not visual approval.
+The original supplied fashion photographs show regular shoulder placement,
+short sleeves ending well above the elbows, natural torso ease, a hip-length
+hem and realistic cloth fall. They were reviewed locally and are not added
+to Git or sent to inference services.
+
+[quality-profile.json](quality-profile.json) now pins the accepted trousers
+only and records the rejected upper baseline. It also specifies separate
+experimental body-relative regular-fit tee and crewneck sweatshirt recipes.
+The native upper focus increases actual learned pixels on the chest and
+sleeves, then recomposes in the exact original photo coordinates. Only
+the allowed garment region is regenerated; existing trousers and protected
+body pixels remain exact. The same model receives the actual garment photo,
+actual photographed body pose and neutralized old-shirt shape as conditioning.
+None of these cues is used as the final generated garment. The visual fit
+prior is not real garment size in centimeters, and is currently limited to
+standing near-front relaxed poses.
 
 Run the reproducible local reference recipe (research only):
 
@@ -135,10 +146,9 @@ validated pants pixels are protected when calculating the next top. These
 are local research artifacts: `quality-report.json` never claims a
 production-ready result, and a failed requested layer is not silently
 replaced with the previous partial outfit. Use the existing complete-result
-cache design after a verified mobile backend is available.
+cache design after a verified mobile backend is available. The optional sweatshirt input replaces the tee input; simultaneous upper layering is intentionally unsupported until tested. The sweatshirt requires real forearm coverage while preserving original hands; the tee has distinct upper-arm cuff-length and torso-width checks.
 
-The default recipe keeps the existing refinement that produced the accepted
-reference. `--experimental-shirt-refinement` tests bounded torso textile
+The trousers recipe is unchanged; the old oversized-top geometry is no longer the default. The new upper recipes require category-specific fit evidence before a research candidate can be selected. `--experimental-shirt-refinement` tests bounded torso textile
 detail, localized source-ink registration that removes ghosted AI strokes,
 disocclusion fringe cleanup, and a narrow shirt-to-waist contact correction.
 The latter never changes existing trousers. These operations are not a

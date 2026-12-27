@@ -11,3 +11,15 @@ class Skin(unittest.TestCase):
   self.assertTrue(np.all(final[100,35]==base[100,35]))
   self.assertTrue(r["garment_pixels_identical"])
 if __name__=="__main__":unittest.main()
+
+class CuffColorTest(unittest.TestCase):
+ def test_artificial_red_skin_only_not_new_sleeve(self):
+  from skin_preserve import repair_shared_cuff_color
+  old=np.zeros((100,100),np.uint8);old[10:55,30:70]=12
+  new=old.copy();new[10:30,30:70]=3
+  orig=np.full((100,100,3),200,np.uint8);orig[old==12]=[180,125,95]
+  dst=orig.copy();dst[new==3]=[18,28,40];dst[30:34,30:70]=[240,8,90]
+  out,r=repair_shared_cuff_color(orig,dst,old,new,np.ones_like(old,bool))
+  self.assertGreater(r["changed_cuff_pixels"],0)
+  self.assertTrue(r["garment_pixels_identical"])
+  self.assertTrue(r["outside_shared_skin_identical"])

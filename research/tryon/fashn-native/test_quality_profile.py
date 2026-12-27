@@ -11,7 +11,7 @@ def report(ok=True,waist=False):
 class QualityProfileTest(unittest.TestCase):
  def setUp(self):
   self.tmp=tempfile.TemporaryDirectory();self.root=Path(self.tmp.name)
-  self.a=SimpleNamespace(out=self.root/"run",person=self.root/"person.png",labels=self.root/"labels.npy",pose=self.root/"pose.json",upstream=self.root/"up",weights=self.root/"weights",parser=self.root/"parser",pants=self.root/"pants.png",shirt=self.root/"shirt.png",experimental_shirt_refinement=False)
+  self.a=SimpleNamespace(out=self.root/"run",person=self.root/"person.png",labels=self.root/"labels.npy",pose=self.root/"pose.json",upstream=self.root/"up",weights=self.root/"weights",parser=self.root/"parser",pants=self.root/"pants.png",shirt=self.root/"shirt.png",sweatshirt=None,experimental_shirt_refinement=False,reference_shirt_refinement=False)
   self.calls=[]
  def tearDown(self):self.tmp.cleanup()
  def fake(self,cmd,fail_top=False,repair=True):
@@ -20,6 +20,8 @@ class QualityProfileTest(unittest.TestCase):
    (out/("pants.png" if "bottoms" in cmd else "tops.png")).touch()
   else:
    r=report(not(fail_top and "T-Shirt" in cmd) and not(repair and out.name=="long_trousers-refined"),repair and out.name=="long_trousers-refined")
+   if "--fit-pose" in cmd:
+    for step in r["steps"]:step["assessment"]["regular_fit"]={"passed":step["assessment"]["passed"]}
    (out/"refinement.json").write_text(json.dumps(r))
    (out/"01-raw-labels.npy").touch()
    if r["selected_stage"]:
@@ -30,7 +32,8 @@ class QualityProfileTest(unittest.TestCase):
   self.assertEqual(len(self.calls),6)
   top=self.calls[4]
   self.assertIn(str(self.a.out/"long_trousers-repair-refined"/"selected.png"),top)
-  self.assertIn("--maskless-condition",top);self.assertIn("--dense-reference-upper",top)
+  self.assertIn("--regular-tee-fit",top);self.assertIn("--upper-focus",top);self.assertIn("--dense-reference-upper",top)
+  self.assertIn("--fit-pose",self.calls[-1])
   self.assertIn("--dense-waist-reference",self.calls[2]);self.assertEqual(PROFILE["native_resolution_hw"],[864,576])
  def test_failed_shirt_never_returns_previous_pants_as_full_outfit(self):
   r=execute(self.a,lambda cmd:self.fake(cmd,True))
@@ -38,9 +41,21 @@ class QualityProfileTest(unittest.TestCase):
  def test_other_defects_do_not_trigger_waist_repair(self):
   r=report(False,True);r["steps"][0]["assessment"]["failures"].append("invented fabric color patches")
   self.assertFalse(repair_allowed(r))
- def test_reference_mode_remains_default(self):
+ def test_new_research_refinement_default(self):
   execute(self.a,self.fake)
-  self.assertEqual(self.calls[-1][-1],"reference")
+  self.assertEqual(self.calls[-1][self.calls[-1].index("--shirt-refinement")+1],"experimental")
+ def test_long_sleeve_uses_separate_fit_profile(self):
+  self.a.pants=None;self.a.shirt=None;self.a.sweatshirt=self.root/"sweatshirt.png"
+  result=execute(self.a,self.fake)
+  self.assertEqual(result["status"],"research_candidate")
+  self.assertIn("--regular-long-sleeve-fit",self.calls[0]);self.assertIn("Pullover",self.calls[1])
+  self.assertIn("--fit-pose",self.calls[1])
+ def test_unvalidated_layering_refused(self):
+  self.a.sweatshirt=self.root/"sweatshirt.png"
+  with self.assertRaises(ValueError):execute(self.a,self.fake)
+ def test_top_without_fit_evidence_rejected(self):
+  r=report();(self.root/"selected.png").touch();(self.root/"selected-labels.npy").touch()
+  self.assertIsNone(selected(self.root,r,require_fit=True))
  def test_missing_selected_output_rejected(self):
   self.assertIsNone(selected(self.root,report()))
 if __name__=="__main__":unittest.main()

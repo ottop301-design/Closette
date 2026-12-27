@@ -43,3 +43,22 @@ class ShirtRefinement(unittest.TestCase):
   with self.assertRaises(ValueError):recover_shirt_texture(self.ref,self.img,self.lab,self.allow)
   with self.assertRaises(ValueError):replace_aligned_print(self.ref,self.img,self.lab,self.allow,True)
 if __name__=="__main__":unittest.main()
+
+class BodyLightingTest(unittest.TestCase):
+ def test_flat_new_tee_recovers_body_lighting_without_changing_other_pixels(self):
+  from shirt_refinement import recover_body_lighting
+  y,x=np.indices((240,200))
+  lab=np.zeros((240,200),np.uint8);lab[20:220,40:160]=3
+  src=np.full((240,200,3),220,np.uint8);dst=src.copy()
+  gradient=np.uint8(145+22*np.sin(y/20)+12*np.sin(x/17))
+  src[lab==3]=np.repeat(gradient[lab==3,None],3,axis=1)
+  dst[lab==3]=[23,29,40]
+  ref=np.zeros((220,180,4),np.uint8)
+  ry,rx=np.indices((220,180));value=np.uint8(30+9*np.sin(ry/17))
+  ref[10:210,35:145,0]=value[10:210,35:145]
+  ref[10:210,35:145,1]=value[10:210,35:145]+4
+  ref[10:210,35:145,2]=value[10:210,35:145]+14
+  ref[10:210,35:145,3]=255
+  out,r=recover_body_lighting(ref,dst,src,lab,lab,lab==3,True)
+  self.assertGreater(r["changed_pixels"],0)
+  self.assertTrue(np.array_equal(dst[lab!=3],out[lab!=3]))

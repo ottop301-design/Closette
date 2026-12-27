@@ -19,10 +19,12 @@ def probe_command(a,person,labels,garment,category,out,extra):
                     "--seed",PROFILE["seed"],"--out",out,*extra)
 
 def refine_command(a,original,labels,candidate,garment,category,out):
-    return _command("refine_candidate.py","--parser",a.parser,"--original",original,
+    cmd=_command("refine_candidate.py","--parser",a.parser,"--original",original,
                     "--base-labels",labels,"--candidate",candidate,"--garment",garment,
                     "--category",category,"--out",out,"--shirt-refinement",
-                    "experimental" if a.experimental_shirt_refinement and category=="T-Shirt" else "reference")
+                    "experimental" if category=="T-Shirt" and not a.reference_shirt_refinement else "reference")
+    if category in ("T-Shirt","Pullover"):cmd.extend(["--fit-pose",str(a.pose)])
+    return cmd
 
 def run_child(cmd):
     # Child scripts install offline audit hooks before loading the model/parser.
@@ -39,22 +41,25 @@ def repair_allowed(report):
             and raw.get("leg_coverage_ratio",0)>=.86
             and steps[0].get("original_protected_pixels_identical") is True)
 
-def selected(out,report):
+def selected(out,report,require_fit=False):
     if not report.get("selected_stage"):return None
     step=next((x for x in report.get("steps",[]) if x.get("stage")==report["selected_stage"]),None)
     if not step or not step.get("assessment",{}).get("passed") or not step.get("original_protected_pixels_identical"):return None
+    if require_fit and step.get("assessment",{}).get("regular_fit",{}).get("passed") is not True:return None
     p,l=out/"selected.png",out/"selected-labels.npy"
     if not p.is_file() or not l.is_file():return None
     return p,l
 
 def execute(a,run=run_child):
+    if a.shirt is not None and a.sweatshirt is not None:raise ValueError("choose one upper garment; sweater layering is not validated")
+    if not(a.pants or a.shirt or a.sweatshirt):raise ValueError("at least one supported garment required")
     a.out.mkdir(parents=True,exist_ok=True)
     if any(a.out.iterdir()):raise ValueError("quality output directory must be empty")
     report={"profile":PROFILE["id"],"release":"HOLD","status":"running","stages":[],
             "manual_visual_review_required":True,"phone_verified":False}
     current=(a.person,a.labels)
     try:
-        for key,garment,category,kind in [("long_trousers",a.pants,"bottoms","Jogginghose"),("short_sleeve_tee",a.shirt,"tops","T-Shirt")]:
+        for key,garment,category,kind in [("long_trousers",a.pants,"bottoms","Jogginghose"),("short_sleeve_tee",a.shirt,"tops","T-Shirt"),("long_sleeve_sweatshirt",a.sweatshirt,"tops","Pullover")]:
             if garment is None:continue
             base,labels=current;spec=PROFILE[key]
             initial=a.out/(key+"-initial");post=a.out/(key+"-refined")
@@ -63,7 +68,7 @@ def execute(a,run=run_child):
             run(refine_command(a,base,labels,raw,garment,kind,post))
             result=json.loads((post/"refinement.json").read_text())
             report["stages"].append({"category":kind,"phase":"initial","refinement":result})
-            output=selected(post,result)
+            output=selected(post,result,require_fit=category=="tops")
             if output is None and category=="bottoms" and repair_allowed(result):
                 repair=a.out/(key+"-repair");post2=a.out/(key+"-repair-refined")
                 run(probe_command(a,base,labels,garment,category,repair,[*spec["repair_args"],
@@ -90,10 +95,13 @@ def main():
         p.add_argument("--"+flag,type=Path,required=True)
     p.add_argument("--pants",type=Path,help="Local full-length trouser cutout")
     p.add_argument("--shirt",type=Path,help="Local short-sleeve tee cutout")
-    p.add_argument("--experimental-shirt-refinement",action="store_true",help="Opt in only for visual testing; default reproduces reference")
+    p.add_argument("--sweatshirt",type=Path,help="Local regular long-sleeve crewneck sweatshirt cutout")
+    p.add_argument("--experimental-shirt-refinement",action="store_true",help="Compatibility flag; new fitted tee refinement is now default in research")
+    p.add_argument("--reference-shirt-refinement",action="store_true",help="Compare old refinement only after new fit gates")
     a=p.parse_args()
-    if not(a.pants or a.shirt):p.error("at least one supported garment required")
-    for f in [a.upstream,a.weights,a.parser,a.person,a.labels,a.pose,a.pants,a.shirt]:
+    if not(a.pants or a.shirt or a.sweatshirt):p.error("at least one supported garment required")
+    if a.shirt and a.sweatshirt:p.error("choose one upper garment; layering is not validated")
+    for f in [a.upstream,a.weights,a.parser,a.person,a.labels,a.pose,a.pants,a.shirt,a.sweatshirt]:
         if f is not None and not f.exists():p.error("all inputs and models must exist locally")
     report=execute(a)
     print(json.dumps({k:v for k,v in report.items() if k!="stages"},indent=2))

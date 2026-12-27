@@ -22,3 +22,15 @@ class EdgeCleanup(unittest.TestCase):
   out,info=restore_background(self.src,self.gen,self.base,self.pred,self.allow)
   self.assertTrue(np.array_equal(out,self.gen))
 if __name__=="__main__":unittest.main()
+
+class FittedBackground(unittest.TestCase):
+ def test_original_background_overrides_hallucinated_skin_only_outside_garment(self):
+  from edge_cleanup import restore_regular_fit_background
+  original=np.full((120,100,3),220,np.uint8)
+  old=np.zeros((120,100),np.uint8);old[20:100,35:65]=3
+  new=old.copy();new[20:100,30:70]=3;new[25:100,15:25]=12
+  generated=original.copy();generated[new==3]=[20,30,40];generated[new==12]=[180,110,80]
+  out,r=restore_regular_fit_background(original,generated,old,new,np.ones_like(old,bool))
+  self.assertTrue(r["garment_pixels_identical"])
+  self.assertTrue(r["source_person_pixels_identical"])
+  self.assertTrue(np.all(out[40:80,16:24]==220))
