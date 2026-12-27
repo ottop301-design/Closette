@@ -2,7 +2,7 @@
 import hashlib, json, pathlib, re, zipfile
 root=pathlib.Path(__file__).resolve().parents[1]
 web=root/'web';out=root/'updates';out.mkdir(exist_ok=True)
-files=sorted(f for f in web.iterdir() if f.name not in {"avatar-mesh.json","garment-type.js"})
+files=sorted(f for f in web.iterdir() if f.name not in {"avatar-mesh.json","garment-type.js","pose-front.jpg","pose-back.jpg","pose-left.jpg","pose-right.jpg"})
 limit=24*1024*1024
 assert 0<len(files)<=300
 for f in files:

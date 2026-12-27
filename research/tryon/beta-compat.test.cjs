@@ -1,0 +1,30 @@
+const {test}=require("node:test"),assert=require("node:assert/strict"),fs=require("fs"),vm=require("vm"),path=require("path");
+const web=path.join(__dirname,"../../web");
+const read=name=>fs.readFileSync(path.join(web,name),"utf8");
+test("v5 wardrobe round-trip retains original photos, views, saved outfits and manual fit",()=>{
+ const c=vm.createContext({console});
+ for(const name of ["catalog.js","avatar.js","worn-scan.js","fashion-ai.js"])vm.runInContext(read(name),c);
+ const app=read("app.js");vm.runInContext(app.slice(0,app.indexOf("function renderNav()")),c);
+ const photo=n=>"data:image/png;base64,"+Buffer.from("synthetic-"+n).toString("base64");
+ const adj={x:.04,y:-.02,w:1.04,h:.98},fit={version:5,atlas:photo(3),preview:photo(4),kind:"tee",method:"outline",format:"top",coverage:.8,sourceCoverage:.9,confidence:.85,angle:0,bodyLength:1.3};
+ const shirt={id:"shirt",category:"T-Shirt",name:"Testshirt",photo:photo(1),original:photo(2),cutout:photo(5),useCutout:true,favorite:true,fit3d:fit,selection:{tool:"auto",seed:[.5,.5],tolerance:30,bounds:null},garmentViews:{back:{photo:photo(6),original:photo(7)}},texture4:{version:5,photo:photo(8),flags:[1,1,0,0],count:2,estimated:2}};
+ const pants={id:"pants",category:"Jogginghose",name:"Testhose",photo:photo(9),original:photo(10)};
+ const pieces={"T-Shirt":"shirt","Jogginghose":"pants"},profile={mode:"own",gender:"female",photos:{front:photo(11),back:photo(12)},avatar:{hair:"espresso"}};
+ const input={version:5,items:[shirt,pants],profile,selected:pieces,activeCats:Object.keys(pieces),ownAdjust:{shirt:adj},ownAdjustBack:{pants:adj},outfits:[{id:"look",name:"Test",kind:"studio",date:"2026-12-27",pieces,ownAdjust:{shirt:adj}},{id:"photo",kind:"photo",date:"2026-12-27",photos:{front:photo(13)}}]};
+ const snap=JSON.stringify(input);c.fixture=input;const clean=JSON.parse(vm.runInContext("JSON.stringify(sanitize(fixture))",c));assert.equal(JSON.stringify(input),snap);
+ assert.equal(clean.version,5);assert.equal(clean.items.length,2);
+ for(const key of ["photo","original","cutout","favorite","fit3d","texture4","selection"])assert.deepEqual(clean.items[0][key],shirt[key],key);
+ assert.equal(clean.items[0].garmentViews.back.original,photo(7));assert.equal(clean.items[1].original,photo(10));
+ assert.deepEqual(clean.selected,pieces);assert.deepEqual(clean.profile.photos,profile.photos);assert.equal(clean.profile.mode,"own");
+ assert.deepEqual(clean.ownAdjust,input.ownAdjust);assert.deepEqual(clean.ownAdjustBack,input.ownAdjustBack);
+ assert.equal(clean.outfits.length,2);assert.deepEqual(clean.outfits[0].pieces,pieces);assert.deepEqual(clean.outfits[0].ownAdjust,input.outfits[0].ownAdjust);assert.equal(clean.outfits[1].photos.front,photo(13));
+ c.fixture=clean;assert.deepEqual(JSON.parse(vm.runInContext("JSON.stringify(sanitize(fixture))",c)),clean);
+ assert.match(app,/indexedDB\.open\("closette-local-v1",1\)/);
+ assert.match(app,/objectStore\("data"\)\.get\("closette"\)/);
+});
+test("HD and fast stages preserve normalized framing",()=>{
+ const c=vm.createContext({console});vm.runInContext(read("photo-tryon.js"),c);
+ const d=c.ClosettePhotoFit.diagnostics,rect=[80,20,280,620],a=d.stageTransform(rect,360,680,1),b=d.stageTransform(rect,360,680,1.5);
+ assert.equal(a.W,600);assert.equal(a.H,900);assert.equal(b.W,900);assert.equal(b.H,1350);
+ for(const key of ["dx","dy","scale"])assert.ok(Math.abs(a[key]*1.5-b[key])<1e-8,key);
+});

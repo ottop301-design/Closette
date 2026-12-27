@@ -177,3 +177,7 @@ main#content>*{flex-shrink:0;max-width:100%;min-width:0}
 .avatar-garment-fallback{display:none;position:absolute;left:var(--x);top:var(--y);width:var(--w);height:var(--h);transform:translate(-50%,-50%);object-fit:fill;pointer-events:none;z-index:2}
 .avatar-fallback .avatar-garment-fallback{display:block}
 .avatar-fallback .avatar-fallback-note{z-index:3}
+
+/* Consistent portrait framing in front and rear photos. */
+.model-frame.is-own{background:#fafaf9}
+@media(max-width:720px){.photo-focus .model-frame{width:min(100%,360px);aspect-ratio:2/3;min-height:0;max-height:510px}}
