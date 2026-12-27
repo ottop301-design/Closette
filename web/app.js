@@ -243,6 +243,12 @@ function defaultPos(i){
 const pos=i=>state.positions[i.id]||defaultPos(i);
 function layerOrder(i){const c=i.category,g=groupFor(c);if(["Unterhose","BH","Unterhemd","Socken","Strumpfhose"].includes(c))return 1;if(g==="Unterteile"||c==="Sporthose")return 3;if(g==="Oberteile"||c==="Sportoberteil")return ClosetteGarmentFit.expectedKind(i)==="long"?4.5:4;if(g==="Kleider & Einteiler")return 5;if(g==="Jacken"||c==="Sportjacke")return 6;if(c==="Schuhe")return 7;return 8}
 const ownFitDefault=()=>({x:0,y:0,w:1,h:1});
+let fabricFinish="natural";
+try{const v=localStorage.getItem("closette-finish");if(["natural","raw","soft"].includes(v))fabricFinish=v}catch{}
+ClosettePhotoFit.setFinish(fabricFinish);
+function finishControl(){
+ return '<div class="row-wrap" style="justify-content:center;margin:8px 0" role="group" aria-label="Stoff in der Konturvorschau">'+[["raw","Originalstoff"],["natural","Natürlich"],["soft","Glatter"]].map(([v,l])=>'<button class="pill '+(v===fabricFinish?'active':'')+'" data-action="fabric-finish" data-value="'+v+'" aria-pressed="'+(v===fabricFinish)+'">'+l+'</button>').join("")+'</div>'
+}
 let ownDrawToken=0,ownLastFrame=null,ownTimer=null;
 const ownAdjustments=(key=currentView()[0])=>key==="back"?state.ownAdjustBack:state.ownAdjust;
 function photoFitPosition(i){const a=ownAdjustments()[i.id]||ownFitDefault();return {x:50+a.x*100,y:50+a.y*100,w:a.w*100,h:a.h*100}}
@@ -346,7 +352,7 @@ function modelHTML(){
  }).join("");
  const fallback=chosen.filter(i=>garmentSlot(i)).map(i=>{const p=pos(i),src=i.fit3d?.preview||(i.cutout&&i.useCutout?i.cutout:i.photo);return '<img class="avatar-garment-fallback" alt="'+esc(i.name)+'" src="'+esc(src)+'" style="--x:'+p.x+'%;--y:'+p.y+'%;--w:'+p.w+'%;--h:'+p.h+'%">' }).join("");
  const model=own?'<img class="model-image own" src="'+esc(baseNeuralPhoto(key))+'" alt="Körperansicht '+label+'" draggable="false">':'<div id="avatar-host" class="avatar-host"><div class="avatar-ground"></div><img class="avatar-preview-image" src="'+avatarPreview()+'" alt="3D-Figur" draggable="false">'+fallback+'<span class="avatar-fallback-note">Statische Vorschau · 3D nicht verfügbar</span></div>';
- return '<div class="model-topline"><span class="model-mode">'+(own?'Eigene Fotos · Anprobe':'3D-Avatar · Vorschau')+'</span><button class="small-link" data-action="person-settings">'+ico("profile")+' Person</button></div><div class="model-frame '+(!own?'is-avatar ':'is-own ') +(!own&&key!=="front"?'rotated':'')+'" id="model-frame" data-rotate="true">'+model+layers+'<div class="model-view-label" id="model-view-label">'+label+ '</div></div>'+(own?'<div class="photo-view-switch" role="group" aria-label="Fotoansicht">'+photoStudioViews.map(([k,l])=>'<button class="pill '+(k===key?'active':'')+'" data-action="own-view" data-view="'+k+'" aria-pressed="'+(k===key)+'">'+(!state.profile.photos[k]?ico("camera")+' ':'')+l+'</button>').join("")+'</div>':'<div class="rotation-bar">'+button("left","rotate","Nach links drehen",'data-dir="-1"')+'<button class="rotation-reset" data-action="reset-rotation" aria-label="Zur Vorderansicht"><span id="rotation-value">'+Math.round(normalizedAngle(angle))+'°</span>'+ico("rotate")+'</button>'+button("right","rotate","Nach rechts drehen",'data-dir="1"')+'</div><p class="rotation-hint">Mit dem Finger frei drehen</p>');
+ return '<div class="model-topline"><span class="model-mode">'+(own?'Eigene Fotos · Anprobe':'3D-Avatar · Vorschau')+'</span><button class="small-link" data-action="person-settings">'+ico("profile")+' Person</button></div><div class="model-frame '+(!own?'is-avatar ':'is-own ') +(!own&&key!=="front"?'rotated':'')+'" id="model-frame" data-rotate="true">'+model+layers+'<div class="model-view-label" id="model-view-label">'+label+ '</div></div>'+(own?'<div class="photo-view-switch" role="group" aria-label="Fotoansicht">'+photoStudioViews.map(([k,l])=>'<button class="pill '+(k===key?'active':'')+'" data-action="own-view" data-view="'+k+'" aria-pressed="'+(k===key)+'">'+(!state.profile.photos[k]?ico("camera")+' ':'')+l+'</button>').join("")+'</div>'+finishControl():'<div class="rotation-bar">'+button("left","rotate","Nach links drehen",'data-dir="-1"')+'<button class="rotation-reset" data-action="reset-rotation" aria-label="Zur Vorderansicht"><span id="rotation-value">'+Math.round(normalizedAngle(angle))+'°</span>'+ico("rotate")+'</button>'+button("right","rotate","Nach rechts drehen",'data-dir="1"')+'</div><p class="rotation-hint">Mit dem Finger frei drehen</p>');
 }
 function wheelHTML(cat){
   if(!cat)return '<div class="wheel-spacer"></div>';
@@ -911,6 +917,15 @@ document.addEventListener("click",async e=>{
  }
  case "wheel-page":wheelPage=clamp(wheelPage+Number(d.dir),0,Math.max(0,Math.ceil(state.activeCats.length/4)-1));render();break;
  case "setup-neural":if(window.NativeUpdate?.openAiLab){neuralStudio.cancel(true);window.NativeUpdate.openAiLab()}else toast("Für die KI ist die Android-App nötig.");break;
+ case "fabric-finish":
+  if(["natural","raw","soft"].includes(d.value)){
+   fabricFinish=d.value;ClosettePhotoFit.setFinish(fabricFinish);
+   try{localStorage.setItem("closette-finish",fabricFinish)}catch{}
+   if(neuralEnabled&&pieces().length===1&&pieces()[0].category==="T-Shirt"&&currentView()[0]==="front"){
+    neuralEnabled=false;neuralStudio.cancel();toast("Stoffvorschau aktiv. KI-Automatik im Studio wieder einschaltbar.")
+   }
+   render()
+  }break;
  case "toggle-neural":neuralEnabled=!neuralEnabled;neuralStudio.cancel();render();break;
  case "retry-neural":neuralEnabled=true;updateOwnLayers(true);break;
  case "neural-base":$("#neural-base-file")?.click();break;

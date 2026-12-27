@@ -222,7 +222,7 @@ function textureFor(slot){
  if(!texCache.has(src)){
   const record={ready:false};texCache.set(src,record);const img=new Image();
   img.onload=()=>{
-   let w=img.naturalWidth,h=img.naturalHeight,scale=Math.min(1,768/Math.max(w,h));let c=document.createElement("canvas");c.width=Math.max(1,Math.round(w*scale));c.height=Math.max(1,Math.round(h*scale));const ctx=c.getContext("2d",{willReadFrequently:true});ctx.drawImage(img,0,0,c.width,c.height);if(slot==="top"||slot==="bottom")globalThis.ClosettePhotoFit?.soften(c);record.w=c.width;record.h=c.height;record.data=ctx.getImageData(0,0,c.width,c.height).data;record.canvas=c;record.ready=true;try{paint()}catch(e){if(mode==="webgl")useSoftware();else staticFallback(e)}
+   let w=img.naturalWidth,h=img.naturalHeight,scale=Math.min(1,768/Math.max(w,h));let c=document.createElement("canvas");c.width=Math.max(1,Math.round(w*scale));c.height=Math.max(1,Math.round(h*scale));const ctx=c.getContext("2d",{willReadFrequently:true});ctx.drawImage(img,0,0,c.width,c.height);if(slot==="top"||slot==="bottom")globalThis.ClosettePhotoFit?.soften(c,.24);record.w=c.width;record.h=c.height;record.data=ctx.getImageData(0,0,c.width,c.height).data;record.canvas=c;record.ready=true;try{paint()}catch(e){if(mode==="webgl")useSoftware();else staticFallback(e)}
   };img.onerror=()=>{record.failed=true};img.src=src;
   // Limit memory from switching many garments.
   if(texCache.size>8){const key=texCache.keys().next().value;if(key!==src)texCache.delete(key)}
