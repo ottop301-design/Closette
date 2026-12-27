@@ -56,7 +56,7 @@ jobs:
           cp "$sdk/lib/apksigner.jar" apksigner.jar
           "$sdk/aapt" dump badging Closette-KI-Labor-unsigned.apk > manifest-check.txt
           grep -q "name='de.closette.app'" manifest-check.txt
-          grep -q "versionCode='199'" manifest-check.txt
+          grep -q "versionCode='200'" manifest-check.txt
           unzip -l Closette-KI-Labor-unsigned.apk | grep 'lib/arm64-v8a/libonnxruntime.so' > native-check.txt
           unzip -l Closette-KI-Labor-unsigned.apk | grep 'assets/lab-entry.js' >> native-check.txt
           # Never package optional third-party research model files or private photos.

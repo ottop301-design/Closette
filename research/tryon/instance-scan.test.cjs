@@ -20,3 +20,19 @@ test("point and bounded region must match; unsupported category returns null",()
  const r=api.select({items},w,h,[.3,.3],[[.2,.2],[.4,.4]],"T-Shirt");
  assert.equal(r.mask[25*w+18],0);
 });
+test("120 mixed masks: slanted waist, upper/lower taps and partial coverage",()=>{
+ for(let j=0;j<120;j++){
+  const mask=new Uint8Array(w*h),labels=mask.slice(),lower=j%3===0?5:6;
+  for(let x=14;x<w-14;x++)for(let y=5;y<h-5;y++){
+   let k=y*w+x;mask[k]=1;
+   labels[k]=y<42+j%48+Math.floor((x-w/2)*(j%7-3)*.1)?3:lower
+  }
+  const id=j%2?3:lower;
+  assert.equal(api.separateLayers(mask,labels,w,h,[.5,j%2?.15:.85],[id],true),id);
+  for(let k=0;k<mask.length;k++)assert.equal(mask[k],Number(labels[k]===id))
+ }
+});
+test("reject a trouser tap in strict top mode",()=>{
+ const labels=new Uint8Array(w*h).fill(3);labels.fill(6,70*w);
+ assert.equal(api.separateLayers(new Uint8Array(w*h).fill(1),labels,w,h,[.5,.75],[3],true),-1)
+});

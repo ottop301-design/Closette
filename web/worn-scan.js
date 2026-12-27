@@ -71,7 +71,25 @@ async function extract(photo,selection,category="",options={}){
  const pixels=ctx.getImageData(0,0,w,h),a=pixels.data;
  let ai=null;
  if(s.tool==="auto"){try{ai=await ClosetteGarmentAI.segment(can,s.seed,s.bounds,category,{...options,sourcePhoto:photo})}catch(e){console.warn("Closette local AI",e);throw Error(e.message?.startsWith("Tippe")||e.message?.startsWith("KI-")||e.message?.startsWith("KI erkennt")?e.message:"KI konnte nicht starten. Versuche es erneut oder zeichne die Kontur.")}}
- const mask=ai?ai.mask:polygonMask(w,h,s.points),info=outputInfo(a,w,h,mask);
+ const mask=ai?ai.mask:polygonMask(w,h,s.points);
+ let info=outputInfo(a,w,h,mask);
+ const selected=options.strictCategory?category:ai?.category||category;
+ if(ai&&!options.flat&&/shirt|pullover|hoodie|bluse|hemd|^top$/i.test(selected)&&info.b-info.t>(info.r-info.l)*1.39){
+  const pose=options.landmarks||await ClosetteGarmentFit.scanPose(photo,s.seed).catch(()=>null);
+  const gate=ClosetteGarmentAI.poseConstraint(pose,selected,s.seed,w,h,a,null);
+  if(gate){
+   let removed=0;
+   for(let y=info.t;y<=info.b;y++)for(let x=info.l;x<=info.r;x++){
+    const k=y*w+x;if(mask[k]&&gate(x,y)<.4)removed++;
+   }
+   if(removed>info.count*.09&&removed<info.count*.63){
+    for(let k=0;k<mask.length;k++)if((mask[k]||ai.alpha[k])&&gate(k%w,Math.floor(k/w))<.4)mask[k]=ai.alpha[k]=0;
+    info=outputInfo(a,w,h,mask);
+    ai.warning="Ausschnitt am Bund gekürzt. Bitte den Saum prüfen.";
+   }
+  }
+  if(info.b-info.t>(info.r-info.l)*1.85)throw Error("KI-Auswahl enthält möglicherweise die Hose. Grenze den Bereich bis zum Saum ein.");
+ }
  if(s.tool==="trace"){
    ctx.clearRect(0,0,w,h);ctx.save();ctx.beginPath();s.points.forEach(([x,y],i)=>i?ctx.lineTo(x*w,y*h):ctx.moveTo(x*w,y*h));ctx.closePath();ctx.clip();ctx.drawImage(img,0,0,w,h);ctx.restore();
  }else{

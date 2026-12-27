@@ -66,5 +66,24 @@ function select(map,w,h,seed,bounds,category,{strict=false}={}){
  if(total>n*.91)return null;
  return {mask,alpha,category:expected===group(best.i.kind)?category:kinds[best.i.kind],kind:best.i.kind,score:best.i.score,method:"native-instance",warning:"Spezialisierte Kleidungs-KI · erkennbare Stoffflächen. Prüfe verdeckte Bereiche und Kanten."};
 }
-const api={available,request,select,receive,categoryGroup,group};if(typeof module!=="undefined"&&module.exports)module.exports=api;else{root.ClosetteInstanceScan=api;root.closetteInstanceResult=receive}
+/* Veto mixed upper/lower selections even if the instance classifier
+   called the entire outfit a dress. The tap must be inside a stable class. */
+function separateLayers(mask,labels,w,h,seed,expected,strict){
+ const x=Math.round(seed[0]*(w-1)),y=Math.round(seed[1]*(h-1)),id=labels[y*w+x];
+ if(![3,5,6].includes(id))return 0;
+ let votes=0,n=0;
+ for(let a=Math.max(0,y-3);a<=Math.min(h-1,y+3);a++)
+  for(let b=Math.max(0,x-3);b<=Math.min(w-1,x+3);b++){n++;votes+=labels[a*w+b]===id}
+ if(votes<n*.65)return 0;
+ let own=0,other=0;
+ for(let k=0;k<mask.length;k++)if(mask[k]){
+  if(labels[k]===id)own++;
+  else if([3,5,6].includes(labels[k]))other++;
+ }
+ if(own<Math.max(24,w*h*.001)||other<Math.max(12,own*.008))return 0;
+ if(strict&&expected.length&&!expected.includes(id))return -1;
+ for(let k=0;k<mask.length;k++)if(mask[k]&&labels[k]!==id)mask[k]=0;
+ return id;
+}
+const api={separateLayers,available,request,select,receive,categoryGroup,group};if(typeof module!=="undefined"&&module.exports)module.exports=api;else{root.ClosetteInstanceScan=api;root.closetteInstanceResult=receive}
 })(globalThis);

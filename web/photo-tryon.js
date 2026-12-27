@@ -379,16 +379,16 @@ function sourceSleeve(im,side,long,torso){
 }
 // Follow a visible short-sleeve reference only when pose, extent and overlap
 // agree. Transfer local reference shading without copying its color or print.
-function fitReference(c,body,t){
+function fitReference(c,body,t,label=3){
  const {w,h,labels,light}=body;if(!labels)return false;
  const ctx=c.getContext("2d"),im=ctx.getImageData(0,0,w,h),d=im.data,src=d.slice();
  let total=0,overlap=0,old=0,lo=h,hi=0;
  const queue=new Int32Array(w*h),dist=new Uint16Array(w*h);dist.fill(65535);let tail=0;
  for(let k=0;k<w*h;k++){
   if(src[k*4+3]>120){old++;queue[tail++]=k;dist[k]=0}
-  if(labels[k]===3){total++;if(src[k*4+3]>120)overlap++;lo=Math.min(lo,Math.floor(k/w));hi=Math.max(hi,Math.floor(k/w))}
+  if(labels[k]===label){total++;if(src[k*4+3]>120)overlap++;lo=Math.min(lo,Math.floor(k/w));hi=Math.max(hi,Math.floor(k/w))}
  }
- if(!old||overlap<old*.72||overlap<total*.74||hi-lo>t.L*1.48||hi-lo<t.L*.86)return false;
+ if(!old||overlap<old*.72||overlap<total*.74||hi-lo>t.L*(label===6?2.45:1.48)||hi-lo<t.L*(label===6?1.54:.86))return false;
  const radius=Math.round(t.L*.13);
  for(let head=0;head<tail;head++){
   const k=queue[head],x=k%w;if(dist[k]>=radius)continue;
@@ -398,10 +398,10 @@ function fitReference(c,body,t){
  }
  const matte=make(w,h),mg=matte.getContext("2d"),m=mg.createImageData(w,h);
  for(let k=0;k<w*h;k++){
-  if(labels[k]!==3||dist[k]>radius)continue;
+  if(labels[k]!==label||dist[k]>radius)continue;
   let sum=0,n=0;const x=k%w,y=Math.floor(k/w);
   for(let dy=-9;dy<=9;dy+=3)for(let dx=-9;dx<=9;dx+=3){
-   const j=k+dy*w+dx;if(x+dx<0||x+dx>=w||y+dy<0||y+dy>=h||labels[j]!==3)continue;
+   const j=k+dy*w+dx;if(x+dx<0||x+dx>=w||y+dy<0||y+dy>=h||labels[j]!==label)continue;
    sum+=light[j];n++
   }
   const shade=clamp(1+(light[k]-sum/n)/180,.84,1.15);
@@ -409,6 +409,64 @@ function fitReference(c,body,t){
   m.data[k*4+3]=255;
  }
  mg.putImageData(m,0,0);ctx.clearRect(0,0,w,h);ctx.save();ctx.filter="blur(1px)";ctx.drawImage(matte,0,0);ctx.restore();ctx.drawImage(matte,0,0);return true;
+}
+// A photo stage, not a 3D scan. Body and all layers share one transform.
+const portraits=new WeakMap();
+async function studio(source,key,result,reference=null){
+ const b=await analyze(source,key,reference),{w,h}=b;
+ if(!b.rect||!b.mask)return result;
+ let base=portraits.get(b);
+ if(!base){
+  const pic=await image(source,780),cut=make(w,h),ctx=cut.getContext("2d");
+  const parsed=b.labels&&silhouette(b.labels,w,h);
+  const mask=parsed&&Math.abs(parsed.h-(b.rect[3]-b.rect[1]))<h*.09?parsed.mask:b.mask;
+  const pixels=ctx.createImageData(w,h);
+  for(let k=0;k<mask.length;k++)pixels.data[4*k+3]=mask[k]?255:0;
+  ctx.putImageData(pixels,0,0);
+  ctx.globalCompositeOperation="source-in";ctx.drawImage(pic.c,0,0,w,h);
+  const [l,t,r,bt]=bounds(cut),scale=Math.min(.91*h/(bt-t),.88*w/(r-l)),dx=(w-(r+l)*scale)/2,dy=(h-(bt+t)*scale)/2;
+  const stage=make(w,h),g=stage.getContext("2d"),grad=g.createRadialGradient(w/2,h*.38,0,w/2,h*.38,h*.75);
+  grad.addColorStop(0,"#fafaf9");grad.addColorStop(1,"#d4d7d4");g.fillStyle=grad;g.fillRect(0,0,w,h);
+  g.save();g.translate(w/2,bt*scale+dy-2);g.scale(w*.36,h*.024);
+  const shadow=g.createRadialGradient(0,0,0,0,0,1);shadow.addColorStop(0,"#23272144");shadow.addColorStop(1,"#23272100");g.fillStyle=shadow;g.fillRect(-1,-1,2,2);g.restore();
+  g.drawImage(cut,dx,dy,w*scale,h*scale);
+  base={stage,dx,dy,scale};portraits.set(b,base)
+ }
+ const {stage,dx,dy,scale}=base,canvas=make(w,h),g=canvas.getContext("2d"),boxes={};
+ g.drawImage(stage,0,0);g.drawImage(result.canvas,dx,dy,w*scale,h*scale);
+ for(const [id,[x,y,a,z]] of Object.entries(result.boxes))boxes[id]=[x*scale+dx/w,y*scale+dy/h,a*scale,z*scale];
+ return {...result,canvas,boxes,studio:true,scale}
+}
+// Add subdued seams and folds only for an unobserved rear. Never copy a print.
+function rearDetail(g,t,kind,item){
+ if(!["tee","long","jacket","pants","short","tank"].includes(kind))return;
+ g.save();g.globalCompositeOperation="source-atop";
+ const bottom=["pants","short"].includes(kind),L=t.L;
+ g.translate(...(bottom?t.h:t.s));g.rotate(Math.atan2(t.d[1],t.d[0])-Math.PI/2);g.scale(L,L);
+ const seam=(x,y,u,v,a,b)=>{
+  for(const [offset,color] of [[.006,"#ffffff24"],[0,"#11111135"]]){
+   g.strokeStyle=color;g.lineWidth=.005;g.beginPath();g.moveTo(x,y+offset);g.quadraticCurveTo(u,v+offset,a,b+offset);g.stroke()
+  }
+ };
+ if(bottom){
+  seam(0,-.17,0,.03,0,.26);
+  if(/jeans|denim/i.test(item.category+" "+item.name)){
+   for(const s of [-1,1]){
+    seam(s*.052,-.015,s*.14,-.024,s*.239,-.048);
+    seam(s*.052,-.015,s*.065,.071,s*.074,.15);
+    seam(s*.074,.15,s*.15,.22,s*.223,.126);
+    seam(s*.223,.126,s*.23,.03,s*.239,-.048)
+   }
+  }
+ }else seam(-.15,-.104,0,.018,.15,-.104);
+ for(const s of [-1,1])for(let n=0;n<3;n++){
+  const y=bottom?.29+n*.46:.64+n*.115,x=s*(bottom?.19:.31);
+  const f=g.createLinearGradient(0,y-.027,0,y+.024);
+  f.addColorStop(0,"#0000");f.addColorStop(.4,"#12121210");f.addColorStop(.62,"#ffffff09");f.addColorStop(1,"#0000");
+  g.save();g.translate(x,y);g.rotate(s*(n%2?.18:-.19));g.translate(-x,-y);
+  g.fillStyle=f;g.beginPath();g.ellipse(x,y,.13,.025,0,0,Math.PI*2);g.fill();g.restore()
+ }
+ g.restore()
 }
 async function drawPiece(body,item,key){
  const c=make(body.w,body.h),g=c.getContext("2d",{willReadFrequently:true}),kind=ClosetteGarmentFit.expectedKind(item),t=getTorso(body,key);
@@ -528,6 +586,8 @@ async function drawPiece(body,item,key){
    let q=mid(a,b),hh=len(sub(a,b));g.drawImage(im.c,q[0]-w/2,q[1]-hh/2,w,hh)
   }
  }
+ if(kind==="pants"&&!side&&!/baggy|wide|oversize/i.test(item.name||""))fitReference(c,body,t,6);
+ if(!real&&key==="back")rearDetail(g,t,kind,item);
  return {canvas:c,bounds:bounds(c),approx,uncertain}
 }
 async function render(source,key,items,adjustments={},reference=null){
@@ -571,5 +631,5 @@ async function render(source,key,items,adjustments={},reference=null){
  }
  return {canvas:c,boxes,untracked:false,estimated,missing,meshes,method:b.method,quality:b.quality,passes:b.passes}
 }
-globalThis.ClosettePhotoFit={analyze,render,drawPiece,fabricSurface,sourceFor,diagnostics:{silhouette,contourPose,transferredPose,poseScore,getTorso,torsoRows,legRows,pantSource}};
+globalThis.ClosettePhotoFit={studio,analyze,render,drawPiece,fabricSurface,sourceFor,diagnostics:{silhouette,contourPose,transferredPose,poseScore,getTorso,torsoRows,legRows,pantSource}};
 })();

@@ -194,6 +194,12 @@ async function segment(canvas,seed,bounds=null,category="",options={}){
     if(!options.flat&&globalThis.ClosetteSemanticScan?.available()){
      try{
       const map=options.semanticMap||await ClosetteSemanticScan.request(options.sourcePhoto||canvas.toDataURL("image/jpeg",.92)),ids=ClosetteSemanticScan.scaled(map,w,h),expected=ClosetteSemanticScan.categoryLabels(result.category);
+      const chosen=ClosetteInstanceScan.separateLayers(result.mask,ids,w,h,seed,ClosetteSemanticScan.categoryLabels(category),options.strictCategory);
+      if(chosen<0)throw Error("Tippe auf die gewählte Kategorie oder ändere sie.");
+      if(chosen>0){
+       if(!expected.includes(chosen))result.category=({3:"T-Shirt",5:"Rock",6:"Lange Hose"})[chosen];
+       result.warning="Andere Kleidung wurde entfernt. Bitte Bund und verdeckte Stellen prüfen.";
+      }
       let total=0,agree=0;for(let i=0;i<N;i++)if(result.mask[i]){total++;if(expected.includes(ids[i]))agree++}
       // Semantic parsing is complementary: only use it if the two models
       // actually agree, and remove confidently exposed skin/hair and other garments.
@@ -207,12 +213,12 @@ async function segment(canvas,seed,bounds=null,category="",options={}){
         }catch{}
        }
       }
-     }catch(e){console.warn("Closette semantic refinement",e)}
+     }catch(e){if(e.message?.startsWith("Tippe"))throw e;console.warn("Closette semantic refinement",e)}
     }
     if(options.flat)repairInstanceSeams(result.mask,pixels,w,h);
     result.alpha=refine(result.mask,null,null,pixels,w,h);return result;
    }
-  }catch(e){console.warn("Closette instance scan",e)}
+  }catch(e){if(e.message?.startsWith("Tippe"))throw e;console.warn("Closette instance scan",e)}
  }
  // Prefer actual learned semantic garment classes for worn clothes. This
  // removes unrelated clothing and skin even when they share the same color.
@@ -243,6 +249,9 @@ async function segment(canvas,seed,bounds=null,category="",options={}){
  let ts=null,sp=null,skin=null,landmarks=options.landmarks||null;
  // Interactive segmentation works on floor photos as well as people.
  try{ts=await touch(canvas,seed,rect)}catch(e){console.warn("Closette object AI",e)}
+ if(!options.flat&&!landmarks&&options.sourcePhoto&&globalThis.ClosetteGarmentFit){
+  try{landmarks=await ClosetteGarmentFit.scanPose(options.sourcePhoto,seed)}catch{}
+ }
  if(!options.flat)try{const sem=await semantic(canvas);sp=sem.p;skin=sem.skin}catch(e){console.warn("Closette semantic AI",e)}
  if(!ts&&!sp)throw Error("KI konnte nicht starten. Bitte versuche es erneut oder zeichne die Kontur.");
  const semComp=sp?component(sp,w,h,sx,sy,rect,.40):null,touchComp=ts?component(ts,w,h,sx,sy,rect,.48):null;

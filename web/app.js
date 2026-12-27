@@ -1,5 +1,5 @@
 "use strict";
-const APP_VERSION="1.9.9";let swRegistration=null, updateRequested=false, updateAvailable=false;
+const APP_VERSION="1.10.0";let swRegistration=null, updateRequested=false, updateAvailable=false;
 const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
 const icons={studio:'<path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/>',closet:'<path d="M9 3 3 6l2 5 3-1v11h8V10l3 1 2-5-6-3a3 3 0 0 1-6 0Z"/>',outfits:'<path d="M20.8 8.6c0 3.3-4.6 7.5-8.8 11.1C7.8 16.1 3.2 11.9 3.2 8.6A5 5 0 0 1 12 5.3a5 5 0 0 1 8.8 3.3Z"/>',profile:'<circle cx="12" cy="8" r="3.5"/><path d="M4.5 21v-2a7.5 7.5 0 0 1 15 0v2"/>',plus:'<path d="M12 5v14M5 12h14"/>',minus:'<path d="M5 12h14"/>',shuffle:'<path d="M3 7h3c5 0 7 10 12 10h3m-4-4 4 4-4 4M3 17h3c1.7 0 3-1.1 4.2-2.7M14 9.8C15.2 8 16.6 7 18 7h3m-4-4 4 4-4 4"/>',left:'<path d="m14 6-6 6 6 6"/>',right:'<path d="m10 6 6 6-6 6"/>',close:'<path d="m6 6 12 12M18 6 6 18"/>',search:'<circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4 4"/>',camera:'<path d="M4 7h4l2-3h4l2 3h4a1 1 0 0 1 1 1v11H3V8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.5"/>',image:'<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="2"/><path d="m3 17 6-5 4 4 4-6 4 5"/>',trash:'<path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/>',edit:'<path d="m14 5 5 5M4 20l5-1 12-12-5-5L4 14Z"/>',check:'<path d="m5 12 4 4L19 6"/>',download:'<path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/>',upload:'<path d="M12 16V4m-5 5 5-5 5 5M4 17v4h16v-4"/>',lock:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',hanger:'<path d="M9 6a3 3 0 1 1 3 3v3L3 17a1.5 1.5 0 0 0 1 3h16a1.5 1.5 0 0 0 1-3l-9-5"/>',more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'};
 const ico=(name)=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(icons[name]||icons.closet)+'</svg>';
@@ -258,11 +258,11 @@ function showOwnStatus(){
  const note=$("#studio-note"),label=$("#model-view-label"),frame=$("#model-frame"),retry=$('[data-action="retry-neural"]');
  if(!frame||!ownMode()||studioBoard())return;
  const neural=neuralState,ready=neural.status==="done",working=neural.status==="working",baseLabel=currentView()[1];
- if(label)label.textContent=ready?"KI-Beta · "+baseLabel:photoPreviewState==="ready"?"Kontur · "+baseLabel:photoPreviewState==="partial"?"Teilvorschau · "+baseLabel:photoPreviewState==="failed"?"Körper nicht erkannt · "+baseLabel:photoPreviewState==="loading"?"Anprobe läuft · "+baseLabel:"Original · "+baseLabel;
+ if(label)label.textContent=ready?"KI-Beta · "+baseLabel:photoPreviewState==="ready"?(baseLabel==="Hinten"&&pieces().some(i=>!i.garmentViews?.back)?"Hinten · geschätzt":"Vorschau · "+baseLabel):photoPreviewState==="partial"?"Teilvorschau · "+baseLabel:photoPreviewState==="failed"?"Körper nicht erkannt · "+baseLabel:photoPreviewState==="loading"?"Anprobe läuft · "+baseLabel:"Original · "+baseLabel;
  if(retry)retry.hidden=neural.status!=="error";
  if(!note)return;
  if(ready){note.textContent="Neuronale T-Shirt-Vorschau · "+(neural.elapsed/1000).toFixed(1)+" s"+(neural.cached?" · aus dem RAM":"")+". Prüfe die Passform.";return}
- let fit=photoPreviewState==="ready"?(baseLabel==="Hinten"&&pieces().some(i=>!i.garmentViews?.back)?"Kontur-Vorschau · fehlende Rückseite nur angenähert.":"Kontur-Vorschau · keine fotorealistische Anprobe."):photoPreviewState==="partial"?"Einige Teile konnten nicht sicher angepasst werden. Prüfe die Fotos.":photoPreviewState==="empty"?"Wähle deine Kleidungsstücke.":photoPreviewState==="failed"?"Körperpunkte nicht sicher erkannt. Nutze ein aufrechtes Ganzkörperfoto mit sichtbaren Schultern, Hüfte, Knien und Füßen; die Arme etwas vom Körper entfernt.":"Körperpunkte werden bestimmt …";
+ let fit=photoPreviewState==="ready"?(baseLabel==="Hinten"&&pieces().some(i=>!i.garmentViews?.back)?"Rückseite geschätzt · Schnitt, Nähte und Taschen können abweichen.":"Kontur-Vorschau · keine fotorealistische Anprobe."):photoPreviewState==="partial"?"Einige Teile konnten nicht sicher angepasst werden. Prüfe die Fotos.":photoPreviewState==="empty"?"Wähle deine Kleidungsstücke.":photoPreviewState==="failed"?"Körperpunkte nicht sicher erkannt. Nutze ein aufrechtes Ganzkörperfoto mit sichtbaren Schultern, Hüfte, Knien und Füßen; die Arme etwas vom Körper entfernt.":"Körperpunkte werden bestimmt …";
  if(working)fit+=" Lokale KI berechnet das T-Shirt im Hintergrund.";
  else if(neural.status==="error")fit+=" "+neural.why;
  else if(["setup","base","garment"].includes(neural.status))fit+=" "+neural.why;
@@ -273,7 +273,16 @@ const neuralStudio=ClosetteStudioNeural.create(window.NativeUpdate,info=>{
  const im=$("#model-frame .model-image.own"),canvas=$("#photo-fit-canvas");
  if(view!=="studio"||!ownMode()||studioBoard()||!im||ownSessionFrame!==$("#model-frame"))return;
  neuralState=info;
- if(info.status==="done"){im.src=info.image;im.dataset.neural="ready";if(canvas)canvas.hidden=true;const box=$(".photo-fit-handle");if(box)box.hidden=true;}
+ if(info.status==="done"){
+  const token=ownDrawToken;
+  im.style.opacity="1";
+  ClosettePhotoFit.studio(info.image,"front",{canvas:document.createElement("canvas"),boxes:{}}).then(r=>{
+   if(!r.studio||token!==ownDrawToken||neuralState!==info||canvas!==$("#photo-fit-canvas"))return;
+   canvas.width=r.canvas.width;canvas.height=r.canvas.height;canvas.getContext("2d").drawImage(r.canvas,0,0);
+   ownLastFrame={frame:ownSessionFrame,result:r,source:info.image};placeOwnBox(ownSessionFrame,r,info.image);
+   canvas.hidden=false;im.style.opacity="0";
+  }).catch(()=>{});
+  im.src=info.image;im.dataset.neural="ready";if(canvas)canvas.hidden=true;const box=$(".photo-fit-handle");if(box)box.hidden=true;}
  else{im.dataset.neural=info.status==="working"?"pending":"original";if(canvas)canvas.hidden=false;}
  showOwnStatus();
 });
@@ -287,7 +296,7 @@ function displayOwnResult(frame,result,source,kind){
  const canvas=frame.querySelector("#photo-fit-canvas"),im=frame.querySelector(".model-image.own");
  if(!canvas||!im||neuralState.status==="done")return;
  canvas.width=result.canvas.width;canvas.height=result.canvas.height;canvas.getContext("2d").drawImage(result.canvas,0,0);
- canvas.hidden=false;ownLastFrame={frame,result,source};photoPreviewState=kind;placeOwnBox(frame,result,source);
+ im.style.opacity=result.studio?"0":"1";canvas.hidden=false;ownLastFrame={frame,result,source};photoPreviewState=kind;placeOwnBox(frame,result,source);
  if(!im.naturalWidth)im.addEventListener("load",()=>{if(frame===$("#model-frame")&&neuralState.status!=="done")placeOwnBox(frame,result,source)},{once:true});
  showOwnStatus();
 }
@@ -297,13 +306,20 @@ async function updateOwnLayers(retry=false){
  const [key]=currentView(),items=pieces().sort((a,b)=>layerOrder(a)-layerOrder(b)),source=baseNeuralPhoto(key),token=++ownDrawToken,adjustments={...ownAdjustments(key)};
  ownSessionFrame=frame;
  const current=()=>token===ownDrawToken&&frame===$("#model-frame")&&view==="studio"&&ownMode()&&!studioBoard();
- im.src=source;im.dataset.neural="original";canvas.hidden=false;canvas.getContext("2d").clearRect(0,0,canvas.width,canvas.height);photoPreviewState=items.length?"loading":"empty";neuralState={status:"empty"};
+ im.style.opacity="1";im.src=source;im.dataset.neural="original";canvas.hidden=false;canvas.getContext("2d").clearRect(0,0,canvas.width,canvas.height);photoPreviewState=items.length?"loading":"empty";neuralState={status:"empty"};
  if(neuralEnabled&&!fitId)neuralStudio.begin({view:key,items,base:source},{retry:retry===true});else{neuralStudio.cancel();showOwnStatus()}
- if(!items.length||neuralState.status==="done")return;
+ if(neuralState.status==="done")return;
  // The local preview is only drawn when body landmarks or a validated
  // silhouette were found. Never paste cutouts at fixed image positions.
  try{
-  const result=await ClosettePhotoFit.render(source,key,items,adjustments,key==="back"?state.profile.photos.front:null);
+  const reference=key==="back"?state.profile.photos.front:null;
+  let result=await ClosettePhotoFit.render(source,key,items,adjustments,reference);
+  if(!current()||neuralState.status==="done")return;
+  try{result=await ClosettePhotoFit.studio(source,key,result,reference)}catch(e){console.warn("Studio",e)}
+  if(!current()||neuralState.status==="done")return;
+  if(!items.length||result.studio&&result.untracked){
+   displayOwnResult(frame,result,source,items.length?"failed":"empty");return
+  }
   if(!current()||neuralState.status==="done")return;
   if(!result.untracked&&Object.keys(result.boxes).length)displayOwnResult(frame,result,source,result.missing.length?"partial":"ready");
   else{photoPreviewState="failed";showOwnStatus()}
@@ -847,7 +863,7 @@ function bindStudioGestures(){
    layer.addEventListener("pointerdown",e=>{e.stopPropagation();const item=getItem(layer.dataset.layerId);if(!item)return;drag={x:e.clientX,y:e.clientY,p:{...(ownMode()?(ownAdjustments()[item.id]||ownFitDefault()):pos(item))},bounds:(ownMode()?$("#photo-fit-canvas"):frame).getBoundingClientRect(),id:e.pointerId};try{layer.setPointerCapture(e.pointerId)}catch{}});
    layer.addEventListener("pointermove",e=>{
      if(!drag||drag.id!==e.pointerId)return;const item=getItem(layer.dataset.layerId);if(!item)return;
-     if(ownMode()){ownAdjustments()[item.id]={...drag.p,x:clamp(drag.p.x+(e.clientX-drag.x)/drag.bounds.width,-.3,.3),y:clamp(drag.p.y+(e.clientY-drag.y)/drag.bounds.height,-.3,.3)};queueOwnFit();return}
+     if(ownMode()){ownAdjustments()[item.id]={...drag.p,x:clamp(drag.p.x+(e.clientX-drag.x)/drag.bounds.width/(ownLastFrame?.result.scale||1),-.3,.3),y:clamp(drag.p.y+(e.clientY-drag.y)/drag.bounds.height/(ownLastFrame?.result.scale||1),-.3,.3)};queueOwnFit();return}
      const p={...drag.p,x:clamp(drag.p.x+(e.clientX-drag.x)*100/drag.bounds.width,0,100),y:clamp(drag.p.y+(e.clientY-drag.y)*100/drag.bounds.height,0,100)};
      state.positions[item.id]=p;layer.style.setProperty("--x",p.x+"%");layer.style.setProperty("--y",p.y+"%");refreshAvatar();
    });
