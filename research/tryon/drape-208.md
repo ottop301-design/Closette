@@ -1,0 +1,22 @@
+# Natural textile finish: selective crease attenuation
+2026-12-27. Research branch, no production version/OTA changes.
+
+User feedback on 207: the improved fit is acceptable; keep the passform and make folds and fabric more natural. Already smooth garments should remain smooth, strong flat-lay wrinkles should be softened without artificial 3D/plastic-looking fabric.
+
+## Implementation
+Replace the stacked old fold model and broad blur in the photographed contour path with alpha-aware multi-scale log-luminance correction. Mid/broad-scale corrections diminish fold highlights/shadows, with an edge/chroma guard for prints and seams, interior alpha constraint, and smooth correction field (not a blur of the actual photo). Dark and light fabric use relative contrast. Only brightness is adjusted, retaining source RGB proportions, fine texture, and alpha. Natural (.91) and Glatter (1.16) are strengths of the same adaptive method; original photographic texture mode bypasses it. Already worn source mode gets only 34% of flat-lay correction, since worn drape can be meaningful. Preserve the old avatar-specific soften API, not used by the new photographed finish. Remove sinusoidal simulated wrinkles/seams from actual photographed textile panels; estimated unseen views retain much weaker shape shading. No garment fit/landmark geometry changed. The new method is not de-wrinkling via physical cloth simulation, reconstruction of covered fabric, or photorealistic generative re-rendering.
+
+## Verification
+58 Node tests pass (six additional tests): uniform garment exactly unchanged; gentle natural illumination/grain negligible change; broad wrinkle contrast reduced for three levels of brightness while retaining fine grain; sharp contrasting print and alpha protected; clean monochrome stripe/seam crisp; raw/transparent pixels unchanged. The older 52 regressions also pass.
+
+Previous Chromium/model and parser-map symlinks are no longer available in this restarted executor; no claim of rerunning those actual browser or learned inference tests. We instead ran the actual 207/208 application render/studio code via local @napi-rs/canvas with the same simulated fixed landmarks and fixture-specific mask derived from the existing synthetic photograph and its previously rendered top alpha. No user photographs. In the 600x900 full-body comparison, the bounding boxes for both items were byte-identical and zero garment layer alpha pixels changed. The retained outline is literally the same for this test. Source and result images are not committed. Test mask can cause artifacts (especially shoes) and is not native parser performance. The run rendered in 5.358 s prior / 4.465 s new, single desktop run excluding model tracking, not a phone speed claim.
+
+Photo-texture diagnostics: in the interior (distance to alpha boundary >35 px; shirt central/lower body, pants between 24–85% height), luminance band RMS (normalized Gaussian radius sigma 2 minus sigma 22 px) decreased from 2.301 to 1.396 on the dark T-shirt and 9.434 to 3.606 on the gray pants. Fine detail RMS (original luminance minus sigma 1 px normalized blur) was 1.056 -> 1.233 and 3.783 -> 4.221; this is a texture diagnostic rather than a proof that every original detail is preserved. Visual review: large creases much softer, cuffs/cords/print remain clear, small real folds and actual grain remain. Early stronger edge-masked trial produced patchy residuals and was discarded; final strength and blended correction field made the transition considerably smoother. Results remain approximate, especially dark sharp fold edges and tricky fabric patterns. The stable app and native neural flow are not replaced by this change.
+
+## Reproduction
+From root:
+- node --test research/tryon/*.test.cjs research/tryon/*.test.mjs
+- node research/tryon/drape-canvas.cjs LAB PATH_TO_207_photo-tryon.js LAB/drape-208
+  Requires @napi-rs/canvas and original generated fixture197-front.jpg, fixture197-tee.png, fixture197-pants.png, and prior locally rendered seed206/tops-alpha.png. All are test-only data. Fixed synthetic pose and approximate synthetic mask intentionally isolate textile changes and are NOT a real body model inference test.
+
+Next gate: actual Android WebView/native model verification, varied fabric photos (plain, print, denim, dress), stronger folds and realistic pose-dependent drape on multiple body types. Keep production update on hold pending device verification and previous reference quality/speed gate.

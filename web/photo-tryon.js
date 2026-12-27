@@ -45,36 +45,96 @@ function soften(canvas,strength=1){
  }
  ctx.putImageData(image,0,0);return canvas
 }
-// Attenuate broad flat-lay shadows without painting over logos, seams,
-// fine textile grain or multicolored patterns. Alpha is never changed.
+// A photograph's grain, stitching, print and color are material, not folds.
+// Estimate only an interior, low/mid-frequency lighting correction. Work in
+// log luminance so a navy cotton shadow and a gray one are treated similarly.
+// We never blur RGB or invent new highlights, and raw mode is untouched.
 function suppressDrape(data,w,h,strength){
- if(!strength||Math.min(w,h)<24)return;
- const stride=w+1,area=stride*(h+1),sum=new Float64Array(area),square=new Float64Array(area),count=new Uint32Array(area),lum=new Float32Array(w*h);
+ if(!strength||Math.min(w,h)<24)return {changed:0,mean:0};
+ const n=w*h,S=w+1,area=S*(h+1),lum=new Float32Array(n),valid=new Uint8Array(n),edge=new Uint8Array(n);
+ const scale=Math.min(w,h),fine=Math.max(2,Math.round(scale*.006)),medium=Math.max(fine*3,Math.round(scale*.045)),broad=Math.max(medium*2,Math.round(scale*.135));
+ const luma=k=>(data[k*4]*54+data[k*4+1]*183+data[k*4+2]*19)/256;
+ for(let k=0;k<n;k++){valid[k]=data[k*4+3]>=240?1:0;lum[k]=Math.log(luma(k)+12)}
+ // Protect abrupt color/brightness changes (print, embroidery, piping,
+ // buttons, texture boundaries) before estimating shadows. Use relative
+ // chroma differences so gradual shadows of colored fabric are not edges.
+ const jump=(a,b)=>{
+  if(!valid[a]||!valid[b])return 0;
+  let A=a*4,B=b*4,la=Math.exp(lum[a]),lb=Math.exp(lum[b]),chroma=0;
+  for(let j=0;j<3;j++)chroma+=Math.abs((data[A+j]+12)/la-(data[B+j]+12)/lb);
+  return Math.abs(lum[a]-lum[b])>.34||chroma>.29?1:0
+ };
+ for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const k=y*w+x;if(valid[k])edge[k]=jump(k-1,k+1)||jump(k-w,k+w)}
+ const sum=new Float64Array(area),squares=new Float64Array(area),count=new Uint32Array(area),edges=new Uint32Array(area);
  for(let y=0;y<h;y++){
-  let a=0,b=0,c=0;for(let x=0;x<w;x++){
-   const k=y*w+x,j=k*4,l=(data[j]*54+data[j+1]*183+data[j+2]*19)/256;lum[k]=l;
-   if(data[j+3]>=235){a+=l;b+=l*l;c++}const q=(y+1)*stride+x+1,old=q-stride;sum[q]=sum[old]+a;square[q]=square[old]+b;count[q]=count[old]+c;
+  let a=0,b=0,c=0,e=0;for(let x=0;x<w;x++){
+   const k=y*w+x;if(valid[k]){const v=lum[k];a+=v;b+=v*v;c++;e+=edge[k]}
+   const j=(y+1)*S+x+1,prev=j-S;sum[j]=sum[prev]+a;squares[j]=squares[prev]+b;count[j]=count[prev]+c;edges[j]=edges[prev]+e;
   }
  }
- const box=(arr,l,t,r,b)=>arr[(b+1)*stride+r+1]-arr[t*stride+r+1]-arr[(b+1)*stride+l]+arr[t*stride+l],fine=Math.max(2,Math.round(Math.max(w,h)/220)),coarse=fine*5;
- function stat(x,y,r){const l=Math.max(0,x-r),t=Math.max(0,y-r),rr=Math.min(w-1,x+r),bb=Math.min(h-1,y+r),n=box(count,l,t,rr,bb);if(n<(rr-l+1)*(bb-t+1)*.86)return null;const m=box(sum,l,t,rr,bb)/n;return [m,Math.sqrt(Math.max(0,box(square,l,t,rr,bb)/n-m*m))]}
- for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-  const k=y*w+x,j=k*4;if(data[j+3]<235)continue;
-  const small=stat(x,y,fine),broad=stat(x,y,coarse);if(!small||!broad)continue;
-  // Preserve print edges and high-frequency fabric texture. Bright lettering
-  // in dark cloth is not a shadow; the wider variance guard avoids halos.
-  const detail=Math.abs(lum[k]-small[0]),delta=broad[0]-small[0];
-  if(detail>12||small[1]>15||broad[1]>28||Math.abs(delta)>30)continue;
-  const mask=clamp(1-detail/12,0,1)*clamp(1-small[1]/19,0,1)*clamp(1-broad[1]/33,.25,1),change=clamp(delta,-18,18)*strength*mask;
-  for(let ch=0;ch<3;ch++)data[j+ch]+=change;
+ const rect=(arr,l,t,r,b)=>arr[(b+1)*S+r+1]-arr[t*S+r+1]-arr[(b+1)*S+l]+arr[t*S+l];
+ // Return statistics in a fixed radius; count relative to full footprint so
+ // collars/cuffs/cutout boundaries cannot drive bright or dark halos.
+ function stats(x,y,r){
+  const l=Math.max(0,x-r),t=Math.max(0,y-r),rr=Math.min(w-1,x+r),bb=Math.min(h-1,y+r),c=rect(count,l,t,rr,bb),size=(2*r+1)**2;
+  if(c<size*.26)return null;
+  const m=rect(sum,l,t,rr,bb)/c;
+  return {m,sd:Math.sqrt(Math.max(0,rect(squares,l,t,rr,bb)/c-m*m)),e:rect(edges,l,t,rr,bb)/c,fill:c/size}
  }
+ const correction=new Float32Array(n),protection=new Float32Array(n);
+ const smooth01=x=>{x=clamp(x,0,1);return x*x*(3-2*x)};
+ // The local small-scale average excludes textile grain from the correction;
+ // two wider means distinguish isolated creases from the larger shape/light
+ // of the garment. Retain the low-frequency shape and a portion of the fold.
+ for(let y=fine;y<h-fine;y++)for(let x=fine;x<w-fine;x++){
+  const k=y*w+x;if(!valid[k])continue;
+  const a=stats(x,y,fine),b=stats(x,y,medium),c=stats(x,y,broad);
+  if(!a||!b||!c||a.fill<.99)continue;
+  const delta=.20*(b.m-a.m)+.80*(c.m-a.m),detail=Math.abs(lum[k]-a.m);
+  const localEdge=smooth01(1-b.e/.085)*smooth01(1-c.e/.10),
+   // Near strongly different tone regions, do not erase printed contours.
+   contrast=smooth01((.67-Math.abs(a.m-c.m))/.22)*smooth01((.52-c.sd)/.24),
+   boundary=smooth01((b.fill-.30)/.36)*smooth01((c.fill-.26)/.25),
+   evidence=smooth01((c.sd-.012)/.032),
+   mask=localEdge*contrast*boundary*evidence;
+  protection[k]=smooth01((.47-detail)/.21)*smooth01(1-a.e/.14)*boundary;
+  if(mask<.004)continue;
+  // Limit changes to shading; never attempt to recover fully hidden folds.
+  correction[k]=clamp(delta,-.34,.34)*clamp(strength,0,1.20)*mask;
+ }
+ // Smooth the lighting correction itself over a small physical scale.
+ // Steep fold transitions should blend, not become flat islands bordered
+ // by dark outlines. High-frequency RGB and alpha remain untouched.
+ const corrSum=new Float64Array(area);
+ for(let y=0;y<h;y++){let row=0;for(let x=0;x<w;x++){
+  row+=correction[y*w+x];const j=(y+1)*S+x+1;corrSum[j]=corrSum[j-S]+row;
+ }}
+ let changed=0,mean=0,rr=Math.max(2,Math.round(scale*.010));
+ for(let y=fine;y<h-fine;y++)for(let x=fine;x<w-fine;x++){
+  const k=y*w+x,j=k*4;if(!protection[k])continue;
+  const l=Math.max(0,x-rr),t=Math.max(0,y-rr),r=Math.min(w-1,x+rr),b=Math.min(h-1,y+rr),
+   field=rect(corrSum,l,t,r,b)/((r-l+1)*(b-t+1)),
+   delta=(.44*correction[k]+.56*field)*protection[k];
+  if(Math.abs(delta)<.004)continue;
+  const old=luma(k),target=(old+12)*Math.exp(delta)-12,gain=clamp(target/Math.max(1,old),.61,1.52);
+  if(Math.abs(target-old)<.45)continue;
+  let touched=false;
+  for(let ch=0;ch<3;ch++){const v=data[j+ch],v2=clamp(Math.round(v*gain),0,255);if(v2!==v)touched=true;data[j+ch]=v2;mean+=Math.abs(v2-v)/3}
+  if(touched)changed++;
+ }
+ return {changed,mean:mean/Math.max(1,changed)};
 }
-function prepared(im){
- soften(im.c,finish==="raw"?0:finish==="soft"?.78:.26);
+function prepared(im,mode="flat",style=finish){
  const ctx=im.c.getContext("2d"),picture=ctx.getImageData(0,0,im.w,im.h);
- if(finish!=="raw"){suppressDrape(picture.data,im.w,im.h,finish==="soft"?1.10:.72);ctx.putImageData(picture,0,0)}im.d=picture.data;return im
+ // Worn reference photos already contain gravity/pose-dependent drape.
+ // Preserve most of it. Raw is an exact, unmodified photographic texture.
+ if(style!=="raw"){
+  const strength=style==="soft"?1.16:.91;
+  suppressDrape(picture.data,im.w,im.h,strength*(mode==="worn"?.34:1));ctx.putImageData(picture,0,0)
+ }
+ im.d=picture.data;return im
 }
-function load(src){return cached(loaded,finish+src,()=>image(src).then(trim).then(prepared),12)}
+function load(src,mode="flat"){const style=finish;return cached(loaded,[style,mode,src].join("|"),()=>image(src).then(trim).then(im=>prepared(im,mode,style)),12)}
 // Keep only the largest connected person component. Disconnected furniture
 // and other people must not affect the fitted body.
 function silhouette(mask,w,h){
@@ -234,7 +294,7 @@ async function fabricSurface(item,w=256,h=384){
 }
 async function sourceFor(item,key){
  const rec=key==="front"?item:item.garmentViews?.[key],src=picture(rec);
- if(src&&(rec?.useCutout||rec?.fit3d))return {im:await load(src),real:true,rec};
+ if(src&&(rec?.useCutout||rec?.fit3d))return {im:await load(src,rec.captureMode||"flat"),real:true,rec};
  const c=await fabricSurface(item,220,340),g=c.getContext("2d");return {im:{c,w:c.width,h:c.height,d:g.getImageData(0,0,c.width,c.height).data},real:false,rec:item}
 }
 // Rasterize each mesh panel into a single RGBA buffer. The former canvas
@@ -305,14 +365,13 @@ const shades=new Map();
 // than drawing a fixed vertical gradient across the person. Subtle curved
 // folds and seams give a sense of material without inventing labels.
 function shadeTexture(part,estimated){
- const k=part+estimated;if(shades.has(k))return shades.get(k);
- const c=make(96,160),g=c.getContext("2d"),im=g.createImageData(c.width,c.height),strength=estimated?.42:.15;
+ const k=[part,estimated,finish].join("|");if(shades.has(k))return shades.get(k);
+ const c=make(96,160),g=c.getContext("2d"),im=g.createImageData(c.width,c.height),strength=estimated?.29:.12;
  for(let y=0;y<c.height;y++)for(let x=0;x<c.width;x++){
   const u=x/(c.width-1),v=y/(c.height-1),edge=Math.abs(2*u-1),pants=part==="leg",sleeve=part==="sleeve";
   const fold=(pants?Math.sin(15*u+2.7*Math.sin(4.2*v)+v*4)*.035+Math.cos(23*u+v*7)*.013:Math.sin(31*u+v*15+4*Math.sin(v*9))*.015);
   const crease=Math.sin(v*44+u*5)*(pants?Math.exp(-(((v-.52)/.13)**2))+Math.exp(-(((v-.91)/.075)**2)):sleeve?Math.exp(-(((v-.84)/.18)**2)):Math.exp(-(((v-.86)/.13)**2)))*(pants?.088:.055);
-  const seam=(Math.exp(-(((u-.035)/.022)**2))+Math.exp(-(((u-.965)/.022)**2)))*.070;
-  const brightness=strength*(.070*Math.sqrt(Math.max(0,1-edge*edge))-.14*edge**2.0+fold+crease-seam);
+  const brightness=strength*(.070*Math.sqrt(Math.max(0,1-edge*edge))-.14*edge**2.0+(estimated?(.22*fold+.16*crease):0));
   let i=(y*c.width+x)*4;im.data[i]=im.data[i+1]=im.data[i+2]=brightness>0?255:0;im.data[i+3]=Math.min(89,Math.round(Math.abs(brightness)*255));
  }
  g.putImageData(im,0,0);const value={c,w:c.width,h:c.height};shades.set(k,value);return value
@@ -811,7 +870,7 @@ async function drawPiece(body,item,key){
   const closed=["tee","long"].includes(kind);
   let torso=im,mapper=real?torsoSource(im,kind):rowStrip(im,0,im.w-1,0,im.h-1);
   if(real&&rec.fit3d?.format==="top"&&rec.captureMode==="worn"&&!side&&rec.fit3d?.atlas){
-   a=prepared(await image(rec.fit3d.atlas,1000));torso=crop(a,0,0,Math.round(a.w/2),a.h);mapper=rowStrip(torso,0,torso.w-1,0,torso.h-1)
+   a=prepared(await image(rec.fit3d.atlas,1000),"worn");torso=crop(a,0,0,Math.round(a.w/2),a.h);mapper=rowStrip(torso,0,torso.w-1,0,torso.h-1)
   }
   if(short||long){
    let arms=armIds.filter(ids=>t.ok(ids[0],ids[1])&&(!long||t.ok(ids[2])));uncertain=arms.length<(side?1:2);if(side&&arms.length>1)arms=[nearLimb(t,arms)];
@@ -860,7 +919,7 @@ async function drawPiece(body,item,key){
  }else if(["pants","short","skirt"].includes(kind)){
   // Transfer fabric detail from each front trouser leg below the crotch.
   // Leave the waistband neutral: button, fly and cord belong to the front.
-  const legPhoto=!real&&key==="back"&&kind==="pants"&&item.useCutout&&picture(item)?await load(picture(item)):null;
+  const legPhoto=!real&&key==="back"&&kind==="pants"&&item.useCutout&&picture(item)?await load(picture(item),item.captureMode||"flat"):null;
   const shape=real&&kind==="pants"&&!side?pantShape(im.w,im.h,k=>im.d[k*4+3]>125):null;
   let hs=t.hs,ks=[t.P(25),t.P(26)],as=[t.ok(27)?t.P(27):lerp(hs[0],ks[0],2),t.ok(28)?t.P(28):lerp(hs[1],ks[1],2)],ps=pantSource(legPhoto||im,real||!!legPhoto);
   let waist=[],start=add(t.h,mul(t.d,-t.L*.25)),end=add(t.h,mul(t.d,t.L*(kind==="skirt"?1.02:.26))),guess=side?Math.max(t.L*.32,t.hw*.55):Math.max(t.hw*.57,t.L*.285);
