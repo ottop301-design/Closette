@@ -131,7 +131,13 @@ async function analyze(source,key="front",reference=null){
   if(quality<.64&&key==="back"&&reference&&reference!==source&&s){
    try{const front=await analyze(reference,"front"),q=transferredPose(front,s,im.w,im.h);if(q){best=q;method="registered-front";quality=.66}}catch(e){console.warn("Closette rear registration",e)}
   }
-  return {w:im.w,h:im.h,pose:quality>=.60?best:null,mask:s?.mask,rect:s?[s.l,s.t,s.r,s.b]:null,skin,method,quality,passes};
+  let labels=null,light=null;
+  if(quality>=.60&&globalThis.ClosetteSemanticScan?.available()){
+   try{const map=await ClosetteSemanticScan.request(source);labels=ClosetteSemanticScan.scaled(map,im.w,im.h);
+    light=Uint8Array.from(labels,(_,i)=>(im.d[i*4]*54+im.d[i*4+1]*183+im.d[i*4+2]*19)>>8)
+   }catch(e){console.warn("Body parsing unavailable",e)}
+  }
+  return {labels,light,w:im.w,h:im.h,pose:quality>=.60?best:null,mask:s?.mask,rect:s?[s.l,s.t,s.r,s.b]:null,skin,method,quality,passes};
  },5)
 }
 // A fabric sample selected from an opaque, low-contrast region close to the
@@ -371,6 +377,39 @@ function sourceSleeve(im,side,long,torso){
   return [add(center,mul(n,-limits[0])),add(center,mul(n,limits[1]))];
  }
 }
+// Follow a visible short-sleeve reference only when pose, extent and overlap
+// agree. Transfer local reference shading without copying its color or print.
+function fitReference(c,body,t){
+ const {w,h,labels,light}=body;if(!labels)return false;
+ const ctx=c.getContext("2d"),im=ctx.getImageData(0,0,w,h),d=im.data,src=d.slice();
+ let total=0,overlap=0,old=0,lo=h,hi=0;
+ const queue=new Int32Array(w*h),dist=new Uint16Array(w*h);dist.fill(65535);let tail=0;
+ for(let k=0;k<w*h;k++){
+  if(src[k*4+3]>120){old++;queue[tail++]=k;dist[k]=0}
+  if(labels[k]===3){total++;if(src[k*4+3]>120)overlap++;lo=Math.min(lo,Math.floor(k/w));hi=Math.max(hi,Math.floor(k/w))}
+ }
+ if(!old||overlap<old*.72||overlap<total*.74||hi-lo>t.L*1.48||hi-lo<t.L*.86)return false;
+ const radius=Math.round(t.L*.13);
+ for(let head=0;head<tail;head++){
+  const k=queue[head],x=k%w;if(dist[k]>=radius)continue;
+  for(const j of [x?k-1:-1,x<w-1?k+1:-1,k-w,k+w])if(j>=0&&j<w*h&&dist[j]===65535){
+   dist[j]=dist[k]+1;queue[tail++]=j;for(let a=0;a<3;a++)src[j*4+a]=src[k*4+a]
+  }
+ }
+ const matte=make(w,h),mg=matte.getContext("2d"),m=mg.createImageData(w,h);
+ for(let k=0;k<w*h;k++){
+  if(labels[k]!==3||dist[k]>radius)continue;
+  let sum=0,n=0;const x=k%w,y=Math.floor(k/w);
+  for(let dy=-9;dy<=9;dy+=3)for(let dx=-9;dx<=9;dx+=3){
+   const j=k+dy*w+dx;if(x+dx<0||x+dx>=w||y+dy<0||y+dy>=h||labels[j]!==3)continue;
+   sum+=light[j];n++
+  }
+  const shade=clamp(1+(light[k]-sum/n)/180,.84,1.15);
+  for(let a=0;a<3;a++)m.data[k*4+a]=src[k*4+a]*shade;
+  m.data[k*4+3]=255;
+ }
+ mg.putImageData(m,0,0);ctx.clearRect(0,0,w,h);ctx.save();ctx.filter="blur(1px)";ctx.drawImage(matte,0,0);ctx.restore();ctx.drawImage(matte,0,0);return true;
+}
 async function drawPiece(body,item,key){
  const c=make(body.w,body.h),g=c.getContext("2d",{willReadFrequently:true}),kind=ClosetteGarmentFit.expectedKind(item),t=getTorso(body,key);
  if(!t)return null;
@@ -413,6 +452,7 @@ async function drawPiece(body,item,key){
   if(kind==="jacket"&&real){let gaps=0;for(let j=25;j<85;j+=5){const r=mapper(j/100),x=Math.round((r[0][0]+r[1][0])/2),y=Math.round(r[0][1]);if(torso.d[(y*torso.w+x)*4+3]<90)gaps++}open=gaps>=6}
   fill(rows,torso,mapper,!open);
   collarOpening(g,t,key,item,kind);
+  if(short&&!side&&!/oversize|baggy/i.test(item.name||""))fitReference(c,body,t);
  }else if(["pants","short","skirt"].includes(kind)){
   let hs=t.hs,ks=[t.P(25),t.P(26)],as=[t.ok(27)?t.P(27):lerp(hs[0],ks[0],2),t.ok(28)?t.P(28):lerp(hs[1],ks[1],2)],ps=pantSource(im,real);
   let waist=[],start=add(t.h,mul(t.d,-t.L*.25)),end=add(t.h,mul(t.d,t.L*(kind==="skirt"?1.02:.26))),guess=side?Math.max(t.L*.32,t.hw*.55):Math.max(t.hw*.57,t.L*.285);
@@ -431,7 +471,29 @@ async function drawPiece(body,item,key){
    }else{
     for(const i of [0,1].sort((a,b)=>hs[a][0]-hs[b][0])){
      const which=hs[i][0]<=t.h[0]?-1:1,rs=legRows(body,t,hs[i],ks[i],as[i],kind,key,item,heel(i),toe(i));
-     fill(rs,im,real?ps.leg(which):rowStrip(im,0,im.w-1,0,im.h-1),true,"leg",!real)
+     // Ease the separate thigh panels into the actual waistband, avoiding
+     // a hard horizontal ledge at the start of either leg.
+     for(let j=0;j<7;j++){
+      const index=which<0?0:1,edge=waist[17][index],pt=rs[j][index];
+      const excess=which*(pt[0]-edge[0]);
+      if(excess>0)pt[0]-=which*excess*(1-j/7)**2;
+     }
+     if(body.labels){
+      // Reject arm and hand pixels when estimating the outer thigh.
+      const loose=/jogging|baggy|wide|cargo/i.test(item.category+" "+item.type+" "+item.name);
+      for(let j=0;j<rs.length;j++){
+       const pt=rs[j][which<0?0:1],y=Math.round(pt[1]),cx=Math.round(mid(...rs[j])[0]);
+       if(y<0||y>=body.h||cx<0||cx>=body.w)continue;
+       const leg=x=>x>=0&&x<body.w&&[6,14].includes(body.labels[y*body.w+x]);
+       if(!leg(cx))continue;
+       let x=cx;while(leg(x+which)&&Math.abs(x-cx)<t.L*.31)x+=which;
+       const radius=Math.abs(x-cx);
+       if(radius<t.L*.045||radius>t.L*.29)continue;
+       const edge=x+which*t.L*(loose?.049:.025);
+       if(which*(pt[0]-edge)>0)pt[0]=edge;
+      }
+     }
+     fill(smooth(rs),im,real?ps.leg(which):rowStrip(im,0,im.w-1,0,im.h-1),true,"leg",!real)
     }
     fill(smooth(waist),im,real?ps.waist:rowStrip(im,0,im.w-1,0,im.h*.38),true,"torso",!real,true)
    }
@@ -496,6 +558,7 @@ async function render(source,key,items,adjustments={},reference=null){
     const limit=Math.max(r1,r2)+3;
     for(let y=Math.max(0,Math.floor(Math.min(a[1],z[1])-limit));y<Math.min(b.h,Math.ceil(Math.max(a[1],z[1])+limit));y++)for(let x=Math.max(0,Math.floor(Math.min(a[0],z[0])-limit));x<Math.min(b.w,Math.ceil(Math.max(a[0],z[0])+limit));x++){
      const j=y*b.w+x,near=pointOnSegment([x,y],a,z),r=mix(r1,r2,near.v);
+     if(b.labels?.[j]===13){alpha.data[j*4+3]=0;continue}
      if(b.skin[j]<.40||near.distance>r+2)continue;
      // Keep a natural cuff edge. Do not remove pixels before the start of
      // a short sleeve or outside the visible arm corridor.

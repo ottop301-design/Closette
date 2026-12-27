@@ -162,6 +162,23 @@ function refine(mask,p,skin,pixels,w,h){
  }
  return alpha
 }
+// Join only narrow gaps inside the predicted fabric when source pixels
+// match both sides. A real hole between legs or an open jacket usually
+// contains background/skin with a different color: leave that untouched.
+function repairInstanceSeams(mask,pixels,w,h){
+ const result=mask.slice(),limit=Math.max(2,Math.min(22,Math.round(Math.min(w,h)*.030)));
+ function line(start,step,length){
+  let x=0;while(x<length){while(x<length&&!mask[start+x*step])x++;while(x<length&&mask[start+x*step])x++;const a=x;while(x<length&&!mask[start+x*step])x++;
+   const gap=x-a;if(a===0||x===length||gap===0||gap>limit)continue;
+   const lo=(start+(a-1)*step)*4,hi=(start+x*step)*4;let good=0;
+   for(let j=a;j<x;j++){const k=(start+j*step)*4,t=(j-a+1)/(gap+1);let diff=0;for(let c=0;c<3;c++)diff+=Math.abs(pixels[k+c]-(pixels[lo+c]*(1-t)+pixels[hi+c]*t));
+    if(diff/3<=32&&pixels[k+3]>100)good++}
+   if(good/gap>=.84)for(let j=a;j<x;j++)result[start+j*step]=1;
+  }
+ }
+ for(let y=0;y<h;y++)line(y*w,1,w);for(let x=0;x<w;x++)line(x,w,h);
+ mask.set(result);
+}
 async function segment(canvas,seed,bounds=null,category="",options={}){
  const w=canvas.width,h=canvas.height,sx=clamp(Math.round(seed[0]*(w-1)),0,w-1),sy=clamp(Math.round(seed[1]*(h-1)),0,h-1),N=w*h;
  let rect=bounds?[clamp(Math.floor(bounds[0][0]*w),0,w-1),clamp(Math.floor(bounds[0][1]*h),0,h-1),clamp(Math.ceil(bounds[1][0]*w),1,w),clamp(Math.ceil(bounds[1][1]*h),1,h)]:null;
@@ -180,9 +197,19 @@ async function segment(canvas,seed,bounds=null,category="",options={}){
       let total=0,agree=0;for(let i=0;i<N;i++)if(result.mask[i]){total++;if(expected.includes(ids[i]))agree++}
       // Semantic parsing is complementary: only use it if the two models
       // actually agree, and remove confidently exposed skin/hair and other garments.
-      if(total&&agree/total>.62)for(let i=0;i<N;i++)if(result.mask[i]&&[1,2,12,13,14,16].includes(ids[i]))result.mask[i]=0;
+      if(total&&agree/total>.62){
+       for(let i=0;i<N;i++)if(result.mask[i]&&[1,2,12,13,14,16].includes(ids[i]))result.mask[i]=0;
+       // Recover missed sleeves or trouser fragments only when the semantic
+       // piece agrees closely and is not an outer layer over another shirt.
+       if(!result.kind.endsWith("_outwear")){
+        try{const sem=ClosetteSemanticScan.select(map,w,h,seed,bounds,result.category,{strict:true});let n=0,o=0;for(let i=0;i<N;i++)if(sem.mask[i]){n++;if(result.mask[i])o++}
+         if(n>0&&o>=n*.73&&o>=total*.75&&n<=total*1.35)for(let i=0;i<N;i++)if(sem.mask[i])result.mask[i]=1;
+        }catch{}
+       }
+      }
      }catch(e){console.warn("Closette semantic refinement",e)}
     }
+    if(options.flat)repairInstanceSeams(result.mask,pixels,w,h);
     result.alpha=refine(result.mask,null,null,pixels,w,h);return result;
    }
   }catch(e){console.warn("Closette instance scan",e)}

@@ -49,11 +49,11 @@ function select(map,w,h,seed,bounds,category,{strict=false}={}){
  // categories. Require substantial vertical overlap and a very small gap.
  const mask=new Uint8Array(n),alpha=new Uint8ClampedArray(n),joined=[best],done=new Set([best]);
  for(let pass=0;pass<3;pass++)for(const p of candidates){
-  if(done.has(p)||p.i.kind!==best.i.kind||p.i.score<.60)continue;
+  if(done.has(p)||p.i.kind!==best.i.kind||p.i.score<.45)continue;
   const [a,c,d,e]=p.box,ph=e-c+1,pw=d-a+1;
   if(!joined.some(j=>{
    const [l,t,r,b]=j.box,jh=b-t+1,jw=r-l+1,overlap=Math.max(0,Math.min(e,b)-Math.max(c,t)+1),gap=Math.max(0,a-r,l-d);
-   return overlap>=Math.min(ph,jh)*.60&&gap<=Math.max(3,Math.min(w,h)*.022)&&Math.abs((c+e)-(t+b))<Math.max(ph,jh)*1.25&&Math.min(ph,jh)>=Math.max(ph,jh)*.16&&Math.min(pw,jw)>=3;
+   return overlap>=Math.min(ph,jh)*.60&&gap<=Math.max(3,Math.min(w,h)*(p.i.score<.60?.012:.028))&&Math.abs((c+e)-(t+b))<Math.max(ph,jh)*1.25&&Math.min(ph,jh)>=Math.max(ph,jh)*.16&&Math.min(pw,jw)>=3;
   }))continue;
   // Avoid absorbing a substantially overlapping duplicate with a lower
   // confidence prediction that extends into background.
