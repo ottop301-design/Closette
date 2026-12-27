@@ -1,0 +1,16 @@
+# Install PyTorch 2.8.0 and torchvision 0.23.0 separately for the intended CPU/GPU.
+numpy==1.26.4
+transformers==4.42.0
+diffusers==0.32.2
+huggingface_hub==0.24.0
+accelerate==1.0.1
+peft==0.13.2
+timm==1.0.24
+safetensors==0.8.0
+sentencepiece
+einops
+omegaconf
+Pillow
+fashn-human-parser==0.1.1
+# Optional ONNX export is currently blocked pending privacy-verified runtime.
+# Do not install / run an automatically networked ONNX Runtime for personal data.

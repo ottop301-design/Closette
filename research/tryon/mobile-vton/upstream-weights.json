@@ -1,0 +1,108 @@
+{
+  "repository": "FlashStight/Mobile-VTON",
+  "revision": "0063147c171518b391fff5e44d04555c12370c35",
+  "code_revision": "57410f20ac0e1703af795702e10473565feaa711",
+  "license": "CC-BY-NC-SA-4.0",
+  "files": {
+    "model_index.json": {
+      "bytes": 890,
+      "sha256": "ed34e5bcb270e1f06d246804224ddfe50df99d2c92073ca8a2089c0191c402f5"
+    },
+    "scheduler/scheduler_config.json": {
+      "bytes": 414,
+      "sha256": "6b5c70ac26b9b4197bccb241da95c5b0a67f3a6febd46780b9bda1beb8b13df3"
+    },
+    "image_encoder/model.safetensors": {
+      "bytes": 173185040,
+      "sha256": "a39e985dd10fd1ae72faa49c35ad211a17dc0457ebe7dcbe7b32b92da4007506"
+    },
+    "image_encoder/preprocessor_config.json": {
+      "bytes": 436,
+      "sha256": "14e780d86fa1861f8751f868d7f45425b5feb55c38ca26f152ca5097ab30f828"
+    },
+    "image_encoder/config.json": {
+      "bytes": 917,
+      "sha256": "3f22c4899bf86167e34d48c2defc153f1fd1c75c5ad3069b4f84e846600b52f6"
+    },
+    "tokenizer/special_tokens_map.json": {
+      "bytes": 588,
+      "sha256": "2cdb3b8331a60c92fc1e55a13e9fd61fd2293c5a51275fdcccd62b780052530e"
+    },
+    "tokenizer/merges.txt": {
+      "bytes": 524619,
+      "sha256": "9fd691f7c8039210e0fced15865466c65820d09b63988b0174bfe25de299051a"
+    },
+    "tokenizer/tokenizer_config.json": {
+      "bytes": 705,
+      "sha256": "6bdcee9ccce2a16ca2b4c0c5ed00b42c50ea225f4472a8c4c1e963a2902c2881"
+    },
+    "tokenizer/vocab.json": {
+      "bytes": 1059962,
+      "sha256": "e089ad92ba36837a0d31433e555c8f45fe601ab5c221d4f607ded32d9f7a4349"
+    },
+    "vae_decoder/decoder.json": {
+      "bytes": 1200,
+      "sha256": "99011512492295771df2fc7a280641fb6ab9fc2f72a74ae39ec695315db3c226"
+    },
+    "vae_decoder/decoder.pt": {
+      "bytes": 7644444,
+      "sha256": "13ab9dec8e181b6d0e2efa3ecf466018b009bf5251c798f7aafc0b258106eb17"
+    },
+    "tokenizer_2/special_tokens_map.json": {
+      "bytes": 576,
+      "sha256": "c4dbb96da703fb38f10ccf0490df2fd476811c5a3e71b7e0189cffeed3224e25"
+    },
+    "tokenizer_2/merges.txt": {
+      "bytes": 524619,
+      "sha256": "9fd691f7c8039210e0fced15865466c65820d09b63988b0174bfe25de299051a"
+    },
+    "tokenizer_2/tokenizer_config.json": {
+      "bytes": 856,
+      "sha256": "e70eb3e2b85a508e32bb81c32c13fc3f2b015548ca469b94627c2f32e445cba1"
+    },
+    "tokenizer_2/vocab.json": {
+      "bytes": 1059962,
+      "sha256": "e089ad92ba36837a0d31433e555c8f45fe601ab5c221d4f607ded32d9f7a4349"
+    },
+    "denoiser/diffusion_pytorch_model.safetensors": {
+      "bytes": 840173776,
+      "sha256": "34ee9331e414a8d89ebd8c4c485094947f1fa710ef34d40a7726a623a7f3eca2"
+    },
+    "denoiser/config.json": {
+      "bytes": 4095,
+      "sha256": "7d2c03a2ffd82f05118a1bbe3bf5dcf6e4d44fecd1a95da78f8a872efe9d998e"
+    },
+    "text_encoder_2/model.safetensors": {
+      "bytes": 1389382688,
+      "sha256": "c4ba596d8c78b5509aafd523f619e13aa129ae1a886a1e92766d7cddd9706f3c"
+    },
+    "text_encoder_2/config.json": {
+      "bytes": 648,
+      "sha256": "2543465edc543ab3c122a02657c6641be03ca31ce0e63fdd38c52b02c8d3fa48"
+    },
+    "vae/diffusion_pytorch_model.safetensors": {
+      "bytes": 335306212,
+      "sha256": "965f71f229a5981c0a025db771d8868998f5e4e8412dc5585c687f638fa59679"
+    },
+    "vae/config.json": {
+      "bytes": 864,
+      "sha256": "63c817db6a23a4c5bf4cfe3f4739de5d8d6bde56a55e018c4243afa77ec94da2"
+    },
+    "text_encoder/model.safetensors": {
+      "bytes": 247324096,
+      "sha256": "b4ddf499861727e83713b525ba1e087202f248a7ebb2268b04d1de09de5b67c2"
+    },
+    "text_encoder/config.json": {
+      "bytes": 650,
+      "sha256": "b321a1b91bf3effb8a4d54ab28695c70c3a44a01af1d99eb23e5f185eba32472"
+    },
+    "denoiser_garment/diffusion_pytorch_model.safetensors": {
+      "bytes": 759200976,
+      "sha256": "902e5f6d47e9aef909497d5d7d400dd51cb39764fac63aca1e5b730927e53184"
+    },
+    "denoiser_garment/config.json": {
+      "bytes": 3970,
+      "sha256": "47303ed9cd9dfebc59dcfcd9bae32564709f81a7ff200c8d815552c5bcb83569"
+    }
+  }
+}

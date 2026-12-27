@@ -225,7 +225,7 @@ public final class AiLabActivity extends Activity {
             // Tiny original ONNX Add graph, x + 2. Not a clothing model.
             byte[] model=Base64.getDecoder().decode("CAgSCENsb3NldHRlOloKEQoBeAoEYmlhcxIBeSIDQWRkEhJjbG9zZXR0ZV9zZWxmX3Rlc3QqDwgBEAElAAAAQEIEYmlhc1oPCgF4EgoKCAgBEgQKAggBYg8KAXkSCgoICAESBAoCCAFCAhAN");
             try{
-                OrtEnvironment env=OrtEnvironment.getEnvironment();
+                OrtEnvironment env=OrtEnvironment.getEnvironment();env.setTelemetry(false);
                 try(OrtSession.SessionOptions opts=new OrtSession.SessionOptions();OrtSession s=env.createSession(model,opts);
                     OnnxTensor x=OnnxTensor.createTensor(env,FloatBuffer.wrap(new float[]{3}),new long[]{1});OrtSession.Result r=s.run(Collections.singletonMap("x",x))){
                     float[] y=(float[])r.get(0).getValue();if(y.length!=1||Math.abs(y[0]-5)>1e-5)throw new IOException("Selbsttest-Ergebnis falsch.");

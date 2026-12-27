@@ -8,7 +8,8 @@ import java.util.*;
 /** Internal MIRROR neural top renderer. No network, Android UI, or persistent photos. */
 public final class MirrorTryOn implements AutoCloseable {
     static final int W=192,H=256,N=W*H;
-    private final OrtEnvironment env=OrtEnvironment.getEnvironment();
+    private static OrtEnvironment localEnvironment(){OrtEnvironment e=OrtEnvironment.getEnvironment();e.setTelemetry(false);return e;}
+    private final OrtEnvironment env=localEnvironment();
     private OrtSession parser,warp,gen;
     private final HumanLabels semantic;
     public interface HumanLabels {int[] labels(Image image) throws Exception;}

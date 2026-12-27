@@ -16,7 +16,7 @@ public final class LocalParser implements AutoCloseable {
         if(model==VerifiedModelStore.Model.FASHN_PARSER){inputWidth=384;inputHeight=576;mapping=MaskOps.FASHN;}
         else if(model==VerifiedModelStore.Model.SEGFORMER_PARSER){inputWidth=512;inputHeight=512;mapping=MaskOps.SEGFORMER;}
         else throw new IllegalArgumentException("Not a parser");
-        env=OrtEnvironment.getEnvironment();
+        env=OrtEnvironment.getEnvironment();env.setTelemetry(false);
         try(OrtSession.SessionOptions opts=new OrtSession.SessionOptions()){
             opts.setIntraOpNumThreads(4);
             opts.setInterOpNumThreads(1);

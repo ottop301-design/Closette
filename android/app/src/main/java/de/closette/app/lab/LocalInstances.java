@@ -12,7 +12,7 @@ public final class LocalInstances implements AutoCloseable {
     private final OrtEnvironment env;
     private final OrtSession session;
     public LocalInstances(File file)throws OrtException{
-        env=OrtEnvironment.getEnvironment();
+        env=OrtEnvironment.getEnvironment();env.setTelemetry(false);
         try(OrtSession.SessionOptions opts=new OrtSession.SessionOptions()){
             opts.setIntraOpNumThreads(4);opts.setInterOpNumThreads(1);
             opts.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT);
