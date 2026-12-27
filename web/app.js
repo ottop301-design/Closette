@@ -269,6 +269,7 @@ function showOwnStatus(){
  if(!note)return;
  if(ready){note.textContent="Neuronale T-Shirt-Vorschau · "+(neural.elapsed/1000).toFixed(1)+" s"+(neural.cached?" · aus dem RAM":"")+". Prüfe die Passform.";return}
  let fit=photoPreviewState==="ready"?(baseLabel==="Hinten"&&pieces().some(i=>!i.garmentViews?.back)?"Rückseite geschätzt · Schnitt, Nähte und Taschen können abweichen.":"Kontur-Vorschau · keine fotorealistische Anprobe."):photoPreviewState==="partial"?"Einige Teile konnten nicht sicher angepasst werden. Prüfe die Fotos.":photoPreviewState==="empty"?"Wähle deine Kleidungsstücke.":photoPreviewState==="failed"?"Körperpunkte nicht sicher erkannt. Nutze ein aufrechtes Ganzkörperfoto mit sichtbaren Schultern, Hüfte, Knien und Füßen; die Arme etwas vom Körper entfernt.":"Körperpunkte werden bestimmt …";
+ if(photoPreviewState==="partial"&&ownLastFrame?.result.remaining?.length)fit="Ein Teil der Kleidung vom Körperfoto bleibt sichtbar. Nutze ein neutrales, körpernahes Referenzoutfit; die Vorschau kann verdeckte Haut oder Stoff nicht sicher rekonstruieren.";
  if(working)fit+=" Lokale KI berechnet das T-Shirt im Hintergrund.";
  else if(neural.status==="error")fit+=" "+neural.why;
  else if(["setup","base","garment"].includes(neural.status))fit+=" "+neural.why;
@@ -316,13 +317,21 @@ async function updateOwnLayers(retry=false){
  const [key]=currentView(),items=pieces().sort((a,b)=>layerOrder(a)-layerOrder(b)),source=baseNeuralPhoto(key),token=++ownDrawToken,adjustments={...ownAdjustments(key)};
  ownSessionFrame=frame;
  const current=()=>token===ownDrawToken&&frame===$("#model-frame")&&view==="studio"&&ownMode()&&!studioBoard();
- im.style.opacity="1";im.src=source;im.dataset.neural="original";canvas.hidden=false;canvas.getContext("2d").clearRect(0,0,canvas.width,canvas.height);photoPreviewState=items.length?"loading":"empty";neuralState={status:"empty"};
+ // Do not flash the original room or the previous outfit between selections.
+ // The canonical neutral studio is displayed first, using the same cached
+ // person analysis and geometry as the final fitted result.
+ im.style.opacity="0";im.src=source;im.dataset.neural="original";canvas.hidden=false;canvas.getContext("2d").clearRect(0,0,canvas.width,canvas.height);photoPreviewState=items.length?"loading":"empty";neuralState={status:"empty"};
  if(neuralEnabled&&!fitId)neuralStudio.begin({view:key,items,base:source},{retry:retry===true});else{neuralStudio.cancel();showOwnStatus()}
  if(neuralState.status==="done")return;
  // The local preview is only drawn when body landmarks or a validated
  // silhouette were found. Never paste cutouts at fixed image positions.
  try{
   const reference=key==="back"?state.profile.photos.front:null;
+  const blank=document.createElement("canvas");blank.width=blank.height=2;
+  const base=await ClosettePhotoFit.studio(source,key,{canvas:blank,boxes:{}},reference);
+  if(!current()||neuralState.status==="done")return;
+  if(base?.studio){displayOwnResult(frame,base,source,items.length?"loading":"empty");if(!items.length)return}
+  else im.style.opacity="1";
   let result=await ClosettePhotoFit.render(source,key,items,adjustments,reference);
   if(!current()||neuralState.status==="done")return;
   try{result=await ClosettePhotoFit.studio(source,key,result,reference)}catch(e){console.warn("Studio",e)}
@@ -331,9 +340,9 @@ async function updateOwnLayers(retry=false){
    displayOwnResult(frame,result,source,items.length?"failed":"empty");return
   }
   if(!current()||neuralState.status==="done")return;
-  if(!result.untracked&&Object.keys(result.boxes).length)displayOwnResult(frame,result,source,result.missing.length?"partial":"ready");
+  if(!result.untracked&&Object.keys(result.boxes).length)displayOwnResult(frame,result,source,result.missing.length||result.remaining?.length?"partial":"ready");
   else{photoPreviewState="failed";showOwnStatus()}
- }catch(e){console.warn("Closette photo preview",e);if(current()&&neuralState.status!=="done"){photoPreviewState="failed";showOwnStatus()}}
+ }catch(e){console.warn("Closette photo preview",e);if(current()&&neuralState.status!=="done"){if(ownLastFrame?.frame!==frame||!ownLastFrame.result.studio)im.style.opacity="1";photoPreviewState="failed";showOwnStatus()}}
 
 }
 function neuralControls(){

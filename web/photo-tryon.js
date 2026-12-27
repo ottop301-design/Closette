@@ -45,8 +45,34 @@ function soften(canvas,strength=1){
  }
  ctx.putImageData(image,0,0);return canvas
 }
+// Attenuate broad flat-lay shadows without painting over logos, seams,
+// fine textile grain or multicolored patterns. Alpha is never changed.
+function suppressDrape(data,w,h,strength){
+ if(!strength||Math.min(w,h)<24)return;
+ const stride=w+1,area=stride*(h+1),sum=new Float64Array(area),square=new Float64Array(area),count=new Uint32Array(area),lum=new Float32Array(w*h);
+ for(let y=0;y<h;y++){
+  let a=0,b=0,c=0;for(let x=0;x<w;x++){
+   const k=y*w+x,j=k*4,l=(data[j]*54+data[j+1]*183+data[j+2]*19)/256;lum[k]=l;
+   if(data[j+3]>=235){a+=l;b+=l*l;c++}const q=(y+1)*stride+x+1,old=q-stride;sum[q]=sum[old]+a;square[q]=square[old]+b;count[q]=count[old]+c;
+  }
+ }
+ const box=(arr,l,t,r,b)=>arr[(b+1)*stride+r+1]-arr[t*stride+r+1]-arr[(b+1)*stride+l]+arr[t*stride+l],fine=Math.max(2,Math.round(Math.max(w,h)/220)),coarse=fine*5;
+ function stat(x,y,r){const l=Math.max(0,x-r),t=Math.max(0,y-r),rr=Math.min(w-1,x+r),bb=Math.min(h-1,y+r),n=box(count,l,t,rr,bb);if(n<(rr-l+1)*(bb-t+1)*.86)return null;const m=box(sum,l,t,rr,bb)/n;return [m,Math.sqrt(Math.max(0,box(square,l,t,rr,bb)/n-m*m))]}
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  const k=y*w+x,j=k*4;if(data[j+3]<235)continue;
+  const small=stat(x,y,fine),broad=stat(x,y,coarse);if(!small||!broad)continue;
+  // Preserve print edges and high-frequency fabric texture. Bright lettering
+  // in dark cloth is not a shadow; the wider variance guard avoids halos.
+  const detail=Math.abs(lum[k]-small[0]),delta=broad[0]-small[0];
+  if(detail>12||small[1]>15||broad[1]>28||Math.abs(delta)>30)continue;
+  const mask=clamp(1-detail/12,0,1)*clamp(1-small[1]/19,0,1)*clamp(1-broad[1]/33,.25,1),change=clamp(delta,-18,18)*strength*mask;
+  for(let ch=0;ch<3;ch++)data[j+ch]+=change;
+ }
+}
 function prepared(im){
- soften(im.c,finish==="raw"?0:finish==="soft"?.78:.26);im.d=im.c.getContext("2d").getImageData(0,0,im.w,im.h).data;return im
+ soften(im.c,finish==="raw"?0:finish==="soft"?.78:.26);
+ const ctx=im.c.getContext("2d"),picture=ctx.getImageData(0,0,im.w,im.h);
+ if(finish!=="raw"){suppressDrape(picture.data,im.w,im.h,finish==="soft"?1.10:.72);ctx.putImageData(picture,0,0)}im.d=picture.data;return im
 }
 function load(src){return cached(loaded,finish+src,()=>image(src).then(trim).then(prepared),12)}
 // Keep only the largest connected person component. Disconnected furniture
@@ -211,24 +237,64 @@ async function sourceFor(item,key){
  if(src&&(rec?.useCutout||rec?.fit3d))return {im:await load(src),real:true,rec};
  const c=await fabricSurface(item,220,340),g=c.getContext("2d");return {im:{c,w:c.width,h:c.height,d:g.getImageData(0,0,c.width,c.height).data},real:false,rec:item}
 }
-// Draw a source rectangle to a triangle; the slight overlap avoids cracks
-// from antialiasing between neighboring mesh strips.
-function triangle(g,src,a,b,c,A,B,C){
- const d=(b[0]-a[0])*(c[1]-a[1])-(c[0]-a[0])*(b[1]-a[1]);if(Math.abs(d)<.00001)return;
- const x=(B[0]-A[0])*(c[1]-a[1])-(C[0]-A[0])*(b[1]-a[1]),y=(B[0]-A[0])*(c[0]-a[0])-(C[0]-A[0])*(b[0]-a[0]),
- u=(B[1]-A[1])*(c[1]-a[1])-(C[1]-A[1])*(b[1]-a[1]),v=(B[1]-A[1])*(c[0]-a[0])-(C[1]-A[1])*(b[0]-a[0]);
- const m=[x/d,u/d,-y/d,-v/d,0,0];m[4]=A[0]-m[0]*a[0]-m[2]*a[1];m[5]=A[1]-m[1]*a[0]-m[3]*a[1];
- const center=mul(add(add(A,B),C),1/3),extend=p=>add(p,mul(unit(sub(p,center)),.78));
- g.save();g.beginPath();g.moveTo(...extend(A));g.lineTo(...extend(B));g.lineTo(...extend(C));g.closePath();g.clip();g.transform(...m);g.drawImage(src,0,0);g.restore()
+// Rasterize each mesh panel into a single RGBA buffer. The former canvas
+// approach used overlapping clipped triangle draws: partially transparent
+// material was composited multiple times and thin strip boundaries created
+// visible horizontal stripes. Here a destination pixel receives one texture
+// sample, with premultiplied-alpha bilinear interpolation (no dark fringe
+// from hidden RGB at the edges of a cutout). Outer edges are clipped once.
+const texturePixels=new WeakMap();
+function rgbaFor(im){
+ if(im.d)return im.d;
+ let pixels=texturePixels.get(im.c);
+ if(!pixels){pixels=im.c.getContext("2d",{willReadFrequently:true}).getImageData(0,0,im.w,im.h).data;texturePixels.set(im.c,pixels)}
+ return pixels;
+}
+function rasterizeBand(im,rows,source,width,height){
+ if(rows.length<2)return null;
+ const points=rows.flat();if(points.some(p=>!p.every(Number.isFinite)))return null;
+ const left=clamp(Math.floor(Math.min(...points.map(p=>p[0])))-1,0,width),top=clamp(Math.floor(Math.min(...points.map(p=>p[1])))-1,0,height),
+ right=clamp(Math.ceil(Math.max(...points.map(p=>p[0])))+1,0,width),bottom=clamp(Math.ceil(Math.max(...points.map(p=>p[1])))+1,0,height),w=right-left,h=bottom-top;
+ if(w<1||h<1)return null;
+ const data=new Uint8ClampedArray(w*h*4),coverage=new Uint8Array(w*h),pixels=rgbaFor(im),n=rows.length-1;
+ function sample(x,y,k){
+  x=clamp(x,0,im.w-1);y=clamp(y,0,im.h-1);
+  const x0=Math.floor(x),y0=Math.floor(y),x1=Math.min(x0+1,im.w-1),y1=Math.min(y0+1,im.h-1),fx=x-x0,fy=y-y0,
+   a=(y0*im.w+x0)*4,b=(y0*im.w+x1)*4,c=(y1*im.w+x0)*4,d=(y1*im.w+x1)*4,
+   aw=(1-fx)*(1-fy)*pixels[a+3],bw=fx*(1-fy)*pixels[b+3],cw=(1-fx)*fy*pixels[c+3],dw=fx*fy*pixels[d+3],alpha=aw+bw+cw+dw;
+  data[k+3]=alpha;
+  if(alpha<.001){data[k]=data[k+1]=data[k+2]=0;return}
+  for(let ch=0;ch<3;ch++)data[k+ch]=(aw*pixels[a+ch]+bw*pixels[b+ch]+cw*pixels[c+ch]+dw*pixels[d+ch])/alpha;
+ }
+ function raster(a,b,c,A,B,C){
+  if([a,b,c].some(p=>!p.every(Number.isFinite)))return;
+  const bx=B[0]-A[0],by=B[1]-A[1],cx=C[0]-A[0],cy=C[1]-A[1],det=bx*cy-by*cx;
+  if(Math.abs(det)<.01)return;
+  const uu=cy/det,uv=-cx/det,vu=-by/det,vv=bx/det;
+  const marginU=.85*Math.hypot(uu,uv),marginV=.85*Math.hypot(vu,vv),marginW=.85*Math.hypot(uu+vu,uv+vv);
+  const l=Math.max(left,Math.floor(Math.min(A[0],B[0],C[0]))-1),r=Math.min(right,Math.ceil(Math.max(A[0],B[0],C[0]))+1),t=Math.max(top,Math.floor(Math.min(A[1],B[1],C[1]))-1),z=Math.min(bottom,Math.ceil(Math.max(A[1],B[1],C[1]))+1);
+  for(let y=t;y<z;y++)for(let x=l;x<r;x++){
+   let dx=x+.5-A[0],dy=y+.5-A[1],u=dx*uu+dy*uv,v=dx*vu+dy*vv,q=1-u-v;
+   if(u < -marginU||v < -marginV||q < -marginW)continue;
+   const idx=(y-top)*w+x-left,inside=u>=-1e-6&&v>=-1e-6&&q>=-1e-6,rank=inside?2:1;
+   if(coverage[idx]>=rank)continue;
+   // A narrow exterior margin supports the final antialiased path. A true
+   // interior sample always wins over a margin sample from its neighbor.
+   if(!inside){u=Math.max(0,u);v=Math.max(0,v);q=Math.max(0,q);const sum=u+v+q;u/=sum;v/=sum;q/=sum;}
+   sample(a[0]*q+b[0]*u+c[0]*v,a[1]*q+b[1]*u+c[1]*v,idx*4);coverage[idx]=rank;
+  }
+ }
+ let a=source(0);
+ for(let j=0;j<n;j++){
+  const b=source((j+1)/n),[A,B]=rows[j],[C,D]=rows[j+1];
+  raster(a[0],a[1],b[0],A,B,C);raster(a[1],b[1],b[0],B,D,C);a=b;
+ }
+ return {data,w,h,left,top,coverage};
 }
 function band(g,im,rows,source){
- // rows contain actual left/right endpoints; the texture's original width
- // remains independent of the target silhouette.
- let n=rows.length-1;g.save();panelPath(g,rows);g.clip();
- for(let j=0;j<n;j++){
-  const a=source(j/n),b=source((j+1)/n),[A,B]=rows[j],[C,D]=rows[j+1];
-  triangle(g,im.c,a[0],a[1],b[0],A,B,C);triangle(g,im.c,a[1],b[1],b[0],B,D,C)
- }g.restore()
+ const mesh=rasterizeBand(im,rows,source,g.canvas.width,g.canvas.height);if(!mesh)return;
+ const c=make(mesh.w,mesh.h),ctx=c.getContext("2d"),imData=ctx.createImageData(mesh.w,mesh.h);imData.data.set(mesh.data);ctx.putImageData(imData,0,0);
+ g.save();panelPath(g,rows);g.clip();g.drawImage(c,mesh.left,mesh.top);g.restore();
 }
 function panelPath(g,rows){
  g.beginPath();rows.forEach((r,j)=>j?g.lineTo(...r[0]):g.moveTo(...r[0]));for(let j=rows.length-1;j>=0;j--)g.lineTo(...rows[j][1]);g.closePath()
@@ -359,6 +425,75 @@ function pantSource(im,real){
   let y=clamp(mix(im.h*crotch,im.h-1,v),0,im.h-1),l=side<0?0:split,r=side<0?split:im.w-1,rr=rowRange(im,y,l,r);return [[rr?.[0]??l,y],[rr?.[1]??r,y]]
  }}
 }
+// Measure the leg separation and the actual cut from the photographic
+// silhouette. Do not infer e.g. wide-leg vs skinny from a category name alone.
+function pantShape(w,h,opaque){
+ const rows=[];let top=h,bottom=-1,total=0;
+ for(let y=0;y<h;y++){
+  const spans=[];let x=0;
+  while(x<w){while(x<w&&!opaque(y*w+x))x++;const l=x;while(x<w&&opaque(y*w+x))x++;if(x-l>=Math.max(3,w*.012))spans.push([l,x-1])}
+  rows.push(spans);if(spans.length){top=Math.min(top,y);bottom=y;total+=spans.reduce((n,r)=>n+r[1]-r[0]+1,0)}
+ }
+ const height=bottom-top+1;if(height<25||total<100)return null;
+ const midRows=[];
+ for(let f=.15;f<.30;f+=.03){const a=rows[Math.round(top+f*(height-1))];if(a?.length)midRows.push([a[0][0],a.at(-1)[1]])}
+ if(midRows.length<3)return null;
+ const center=median(midRows.map(r=>(r[0]+r[1])/2)),waist=median(midRows.map(r=>r[1]-r[0]+1));if(waist<15)return null;
+ let crotch=-1,run=0;
+ const splitAt=y=>{
+  const a=rows[y];if(a.length<2)return null;let best=null;
+  for(let i=0;i<a.length-1;i++){
+   const gap=a[i+1][0]-a[i][1]-1,c=(a[i+1][0]+a[i][1])/2;
+   if(gap<waist*.018||Math.abs(c-center)>waist*.40)continue;
+   const left=[a[0][0],a[i][1]],right=[a[i+1][0],a.at(-1)[1]];
+   if(left[1]-left[0]<waist*.12||right[1]-right[0]<waist*.12)continue;
+   const score=gap-Math.abs(c-center)*.3;if(!best||score>best.score)best={left,right,center:c,score};
+  }return best;
+ };
+ const split=Array(h).fill(null);
+ for(let y=top;y<=bottom;y++){
+  split[y]=splitAt(y);const f=(y-top)/(height-1);
+  if(f>=.16&&f<=.65&&split[y]){if(++run>=Math.max(3,Math.round(height*.013))&&crotch<0)crotch=y-run+1}else run=0;
+ }
+ if(crotch<0)return null;
+ const count=split.slice(crotch,bottom+1).filter(Boolean).length;
+ if(count<(bottom-crotch+1)*.68)return null;
+ function at(y,radius=2){
+  y=clamp(Math.round(y),top,bottom);const q=[];
+  for(let k=Math.max(top,y-radius);k<=Math.min(bottom,y+radius);k++)if(rows[k].length)q.push([rows[k][0][0],rows[k].at(-1)[1]]);
+  if(!q.length)return null;
+  const left=median(q.map(z=>z[0])),right=median(q.map(z=>z[1]));
+  const legs=[];for(let k=Math.max(crotch,y-radius);k<=Math.min(bottom,y+radius);k++)if(split[k])legs.push(split[k]);
+  if(legs.length&&y>=crotch){return {left,right,split:median(legs.map(z=>z.center)),legs:[0,1].map(i=>{const key=i?"right":"left";return [median(legs.map(z=>z[key][0])),median(legs.map(z=>z[key][1]))]})}}
+  return {left,right,split:clamp(center,left+1,right-1),legs:null};
+ }
+ const thigh=[0,1].map(i=>{const a=[];for(let v=.05;v<=.25;v+=.04){const q=at(crotch+v*(bottom-crotch),3)?.legs?.[i];if(q)a.push(q[1]-q[0]+1)}return median(a)});
+ if(thigh.some(v=>v<8))return null;
+ function widthRatio(side,v){
+  const i=side<0?0:1,ys=crotch+clamp(v,.08,.96)*(bottom-crotch),q=at(ys,Math.max(2,Math.round(height*.012)))?.legs?.[i];return q?clamp((q[1]-q[0]+1)/thigh[i],.35,1.7):null;
+ }
+ return {rows,top,bottom,height,crotch,at,widthRatio,waist,center,total};
+}
+function registeredPants(body,im,guide,source){
+ const {w,h}=body,target=pantShape(w,h,k=>guide[k*4+3]>125);
+ if(!source||!target)return null;
+ const data=new Uint8ClampedArray(guide),temp=new Uint8ClampedArray(4);let covered=0,count=0;
+ for(let y=target.top;y<=target.bottom;y++){
+  const sy=y<=target.crotch?mix(source.top,source.crotch,(y-target.top)/Math.max(1,target.crotch-target.top)):mix(source.crotch,source.bottom,(y-target.crotch)/Math.max(1,target.bottom-target.crotch));
+  const tr=target.at(y),sr=source.at(sy);if(!tr||!sr)continue;
+  for(let x=Math.max(0,tr.left-3);x<=Math.min(w-1,tr.right+3);x++){
+   const k=(y*w+x)*4;if(guide[k+3]<8)continue;count++;
+   const leg=x<tr.split?0:1,T=tr.legs?.[leg]??(leg?[tr.split,tr.right]:[tr.left,tr.split]),S=sr.legs?.[leg]??(leg?[sr.split,sr.right]:[sr.left,sr.split]);
+   const sx=mix(S[0],S[1],clamp((x-T[0])/Math.max(1,T[1]-T[0]),0,1));
+   if(!textureSample(im,sx,sy,temp,0))continue;
+   // Preserve the photographed seam from waistband to cuff. No duplicate
+   // drawstring or abrupt texture transition between thigh and hip panels.
+   const v=clamp((x-T[0])/Math.max(1,T[1]-T[0]),0,1),shade=.93+.07*Math.sin(Math.PI*v);
+   for(let j=0;j<3;j++)data[k+j]=temp[j]*shade;covered++;
+  }
+ }
+ return count&&covered/count>=.92?{data,coverage:covered/count}:null;
+}
 function coordinates(a,b,c,long,v){return long?(v<.51?lerp(a,b,v/.51):lerp(b,c,(v-.51)/.49)):lerp(a,b,v)}
 function pantEnd(t,knee,ankle,heel,toe){
  const d=unit(sub(ankle,knee)),heelDist=heel?dot(sub(heel,ankle),d):0,toeDist=toe?dot(sub(toe,ankle),d):0;
@@ -408,6 +543,107 @@ function sourceSleeve(im,side,long,torso){
   for(const sign of [-1,1]){let last=0,miss=0,hit=false;for(let d=0;d<max;d+=Math.max(1,step*.65)){const p=add(center,mul(n,sign*d));if(at(p)){last=d;hit=true;miss=0}else if(hit&&++miss>=3)break}limits.push(clamp(last,max*.16,max))}
   return [add(center,mul(n,-limits[0])),add(center,mul(n,limits[1]))];
  }
+}
+// A compatible photographed T-shirt already gives us a real silhouette,
+// collar and sleeve geometry. Register its entire textile continuously, not
+// three independent patches with artificial seams. This is intentionally
+// restricted to a confidently matching short-sleeve reference; it does not
+// turn an unknown garment into a photorealistic try-on.
+function rowProfile(w,h,opaque){
+ const rows=[];let top=h,bottom=-1,total=0;
+ for(let y=0;y<h;y++){
+  let left=w,right=-1,count=0;
+  for(let x=0;x<w;x++)if(opaque(y*w+x)){left=Math.min(left,x);right=x;count++}
+  rows.push(count>=3?{left,right,count}:null);if(count>=3){top=Math.min(top,y);bottom=y;total+=count}
+ }
+ if(bottom-top<20||total<100)return null;
+ const height=bottom-top+1;
+ function at(y,radius=2){
+  y=clamp(Math.round(y),top,bottom);const q=[];
+  for(let v=Math.max(top,y-radius);v<=Math.min(bottom,y+radius);v++)if(rows[v])q.push(rows[v]);
+  if(!q.length)return null;
+  return {left:median(q.map(z=>z.left)),right:median(q.map(z=>z.right))};
+ }
+ const lower=[];
+ for(let f=.54;f<.87;f+=.04){const q=at(top+f*(height-1));if(q)lower.push(q)}
+ if(lower.length<5)return null;
+ const core=median(lower.map(q=>q.right-q.left)),center=median(lower.map(q=>(q.right+q.left)/2));
+ let peak=core,drop=0;
+ for(let f=.13;f<=.53;f+=.01){const q=at(top+f*(height-1));if(q)peak=Math.max(peak,q.right-q.left)}
+ for(let f=.25;f<=.58;f+=.01){const q=at(top+f*(height-1));if(q&&q.right-q.left>core+(peak-core)*.23)drop=f}
+ if(core<18||peak/core<1.12||drop<.27||drop>.56)return null;
+ return {rows,top,bottom,height,core,center,drop,peak,total,at};
+}
+function textureSample(im,x,y,out,k){
+ x=clamp(x,0,im.w-1);y=clamp(y,0,im.h-1);const xi=Math.floor(x),yi=Math.floor(y),u=x-xi,v=y-yi,
+ a=(yi*im.w+xi)*4,b=(yi*im.w+Math.min(xi+1,im.w-1))*4,c=(Math.min(yi+1,im.h-1)*im.w+xi)*4,d=c+(xi+1<im.w?4:0),p=im.d,
+ A=(1-u)*(1-v)*p[a+3],B=u*(1-v)*p[b+3],C=(1-u)*v*p[c+3],D=u*v*p[d+3],alpha=A+B+C+D;
+ if(alpha<160)return false;
+ for(let j=0;j<3;j++)out[k+j]=(p[a+j]*A+p[b+j]*B+p[c+j]*C+p[d+j]*D)/alpha;
+ return true;
+}
+function shirtRegistration(body,im,guide,t,key){
+ const {w,h,labels,light}=body;if(!labels||!light||!im.d)return null;
+ const target=rowProfile(w,h,k=>labels[k]===3),source=rowProfile(im.w,im.h,k=>im.d[k*4+3]>120);
+ if(!target||!source||target.height<t.L*.86||target.height>t.L*1.48||Math.abs(target.drop-source.drop)>.21)return null;
+ let guides=0,overlap=0;
+ for(let k=0;k<w*h;k++)if(guide[k*4+3]>120){guides++;if(labels[k]===3)overlap++}
+ if(!guides||overlap<guides*.72||overlap<target.total*.74)return null;
+ const data=new Uint8ClampedArray(w*h*4),temp=new Uint8ClampedArray(4),mask=new Uint8Array(w*h),samples=[];
+ for(let k=0;k<w*h;k++)if(labels[k]===3&&k%7===0)samples.push(light[k]);
+ const baseLight=median(samples);if(baseLight<8)return null;
+ const radius=7;
+ for(let y=target.top;y<=target.bottom;y++){
+  const row=target.rows[y],tr=target.at(y);if(!row||!tr)continue;
+  const f=(y-target.top)/Math.max(1,target.height-1),sf=f<=target.drop?f*source.drop/target.drop:source.drop+(f-target.drop)*(1-source.drop)/(1-target.drop),sy0=source.top+sf*(source.height-1);
+  const sr=source.at(sy0);if(!sr||tr.right-tr.left<2||sr.right-sr.left<2)continue;
+  const tc=clamp(target.center,tr.left+1,tr.right-1),sc=clamp(source.center,sr.left+1,sr.right-1),
+   tL=Math.max(tr.left,tc-target.core*.50),tR=Math.min(tr.right,tc+target.core*.50),sL=Math.max(sr.left,sc-source.core*.50),sR=Math.min(sr.right,sc+source.core*.50);
+  for(let x=row.left;x<=row.right;x++){
+   const k=y*w+x,j=k*4;if(labels[k]!==3)continue;
+   // Piecewise continuous mapping protects the central print while allowing
+   // the sleeves to bend/shorten around the actual arm silhouette.
+   const ratio=(n,a,b)=>clamp((n-a)/Math.max(.01,b-a),0,1);
+   let sx=x<tL?mix(sr.left,sL,ratio(x,tr.left,tL)):x>tR?mix(sR,sr.right,ratio(x,tR,tr.right)):mix(sL,sR,ratio(x,tL,tR));
+   // A flat-lay front often shows the rear neck facing the camera. Move
+   // source coordinates just below that lining at the central front neck,
+   // smoothly tapering the adjustment before the chest/printed area.
+   const neckInfluence=Math.max(0,1-Math.abs(x-tc)/Math.max(1,target.core*.30))*Math.max(0,1-f/.23);
+   let sy=sy0+(key==="front"?source.height*.060*neckInfluence:0);
+   if(!textureSample(im,sx,sy,temp,0)&&!textureSample(im,sx,sy0,temp,0)){
+    if(guide[j+3]<120)continue;for(let ch=0;ch<3;ch++)temp[ch]=guide[j+ch];
+   }
+   // Relight with a bounded local fold signal from the actual worn reference.
+   // Median-normalized luminance does not copy the other garment's color.
+   let sum=0,count=0;
+   for(let dy=-radius;dy<=radius;dy+=3)for(let dx=-radius;dx<=radius;dx+=3){const q=k+dy*w+dx;if(x+dx>=0&&x+dx<w&&y+dy>=0&&y+dy<h&&labels[q]===3){sum+=light[q];count++}}
+   const broad=count?sum/count:light[k],gain=clamp(1+.38*(broad-baseLight)/Math.max(30,baseLight)+.19*(light[k]-broad)/Math.max(30,baseLight),.82,1.20);
+   for(let ch=0;ch<3;ch++)data[j+ch]=temp[ch]*gain;data[j+3]=255;mask[k]=1;
+  }
+ }
+ let covered=0;for(const m of mask)covered+=m;
+ if(covered<target.total*.96)return null;
+ // Normalize the staircase from the parser's nearest-neighbor class map.
+ // Only the immediate background edge may receive fractional coverage;
+ // face, skin, hands and other clothes are never newly painted here.
+ const original=data.slice();
+ for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
+  const k=y*w+x,j=k*4;let weight=0,rgb=[0,0,0];
+  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+   const q=k+dy*w+dx,wgt=(dx===0?2:1)*(dy===0?2:1);if(mask[q]){weight+=wgt;for(let ch=0;ch<3;ch++)rgb[ch]+=original[q*4+ch]*wgt}
+  }
+  if(mask[k]&&weight<16){data[j+3]=Math.max(222,Math.round(255*weight/16));continue}
+  if(!mask[k]&&weight>=3&&labels[k]===0&&(!body.skin||body.skin[k]<.30)){
+   for(let ch=0;ch<3;ch++)data[j+ch]=rgb[ch]/weight;data[j+3]=Math.min(96,Math.round(255*weight/16))
+  }
+ }
+ return {data,coverage:covered/target.total};
+}
+function fitPhotographicShirt(c,body,t,key,item,im){
+ if(key!=="front"&&key!=="back"||item.captureMode==="worn")return false;
+ const ctx=c.getContext("2d"),guide=ctx.getImageData(0,0,body.w,body.h),result=shirtRegistration(body,im,guide.data,t,key);
+ if(!result)return false;
+ const layer=ctx.createImageData(body.w,body.h);layer.data.set(result.data);ctx.putImageData(layer,0,0);return true;
 }
 // Follow a visible short-sleeve reference only when pose, extent and overlap
 // agree. Transfer local reference shading without copying its color or print.
@@ -618,11 +854,14 @@ async function drawPiece(body,item,key){
    }
    g.restore()
   }
-  if(short&&!side&&!/oversize|baggy/i.test(item.name||""))fitReference(c,body,t);
+  if(short&&!side&&!/oversize|baggy/i.test(item.name||"")){
+   if(!real||!fitPhotographicShirt(c,body,t,key,rec,im))fitReference(c,body,t);
+  }
  }else if(["pants","short","skirt"].includes(kind)){
   // Transfer fabric detail from each front trouser leg below the crotch.
   // Leave the waistband neutral: button, fly and cord belong to the front.
   const legPhoto=!real&&key==="back"&&kind==="pants"&&item.useCutout&&picture(item)?await load(picture(item)):null;
+  const shape=real&&kind==="pants"&&!side?pantShape(im.w,im.h,k=>im.d[k*4+3]>125):null;
   let hs=t.hs,ks=[t.P(25),t.P(26)],as=[t.ok(27)?t.P(27):lerp(hs[0],ks[0],2),t.ok(28)?t.P(28):lerp(hs[1],ks[1],2)],ps=pantSource(legPhoto||im,real||!!legPhoto);
   let waist=[],start=add(t.h,mul(t.d,-t.L*.25)),end=add(t.h,mul(t.d,t.L*(kind==="skirt"?1.02:.26))),guess=side?Math.max(t.L*.32,t.hw*.55):Math.max(t.hw*.57,t.L*.285);
   for(let j=0;j<=24;j++){let v=j/24,p=lerp(start,end,v),r=guess*(kind==="skirt"?mix(.87,1.30,v):mix(.84,1.06,v));waist.push(contourRow(body,p,t.n,r,r*.78,r*1.16,t.L*.027))}
@@ -651,6 +890,7 @@ async function drawPiece(body,item,key){
      // added ease, keeping enough room for the original leg in every row.
      const style=[item.category,item.type,item.name].join(" "),wide=/baggy|wide|palazzo/i.test(style),cuff=/jogging|bündchen|jogger/i.test(style),slim=/skinny|legg|slim/i.test(style);
      const outer=which<0?0:1,inner=1-outer;
+     const thighHalf=median(rs.slice(4,10).map(row=>Math.abs(row[1][0]-row[0][0])/2));
      for(let j=0;j<rs.length;j++){
       const v=j/(rs.length-1),row=rs[j],m=mid(...row),cx=Math.round(m[0]),y=Math.round(m[1]);
       if(y<0||y>=body.h||cx<0||cx>=body.w)continue;
@@ -666,11 +906,19 @@ async function drawPiece(body,item,key){
         row[index][0]=mix(row[index][0],target,index===outer?.91:.73);
        }
       }
-      if(v>.64&&kind==="pants"){
-       const taper=clamp((v-.64)/.36,0,1),base=mid(...row),half=Math.max(t.L*.069,(row[1][0]-row[0][0])/2);
-       const goal=t.L*(wide?.158:cuff?.084:slim?.074:.101);
-       const size=mix(half,goal,taper*taper);
-       row[0][0]=base[0]-size;row[1][0]=base[0]+size
+      if(v>.20&&kind==="pants"){
+       const base=mid(...row),half=Math.max(t.L*.069,(row[1][0]-row[0][0])/2),ratio=shape?.widthRatio(which,v);
+       if(Number.isFinite(ratio)){
+        // A wide leg must stay wide from thigh to hem (not just flare at
+        // the cuff). Retain a body-relative minimum so an original flat
+        // lay cannot narrow the wearer's visible anatomy unrealistically.
+        const goal=clamp(thighHalf*ratio,t.L*.068,t.L*.25),blend=clamp((v-.20)/.38,0,1),size=mix(half,Math.max(goal,half*.89),blend*blend*(3-2*blend));
+        row[0][0]=base[0]-size;row[1][0]=base[0]+size;
+        if(v>.28){const center=coordinates(mid(...hs),mid(...ks),mid(...as),true,v)[0];row[inner][0]=which<0?Math.min(row[inner][0],center-t.L*.006):Math.max(row[inner][0],center+t.L*.006)}
+       }else if(v>.64){
+        const taper=clamp((v-.64)/.36,0,1),goal=t.L*(wide?.158:cuff?.084:slim?.074:.101),size=mix(half,goal,taper*taper);
+        row[0][0]=base[0]-size;row[1][0]=base[0]+size
+       }
       }
      }
      // Join waistband and outer thigh on the same curve. Ease the step
@@ -690,7 +938,9 @@ async function drawPiece(body,item,key){
      }
      fill(smooth(smooth(rs)),legPhoto||im,real||legPhoto?ps.leg(which):rowStrip(im,0,im.w-1,0,im.h-1),true,"leg",!real)
     }
-    fill(smooth(waist),im,real?ps.waist:rowStrip(im,0,im.w-1,0,im.h*.38),true,"torso",!real,true)
+    fill(smooth(waist),im,real?ps.waist:rowStrip(im,0,im.w-1,0,im.h*.38),true,"torso",!real,true);
+    if(shape){const ctx=c.getContext("2d"),guide=ctx.getImageData(0,0,body.w,body.h),result=registeredPants(body,im,guide.data,shape);
+     if(result){guide.data.set(result.data);ctx.putImageData(guide,0,0)}}
    }
   }
  }else{
@@ -724,9 +974,21 @@ async function drawPiece(body,item,key){
   }
  }
  if(kind==="shoes"&&body.labels)constrainOuter(c,body,t,kind);
- if(kind==="pants"&&!side&&!/baggy|wide|oversize/i.test(item.name||""))fitReference(c,body,t,6);
+ if(kind==="pants"&&!side&&!/baggy|wide|oversize|palazzo|flared|bootcut/i.test([item.name,item.type,item.category].join(" ")))fitReference(c,body,t,6);
  if(!real&&key==="back")rearDetail(g,t,kind,item);
  return {canvas:c,bounds:bounds(c),approx,uncertain}
+}
+// A short/open garment cannot erase a longer base garment or synthesize the
+// skin underneath it. Detect visible old fabric rather than presenting it as
+// a successful complete replacement. Outerwear by itself intentionally
+// leaves the existing shirt visible and is not classified as a replacement.
+function oldFabricRemaining(labels,alpha,w,h,kinds){
+ if(!labels)return [];
+ const top=kinds.some(k=>["tee","long","tank","bra"].includes(k)),bottom=kinds.some(k=>["pants","short","skirt"].includes(k)),one=kinds.some(k=>["dress","jumpsuit"].includes(k)),families=[];
+ if(top||one)families.push(["Oberteil",[3]]);if(bottom||one)families.push(["Unterteil",[5,6]]);if(one||top&&bottom)families.push(["Kleid",[4]]);
+ const out=[];for(const [part,ids] of families){let total=0,uncovered=0;for(let i=0;i<labels.length;i++)if(ids.includes(labels[i])){total++;if(alpha[i*4+3]<150)uncovered++}
+  if(total>=w*h*.004&&uncovered/total>.12&&uncovered>w*h*.002)out.push({part,fraction:uncovered/total})
+ }return out;
 }
 async function render(source,key,items,adjustments={},reference=null){
  const b=await analyze(source,key,reference),c=make(b.w,b.h),g=c.getContext("2d"),boxes={},missing=[];
@@ -767,7 +1029,8 @@ async function render(source,key,items,adjustments={},reference=null){
   }
   ctx.putImageData(alpha,0,0)
  }
- return {canvas:c,boxes,untracked:false,estimated,missing,meshes,method:b.method,quality:b.quality,passes:b.passes}
+ const remaining=oldFabricRemaining(b.labels,g.getImageData(0,0,c.width,c.height).data,c.width,c.height,items.map(i=>ClosetteGarmentFit.expectedKind(i)));
+ return {canvas:c,boxes,untracked:false,estimated,missing,remaining,meshes,method:b.method,quality:b.quality,passes:b.passes}
 }
-globalThis.ClosettePhotoFit={setFinish:v=>{finish=v},soften,studio,studioNeural,analyze,render,drawPiece,fabricSurface,sourceFor,diagnostics:{stageTransform,registeredAspect,silhouette,contourPose,transferredPose,poseScore,getTorso,torsoRows,legRows,pantSource}};
+globalThis.ClosettePhotoFit={setFinish:v=>{finish=v},soften,studio,studioNeural,analyze,render,drawPiece,fabricSurface,sourceFor,diagnostics:{stageTransform,registeredAspect,silhouette,contourPose,transferredPose,poseScore,getTorso,torsoRows,legRows,pantSource,rasterizeBand,rowProfile,shirtRegistration,pantShape,registeredPants,suppressDrape,oldFabricRemaining}};
 })();

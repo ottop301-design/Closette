@@ -8,10 +8,11 @@ def block(event,args):
 sys.addaudithook(block)
 ap=argparse.ArgumentParser(description="Experimental shape-conditioned, protected-region VTON. Public or synthetic fixtures only.")
 ap.add_argument("lab",type=Path)
-ap.add_argument("--size",choices=(432,576),type=int,default=432)
+ap.add_argument("--size",choices=(360,432,576),type=int,default=432)
 ap.add_argument("--steps",type=int,default=10)
 ap.add_argument("--start",type=float,default=.4)
 ap.add_argument("--prune",action="store_true")
+ap.add_argument("--crop",action="store_true",help="Experimental garment-centered crop, composite back without changing exterior pixels")
 ap.add_argument("--tag",default="research")
 ap.add_argument("--view",choices=("front","back"),default="front")
 ap.add_argument("--only",choices=("tops","bottoms","both"),default="both")
@@ -109,6 +110,19 @@ def sampler(self, *,ca_images,garment_images,person_poses,garment_poses,garment_
   print('step',i+1,round(time.monotonic()-tick,2),flush=True)
  return [tensor_to_pil(x[0].float().clamp(-1,1),unnormalize=True)]
 p._sample=MethodType(sampler,p)
+def crop_box(mask,category):
+ """Use a generous vertical context and preserve original source proportions."""
+ a=np.asarray(mask);h,w=a.shape;ys,xs=np.where(a>125)
+ if not len(xs):return (0,0,w,h)
+ left,top,right,bottom=int(xs.min()),int(ys.min()),int(xs.max()+1),int(ys.max()+1)
+ # Top includes head, arms and waist. Bottom includes pelvis and feet rather
+ # than spending scarce model pixels on face/background. This is a research
+ # experiment, not evidence that crop-only poses meet the model's training.
+ if category=='tops':top=0;bottom=min(h,bottom+round(h*.12))
+ else:top=max(0,top-round(h*.13));bottom=h
+ ch=bottom-top;cx=(left+right)/2;cw=max(right-left+round(w*.15),round(ch*2/3));cw=min(w,cw)
+ l=max(0,min(w-cw,round(cx-cw/2)));return (l,top,l+cw,bottom)
+
 base=load(root/('fixture197-'+args.view+'.jpg'))
 for category,path in [('bottoms',root/'fixture197-pants.png'),('tops',root/'fixture197-tee.png')]:
  if args.only not in ('both',category):continue
@@ -132,11 +146,16 @@ for category,path in [('bottoms',root/'fixture197-pants.png'),('tops',root/'fixt
  mask=cv2.GaussianBlur(mask,(9,9),2.0);mask[locked]=0
  p.edit=Image.fromarray(mask);p.edit.save(folder/(category+'-'+args.tag+'-edit.png'))
  p.start=args.start
+ full_seed=p.seed;full_edit=p.edit;full_base=base
+ box=crop_box(src,category) if args.crop else (0,0,*base.size)
+ p.base=base.crop(box);p.seed=full_seed.crop(box);p.edit=full_edit.crop(box)
+ print("CROP",box,flush=True)
  p.garment_mask=Image.open(path).convert('RGBA').getchannel('A')
  t=time.monotonic()
  with torch.autocast('cpu',dtype=torch.bfloat16):
-  out=p(person_image=base,garment_image=load(path),category=category,garment_photo_type='flat-lay',num_timesteps=args.steps,seed=42,segmentation_free=False).images[0]
+  out=p(person_image=p.base,garment_image=load(path),category=category,garment_photo_type='flat-lay',num_timesteps=args.steps,seed=42,segmentation_free=False).images[0]
  out.save(folder/(category+'-'+args.tag+'-raw.png'))
  # Never replace original pixels outside selected region, keep source resolution.
- base=Image.composite(out.resize(base.size,Image.Resampling.LANCZOS),base,p.edit)
+ crop_result=Image.composite(out.resize(p.base.size,Image.Resampling.LANCZOS),p.base,p.edit)
+ base=full_base.copy();base.paste(crop_result,box[:2])
  base.save(folder/(category+'-'+args.tag+'-refined.png'));print(category,'SECONDS',time.monotonic()-t,flush=True)
