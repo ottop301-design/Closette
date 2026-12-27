@@ -1,0 +1,690 @@
+{
+  "reference_profile": "closette-quality-reference-v1",
+  "release": "HOLD",
+  "phone_verified": false,
+  "privacy": "Only local generated synthetic fixture and upstream publicly provided examples; no private/user photos.",
+  "reference_comparison": {
+    "refinement": {
+      "steps": [
+        {
+          "stage": "01-raw",
+          "assessment": {
+            "passed": true,
+            "failures": [],
+            "shirt_core_exposed_ratio": 0.0,
+            "shirt_core_missing_ratio": 0.0,
+            "shirt_hem_shift_ratio": -0.0029,
+            "shirt_top_shift_ratio": 0.002,
+            "sleeve_shift_ratios": [
+              -0.0332,
+              0.0029
+            ],
+            "reference_lab": [
+              11.760000228881836,
+              4.0,
+              -15.0
+            ],
+            "candidate_lab": [
+              3.140000104904175,
+              0.0,
+              -10.0
+            ],
+            "delta_e76": 10.74,
+            "color_gate_pass": true,
+            "reference_chroma_span": 7.21,
+            "candidate_chroma_span": 16.49,
+            "color_patch_gate_pass": true,
+            "manual_visual_review_required": true
+          },
+          "original_protected_pixels_identical": true,
+          "outside_original_edit_identical": true
+        },
+        {
+          "stage": "02-edge-clean",
+          "assessment": {
+            "passed": true,
+            "failures": [],
+            "shirt_core_exposed_ratio": 0.0,
+            "shirt_core_missing_ratio": 0.0,
+            "shirt_hem_shift_ratio": -0.0029,
+            "shirt_top_shift_ratio": 0.002,
+            "sleeve_shift_ratios": [
+              -0.0303,
+              0.0039
+            ],
+            "reference_lab": [
+              11.760000228881836,
+              4.0,
+              -15.0
+            ],
+            "candidate_lab": [
+              3.140000104904175,
+              0.0,
+              -10.0
+            ],
+            "delta_e76": 10.74,
+            "color_gate_pass": true,
+            "reference_chroma_span": 7.21,
+            "candidate_chroma_span": 16.49,
+            "color_patch_gate_pass": true,
+            "manual_visual_review_required": true
+          },
+          "original_protected_pixels_identical": true,
+          "outside_original_edit_identical": true,
+          "operation": {
+            "changed_pixels": 65914,
+            "reconstructed_plain_wall_pixels": 0,
+            "all_non_background_pixels_identical": true,
+            "all_outside_approved_region_identical": true,
+            "preserves_learned_silhouette": true
+          }
+        },
+        {
+          "stage": "02b-skin-preserved",
+          "assessment": {
+            "passed": true,
+            "failures": [],
+            "shirt_core_exposed_ratio": 0.0,
+            "shirt_core_missing_ratio": 0.0,
+            "shirt_hem_shift_ratio": -0.0029,
+            "shirt_top_shift_ratio": 0.002,
+            "sleeve_shift_ratios": [
+              -0.0332,
+              0.0049
+            ],
+            "reference_lab": [
+              11.760000228881836,
+              4.0,
+              -15.0
+            ],
+            "candidate_lab": [
+              3.140000104904175,
+              0.0,
+              -10.0
+            ],
+            "delta_e76": 10.74,
+            "color_gate_pass": true,
+            "reference_chroma_span": 7.21,
+            "candidate_chroma_span": 16.49,
+            "color_patch_gate_pass": true,
+            "manual_visual_review_required": true
+          },
+          "original_protected_pixels_identical": true,
+          "outside_original_edit_identical": true,
+          "operation": {
+            "changed_skin_pixels": 7630,
+            "garment_pixels_identical": true,
+            "outside_shared_skin_identical": true
+          }
+        },
+        {
+          "stage": "03-tone",
+          "assessment": {
+            "passed": true,
+            "failures": [],
+            "shirt_core_exposed_ratio": 0.0,
+            "shirt_core_missing_ratio": 0.0,
+            "shirt_hem_shift_ratio": -0.0029,
+            "shirt_top_shift_ratio": 0.002,
+            "sleeve_shift_ratios": [
+              -0.0332,
+              0.0049
+            ],
+            "reference_lab": [
+              11.760000228881836,
+              4.0,
+              -15.0
+            ],
+            "candidate_lab": [
+              10.59000015258789,
+              4.0,
+              -14.0
+            ],
+            "delta_e76": 1.54,
+            "color_gate_pass": true,
+            "reference_chroma_span": 7.21,
+            "candidate_chroma_span": 15.3,
+            "color_patch_gate_pass": true,
+            "manual_visual_review_required": true
+          },
+          "original_protected_pixels_identical": true,
+          "outside_original_edit_identical": true,
+          "operation": {
+            "lab_shift": [
+              7.546,
+              3.355,
+              -3.864
+            ],
+            "protected_pixels_identical": true
+          }
+        },
+        {
+          "stage": "03b-shirt-texture",
+          "assessment": {
+            "passed": true,
+            "failures": [],
+            "shirt_core_exposed_ratio": 0.0,
+            "shirt_core_missing_ratio": 0.0,
+            "shirt_hem_shift_ratio": -0.0029,
+            "shirt_top_shift_ratio": 0.002,
+            "sleeve_shift_ratios": [
+              -0.0331,
+              0.0049
+            ],
+            "reference_lab": [
+              11.760000228881836,
+              4.0,
+              -15.0
+            ],
+            "candidate_lab": [
+              10.59000015258789,
+              4.0,
+              -14.0
+            ],
+            "delta_e76": 1.54,
+            "color_gate_pass": true,
+            "reference_chroma_span": 7.21,
+            "candidate_chroma_span": 15.3,
+            "color_patch_gate_pass": true,
+            "manual_visual_review_required": true
+          },
+          "original_protected_pixels_identical": true,
+          "outside_original_edit_identical": true,
+          "operation": {
+            "registered_fraction": 0.30766710353866317,
+            "outside_interior_identical": true,
+            "max_luminance_delta": 3.2
+          }
+        },
+        {
+          "stage": "04-detail",
+          "assessment": {
+            "passed": true,
+            "failures": [],
+            "shirt_core_exposed_ratio": 0.0,
+            "shirt_core_missing_ratio": 0.0,
+            "shirt_hem_shift_ratio": -0.0029,
+            "shirt_top_shift_ratio": 0.002,
+            "sleeve_shift_ratios": [
+              -0.0332,
+              0.0049
+            ],
+            "reference_lab": [
+              11.760000228881836,
+              4.0,
+              -15.0
+            ],
+            "candidate_lab": [
+              10.59000015258789,
+              4.0,
+              -14.0
+            ],
+            "delta_e76": 1.54,
+            "color_gate_pass": true,
+            "reference_chroma_span": 7.21,
+            "candidate_chroma_span": 15.3,
+            "color_patch_gate_pass": true,
+            "manual_visual_review_required": true
+          },
+          "original_protected_pixels_identical": true,
+          "outside_original_edit_identical": true,
+          "operation": {
+            "source_print_box": [
+              280,
+              253,
+              366,
+              265
+            ],
+            "detected_candidate_print_box": [
+              369,
+              251,
+              431,
+              264
+            ],
+            "target_print_pixels": 201,
+            "cleared_learned_ink_pixels": 500,
+            "outside_print_identical": true
+          }
+        },
+        {
+          "stage": "05-edge-matte",
+          "assessment": {
+            "passed": true,
+            "failures": [],
+            "shirt_core_exposed_ratio": 0.0,
+            "shirt_core_missing_ratio": 0.0,
+            "shirt_hem_shift_ratio": -0.0029,
+            "shirt_top_shift_ratio": 0.002,
+            "sleeve_shift_ratios": [
+              -0.0326,
+              0.0049
+            ],
+            "reference_lab": [
+              11.760000228881836,
+              4.0,
+              -15.0
+            ],
+            "candidate_lab": [
+              10.59000015258789,
+              4.0,
+              -14.0
+            ],
+            "delta_e76": 1.54,
+            "color_gate_pass": true,
+            "reference_chroma_span": 7.21,
+            "candidate_chroma_span": 15.3,
+            "color_patch_gate_pass": true,
+            "manual_visual_review_required": true
+          },
+          "original_protected_pixels_identical": true,
+          "outside_original_edit_identical": true,
+          "operation": {
+            "changed_edge_pixels": 2080,
+            "unchanged_outside_edge": true,
+            "protected_pixels_identical": true
+          }
+        },
+        {
+          "stage": "06-interior-fringe",
+          "assessment": {
+            "passed": true,
+            "failures": [],
+            "shirt_core_exposed_ratio": 0.0,
+            "shirt_core_missing_ratio": 0.0,
+            "shirt_hem_shift_ratio": -0.0029,
+            "shirt_top_shift_ratio": 0.002,
+            "sleeve_shift_ratios": [
+              -0.0332,
+              0.0049
+            ],
+            "reference_lab": [
+              11.760000228881836,
+              4.0,
+              -15.0
+            ],
+            "candidate_lab": [
+              10.59000015258789,
+              4.0,
+              -14.0
+            ],
+            "delta_e76": 1.54,
+            "color_gate_pass": true,
+            "reference_chroma_span": 7.21,
+            "candidate_chroma_span": 15.3,
+            "color_patch_gate_pass": true,
+            "manual_visual_review_required": true
+          },
+          "original_protected_pixels_identical": true,
+          "outside_original_edit_identical": true,
+          "operation": {
+            "changed_pixels": 596,
+            "outside_region_identical": true,
+            "original_background_only": true
+          }
+        },
+        {
+          "stage": "07-hem-contact",
+          "assessment": {
+            "passed": true,
+            "failures": [],
+            "shirt_core_exposed_ratio": 0.0,
+            "shirt_core_missing_ratio": 0.0,
+            "shirt_hem_shift_ratio": -0.001,
+            "shirt_top_shift_ratio": 0.002,
+            "sleeve_shift_ratios": [
+              -0.0322,
+              0.0059
+            ],
+            "reference_lab": [
+              11.760000228881836,
+              4.0,
+              -15.0
+            ],
+            "candidate_lab": [
+              10.59000015258789,
+              4.0,
+              -14.0
+            ],
+            "delta_e76": 1.54,
+            "color_gate_pass": true,
+            "reference_chroma_span": 7.21,
+            "candidate_chroma_span": 15.3,
+            "color_patch_gate_pass": true,
+            "manual_visual_review_required": true
+          },
+          "original_protected_pixels_identical": true,
+          "outside_original_edit_identical": true,
+          "operation": {
+            "changed_pixels": 718,
+            "original_pants_identical": true,
+            "only_original_shirt_pixels": true
+          }
+        }
+      ],
+      "release": "HOLD",
+      "manual_visual_review_required": true,
+      "shirt_refinement": "experimental",
+      "selected_stage": "07-hem-contact"
+    },
+    "prior_pants_pixels": 69545,
+    "prior_pants_pixels_identical_to_pants_only": true,
+    "prior_pants_pixels_identical_to_previous_outfit": true,
+    "visual_review": "Cleaner source lettering without doubled ghost, narrow old gray hem fringe reduced; slight sleeve edge streak, smooth macro folds and imperfect drape remain. Experimental variant; preserve previous user-approved reference."
+  },
+  "second_case": {
+    "source": "upstream FASHN vton 1.5 examples/data/model.webp and garment.webp (on-body shirt extraction using local parser); actual pose manually annotated in local example image",
+    "scenario": "different body, seated position, tilted torso, black printed tee extracted from on-body example, textured scene",
+    "initial_generation": {
+      "resolution": [
+        864,
+        576
+      ],
+      "category": "tops",
+      "repair": null,
+      "dense_waist_reference": false,
+      "dense_reference_upper": 0.45,
+      "maskless_condition": true,
+      "seed": 42,
+      "waist_hint": false,
+      "steps": 10,
+      "guidance": 1.5,
+      "cfg_steps": 5,
+      "compact_reference": true,
+      "person_tokens": 1506,
+      "garment_tokens": 1190,
+      "seconds": 392.25,
+      "outside_mask_pixels_identical": true,
+      "original_protected_pixels_identical": true
+    },
+    "initial_refinement": {
+      "steps": [
+        {
+          "stage": "01-raw",
+          "assessment": {
+            "passed": false,
+            "failures": [
+              "T-shirt sleeve length implausible"
+            ],
+            "shirt_core_exposed_ratio": 0.0001,
+            "shirt_core_missing_ratio": 0.1388,
+            "shirt_hem_shift_ratio": 0.0008,
+            "shirt_top_shift_ratio": -0.0216,
+            "sleeve_shift_ratios": [
+              0.1026,
+              0.0505
+            ],
+            "reference_lab": [
+              6.269999980926514,
+              0.0,
+              2.0
+            ],
+            "candidate_lab": [
+              0.38999998569488525,
+              0.0,
+              0.0
+            ],
+            "delta_e76": 6.21,
+            "color_gate_pass": true,
+            "reference_chroma_span": 2.83,
+            "candidate_chroma_span": 9.9,
+            "color_patch_gate_pass": true,
+            "manual_visual_review_required": true
+          },
+          "original_protected_pixels_identical": true,
+          "outside_original_edit_identical": true
+        },
+        {
+          "stage": "02-edge-clean",
+          "assessment": {
+            "passed": false,
+            "failures": [
+              "T-shirt sleeve length implausible"
+            ],
+            "shirt_core_exposed_ratio": 0.0001,
+            "shirt_core_missing_ratio": 0.0222,
+            "shirt_hem_shift_ratio": -0.008,
+            "shirt_top_shift_ratio": -0.0176,
+            "sleeve_shift_ratios": [
+              0.0946,
+              0.0449
+            ],
+            "reference_lab": [
+              6.269999980926514,
+              0.0,
+              2.0
+            ],
+            "candidate_lab": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "delta_e76": 6.59,
+            "color_gate_pass": true,
+            "reference_chroma_span": 2.83,
+            "candidate_chroma_span": 4.47,
+            "color_patch_gate_pass": true,
+            "manual_visual_review_required": true
+          },
+          "original_protected_pixels_identical": true,
+          "outside_original_edit_identical": true,
+          "operation": {
+            "changed_pixels": 173145,
+            "reconstructed_plain_wall_pixels": 0,
+            "all_non_background_pixels_identical": true,
+            "all_outside_approved_region_identical": true,
+            "preserves_learned_silhouette": true
+          }
+        },
+        {
+          "stage": "02b-skin-preserved",
+          "assessment": {
+            "passed": false,
+            "failures": [
+              "T-shirt sleeve length implausible"
+            ],
+            "shirt_core_exposed_ratio": 0.0001,
+            "shirt_core_missing_ratio": 0.0164,
+            "shirt_hem_shift_ratio": -0.0008,
+            "shirt_top_shift_ratio": -0.0176,
+            "sleeve_shift_ratios": [
+              0.1034,
+              0.0585
+            ],
+            "reference_lab": [
+              6.269999980926514,
+              0.0,
+              2.0
+            ],
+            "candidate_lab": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "delta_e76": 6.59,
+            "color_gate_pass": true,
+            "reference_chroma_span": 2.83,
+            "candidate_chroma_span": 9.22,
+            "color_patch_gate_pass": true,
+            "manual_visual_review_required": true
+          },
+          "original_protected_pixels_identical": true,
+          "outside_original_edit_identical": true,
+          "operation": {
+            "changed_skin_pixels": 17531,
+            "garment_pixels_identical": true,
+            "outside_shared_skin_identical": true
+          }
+        }
+      ],
+      "release": "HOLD",
+      "manual_visual_review_required": true,
+      "shirt_refinement": "experimental",
+      "stop": "geometry/color-patch gate rejected candidate",
+      "selected_stage": null
+    },
+    "initial_visual_review": "Unconvincing asymmetric sleeve, original background warped near arms and incomplete hem. Refused by sleeve geometry gate after background/skin restoration.",
+    "bounded_experiment": {
+      "status": "completed_rejected",
+      "generation": {
+        "resolution": [
+          864,
+          576
+        ],
+        "category": "tops",
+        "repair": null,
+        "bounded_top_context": {
+          "editable_before": 345174,
+          "editable_after": 214385,
+          "margin_pixels": 42.43
+        },
+        "dense_waist_reference": false,
+        "dense_reference_upper": 0.45,
+        "maskless_condition": true,
+        "seed": 42,
+        "waist_hint": false,
+        "steps": 10,
+        "guidance": 1.5,
+        "cfg_steps": 5,
+        "compact_reference": true,
+        "person_tokens": 1105,
+        "garment_tokens": 1190,
+        "seconds": 364.99,
+        "outside_mask_pixels_identical": true,
+        "original_protected_pixels_identical": true
+      },
+      "refinement": {
+        "steps": [
+          {
+            "stage": "01-raw",
+            "assessment": {
+              "passed": true,
+              "failures": [],
+              "shirt_core_exposed_ratio": 0.0,
+              "shirt_core_missing_ratio": 0.0019,
+              "shirt_hem_shift_ratio": 0.0168,
+              "shirt_top_shift_ratio": -0.0216,
+              "sleeve_shift_ratios": [
+                0.0513,
+                0.0537
+              ],
+              "reference_lab": [
+                6.269999980926514,
+                0.0,
+                2.0
+              ],
+              "candidate_lab": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "delta_e76": 6.59,
+              "color_gate_pass": true,
+              "reference_chroma_span": 2.83,
+              "candidate_chroma_span": 7.81,
+              "color_patch_gate_pass": true,
+              "manual_visual_review_required": true
+            },
+            "original_protected_pixels_identical": true,
+            "outside_original_edit_identical": true
+          },
+          {
+            "stage": "02-edge-clean",
+            "assessment": {
+              "passed": false,
+              "failures": [
+                "T-shirt sleeve length implausible",
+                "invented fabric color patches"
+              ],
+              "shirt_core_exposed_ratio": 0.0,
+              "shirt_core_missing_ratio": 0.0,
+              "shirt_hem_shift_ratio": 0.0192,
+              "shirt_top_shift_ratio": -0.0176,
+              "sleeve_shift_ratios": [
+                0.1098,
+                0.1579
+              ],
+              "reference_lab": [
+                6.269999980926514,
+                0.0,
+                2.0
+              ],
+              "candidate_lab": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "delta_e76": 6.59,
+              "color_gate_pass": true,
+              "reference_chroma_span": 2.83,
+              "candidate_chroma_span": 19.8,
+              "color_patch_gate_pass": false,
+              "manual_visual_review_required": true
+            },
+            "original_protected_pixels_identical": true,
+            "outside_original_edit_identical": true,
+            "operation": {
+              "changed_pixels": 39210,
+              "reconstructed_plain_wall_pixels": 0,
+              "all_non_background_pixels_identical": true,
+              "all_outside_approved_region_identical": true,
+              "preserves_learned_silhouette": true
+            }
+          },
+          {
+            "stage": "02b-skin-preserved",
+            "assessment": {
+              "passed": false,
+              "failures": [
+                "T-shirt sleeve length implausible",
+                "invented fabric color patches"
+              ],
+              "shirt_core_exposed_ratio": 0.0,
+              "shirt_core_missing_ratio": 0.0,
+              "shirt_hem_shift_ratio": 0.0184,
+              "shirt_top_shift_ratio": -0.0152,
+              "sleeve_shift_ratios": [
+                0.1098,
+                0.1538
+              ],
+              "reference_lab": [
+                6.269999980926514,
+                0.0,
+                2.0
+              ],
+              "candidate_lab": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "delta_e76": 6.59,
+              "color_gate_pass": true,
+              "reference_chroma_span": 2.83,
+              "candidate_chroma_span": 19.8,
+              "color_patch_gate_pass": false,
+              "manual_visual_review_required": true
+            },
+            "original_protected_pixels_identical": true,
+            "outside_original_edit_identical": true,
+            "operation": {
+              "changed_skin_pixels": 2711,
+              "garment_pixels_identical": true,
+              "outside_shared_skin_identical": true
+            }
+          }
+        ],
+        "release": "HOLD",
+        "manual_visual_review_required": true,
+        "shirt_refinement": "experimental",
+        "stop": "geometry/color-patch gate rejected candidate",
+        "selected_stage": null
+      },
+      "editable_reduction_percent": 37.89,
+      "visual_review": "Background farther away remains more stable and source wordmark is more readable than previous generation. Sleeve/arm and hem distortions persist; no selected candidate. Keep reference unchanged and prioritize standing front-facing body/style coverage before challenging seated scenes."
+    }
+  },
+  "regression_tests": {
+    "python_pass": 46,
+    "javascript_pass": 110
+  },
+  "manual_visual_review_required": true
+}

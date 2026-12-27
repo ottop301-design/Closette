@@ -21,6 +21,7 @@ def main():
     ap.add_argument("--garment",type=Path,required=True)
     ap.add_argument("--out",type=Path,required=True)
     ap.add_argument("--category",choices=["Jogginghose","T-Shirt"],default="Jogginghose")
+    ap.add_argument("--shirt-refinement",choices=["reference","experimental"],default="reference",help="Reference reproduces the visually accepted fixture; experimental must be visually compared before promotion")
     args=ap.parse_args()
     if args.out.exists() and any(args.out.iterdir()):ap.error("refinement output must be empty")
     args.out.mkdir(parents=True,exist_ok=True)
@@ -35,6 +36,7 @@ def main():
     from edge_cleanup import restore_background
     from edge_matte import refine_edge_matte
     from skin_preserve import preserve_shared_arm_skin
+    from shirt_refinement import recover_shirt_texture,replace_aligned_print,fix_disocclusion_fringe,reconnect_hem_contact
     torch.set_num_threads(4)
     parser=FashnHumanParser(model_id=str(args.parser.resolve()),device="cpu")
     origin=np.asarray(Image.open(args.original).convert("RGB"))
@@ -45,7 +47,7 @@ def main():
     editable=np.any(candidate!=origin,axis=2)
     target_id=6 if args.category=="Jogginghose" else 3
     protected=np.isin(source_lab,[1,2,9,11,13,15,17]+([3,12] if target_id==6 else [6,14]))
-    report={"steps":[],"release":"HOLD","manual_visual_review_required":True}
+    report={"steps":[],"release":"HOLD","manual_visual_review_required":True,"shirt_refinement":args.shirt_refinement}
     def check(name,img,aux=None):
         lab=parser.predict(np.ascontiguousarray(img))
         assessment=evaluate_arrays(source_lab,lab,ref,img,args.category)
@@ -74,10 +76,19 @@ def main():
             lab,rec=check("03-tone",candidate,aux)
         except ValueError as exc:
             report["tone_skipped"]=str(exc)
+        if rec["assessment"]["passed"] and target_id==3 and args.shirt_refinement=="experimental":
+            try:
+                textured,aux=recover_shirt_texture(ref,candidate,lab,editable&~protected,geometry_approved=True)
+                lab2,rec2=check("03b-shirt-texture",textured,aux)
+                if rec2["assessment"]["passed"]:candidate,lab,rec=textured,lab2,rec2
+                else:report["texture_rejected"]=True
+            except ValueError as exc:report["texture_skipped"]=str(exc)
         if rec["assessment"]["passed"]:
             try:
                 if target_id==6:
                     detailed,aux=recover_trouser_detail(ref,candidate,lab,editable&~protected,geometry_approved=True)
+                elif args.shirt_refinement=="experimental":
+                    detailed,aux=replace_aligned_print(ref,candidate,lab,editable&~protected,geometry_approved=True)
                 else:
                     detailed,aux=recover_chest_print(ref,candidate,lab,editable&~protected,geometry_approved=True)
                 lab2,rec2=check("04-detail",detailed,aux)
@@ -89,10 +100,31 @@ def main():
     if rec["assessment"]["passed"]:
         try:
             matte,aux=refine_edge_matte(candidate,origin,lab,source_lab,editable,target_id=target_id)
-            _,matte_review=check("05-edge-matte",matte,aux)
+            lab2,matte_review=check("05-edge-matte",matte,aux)
             if not matte_review["assessment"]["passed"]:report["edge_matte_rejected"]=True
+            else:candidate,lab,rec=matte,lab2,matte_review
         except ValueError as exc:
             report["edge_matte_skipped"]=str(exc)
+    if rec["assessment"]["passed"] and target_id==3 and args.shirt_refinement=="experimental":
+        try:
+            corrected,aux=fix_disocclusion_fringe(ref,candidate,origin,lab,source_lab,editable&~protected,geometry_approved=True)
+            lab2,rec2=check("06-interior-fringe",corrected,aux)
+            if rec2["assessment"]["passed"]:candidate,lab,rec=corrected,lab2,rec2
+            else:report["fringe_rejected"]=True
+        except ValueError as exc:report["fringe_skipped"]=str(exc)
+    if rec["assessment"]["passed"] and target_id==3 and args.shirt_refinement=="experimental":
+        try:
+            contact,aux=reconnect_hem_contact(ref,candidate,origin,lab,source_lab,editable&~protected,geometry_approved=True)
+            lab2,rec2=check("07-hem-contact",contact,aux)
+            if rec2["assessment"]["passed"]:candidate,lab,rec=contact,lab2,rec2
+            else:report["hem_contact_rejected"]=True
+        except ValueError as exc:report["hem_contact_skipped"]=str(exc)
+    # This file is only a geometry/color-checked research result. A failed
+    # optional stage MUST NOT become the selected output just because it ran last.
+    report["selected_stage"]=rec["stage"] if rec["assessment"]["passed"] else None
+    if report["selected_stage"]:
+        Image.fromarray(candidate).save(args.out/"selected.png")
+        np.save(args.out/"selected-labels.npy",lab,allow_pickle=False)
     (args.out/"refinement.json").write_text(json.dumps(report,indent=2))
     print(json.dumps(report,indent=2),flush=True)
 if __name__=="__main__":main()

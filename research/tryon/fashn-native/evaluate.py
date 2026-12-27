@@ -64,6 +64,20 @@ def evaluate_arrays(base_labels,candidate_labels,garment_rgba,generated,category
         except ValueError:
             result["failures"].append("waist coverage could not be verified")
     if category=="T-Shirt":
+        # Same-category core coverage: a plausible tee cannot abruptly expose
+        # the previous shirt's interior torso or erase it into background.
+        # Tapered slim-fit silhouette differences near the perimeter are allowed.
+        radius=max(3,round(base_labels.shape[0]*.009))
+        core=cv2.erode((base_labels==3).astype(np.uint8),
+                        cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(2*radius+1,2*radius+1)))>0
+        if core.sum()>=100:
+            exposed=float(np.count_nonzero(core&(candidate_labels==16))/core.sum())
+            missing=float(np.count_nonzero(core&(candidate_labels!=3))/core.sum())
+            result["shirt_core_exposed_ratio"]=round(exposed,4)
+            result["shirt_core_missing_ratio"]=round(missing,4)
+            if exposed>.035:result["failures"].append("new unintended torso exposure inside shirt")
+            if missing>.14:result["failures"].append("missing coverage within original shirt core")
+        else:result["failures"].append("shirt core cannot be verified")
         # A short-sleeve tee replacing an existing short-sleeve tee should keep
         # plausible torso placement and not turn into a dress or long sleeves.
         # This is deliberately limited to this same-category scenario.

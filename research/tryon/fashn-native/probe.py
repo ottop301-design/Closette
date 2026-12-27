@@ -30,6 +30,7 @@ def main():
     ap.add_argument("--dense-waist-reference",action="store_true",help="Keep every waistband and upper garment token; compact lower/background reference only")
     ap.add_argument("--dense-reference-upper",type=float,default=0,help="Fraction of reference height to retain densely, e.g. 0.55 for shirt chest details")
     ap.add_argument("--maskless-condition",action="store_true",help="Use original photo as conditioning; still regenerate target region from noise")
+    ap.add_argument("--bounded-top-context",action="store_true",help="Experimental same-category short sleeve only; limit editable background to actual person silhouette envelope")
     ap.add_argument("--seed",type=int,default=42)
     ap.add_argument("--waist-hint",action="store_true",help="Use original upper-hip anatomy in model conditioning only")
     ap.add_argument("--compact-reference",action="store_true",help="Sparse reference context; never removes person edit-zone tokens")
@@ -41,6 +42,7 @@ def main():
         ap.error("cfg-steps must be between zero and total steps")
     if bool(args.repair_prior)!=bool(args.repair_labels):ap.error("provide both repair-prior and repair-labels")
     if not 0<=args.dense_reference_upper<=1:ap.error("dense-reference-upper must be in [0,1]")
+    if args.bounded_top_context and args.category!="tops":ap.error("bounded top context only applies to same-category short-sleeve tops")
     if args.repair_prior and (args.category!="bottoms" or args.waist_hint or args.maskless_condition):ap.error("waist repair is only for bottoms without the older waist hint")
     paths=[args.person,args.garment,args.labels,args.pose]
     if bool(args.fixtures)==all(p is not None for p in paths) or (args.fixtures and any(paths)):
@@ -56,7 +58,7 @@ def main():
     import cv2, numpy as np, torch
     import torch.nn.functional as F
     from PIL import Image
-    from input_contract import CATEGORIES,pose_to_dw,build_edit_zone,protect_pixels,waist_condition_hint
+    from input_contract import CATEGORIES,pose_to_dw,build_edit_zone,protect_pixels,waist_condition_hint,bound_top_edit_zone
     from safetensors.torch import load_file
     import importlib.util
     torch.set_num_threads(8);torch.set_num_interop_threads(1)
@@ -92,6 +94,10 @@ def main():
     # Use actual segmentation + official mask, not the current Closette overlay.
     ca=create_clothing_agnostic_image(base.copy(),lab.copy(),[FASHN_LABELS_TO_IDS[x] for x in BODY_COVERAGE_TO_FASHN_LABELS[coverage]],coverage)
     ca,mask,protected=build_edit_zone(base,lab,ca,args.category)
+    context_report=None
+    if args.bounded_top_context:
+        ca,mask,context_report=bound_top_edit_zone(base,lab,mask,protected)
+        print("bounded top context",context_report,flush=True)
     if args.maskless_condition:ca=base.copy()
     if args.waist_hint:
         if args.category!="bottoms":ap.error("waist hint only applies to bottoms")
@@ -210,6 +216,6 @@ def main():
         mm=np.array(unpad_mask);mm[protected]=0
         result=Image.fromarray(protect_pixels(base,np.array(unpad.resize(source.size,Image.Resampling.LANCZOS)),mm,protected))
         result.save(args.out/("pants.png" if args.category=="bottoms" else args.category+".png"))
-        (args.out/"metrics.json").write_text(json.dumps({"resolution":[h,w],"category":args.category,"repair":repair_report,"dense_waist_reference":args.dense_waist_reference,"dense_reference_upper":dense_upper,"maskless_condition":args.maskless_condition,"seed":args.seed,"waist_hint":args.waist_hint,"steps":args.steps,"guidance":1.5,"cfg_steps":args.cfg_steps if args.cfg_steps is not None else args.steps-1,"compact_reference":args.compact_reference,"person_tokens":len(ix),"garment_tokens":len(ig),"seconds":sum(timings),"outside_mask_pixels_identical":bool(np.all(np.asarray(result)[mm==0]==base[mm==0])),"original_protected_pixels_identical":bool(np.array_equal(np.asarray(result)[protected],original[protected]))},indent=2))
+        (args.out/"metrics.json").write_text(json.dumps({"resolution":[h,w],"category":args.category,"repair":repair_report,"bounded_top_context":context_report,"dense_waist_reference":args.dense_waist_reference,"dense_reference_upper":dense_upper,"maskless_condition":args.maskless_condition,"seed":args.seed,"waist_hint":args.waist_hint,"steps":args.steps,"guidance":1.5,"cfg_steps":args.cfg_steps if args.cfg_steps is not None else args.steps-1,"compact_reference":args.compact_reference,"person_tokens":len(ix),"garment_tokens":len(ig),"seconds":sum(timings),"outside_mask_pixels_identical":bool(np.all(np.asarray(result)[mm==0]==base[mm==0])),"original_protected_pixels_identical":bool(np.array_equal(np.asarray(result)[protected],original[protected]))},indent=2))
     sample()
 if __name__=="__main__":main()

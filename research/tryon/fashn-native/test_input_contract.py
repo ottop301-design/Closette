@@ -41,4 +41,19 @@ class TestInput(unittest.TestCase):
  def test_missing_ankle_fails(self):
   a=np.full((33,3),.5,np.float32);a[27,2]=.1
   with self.assertRaises(ValueError):pose_to_dw(a,"bottoms")
+
+class BoundedTopContext(unittest.TestCase):
+ def test_far_background_removed_from_edit_preserve_body_allowance(self):
+  from input_contract import bound_top_edit_zone
+  base=np.zeros((300,200,3),np.uint8);labels=np.zeros((300,200),np.uint8)
+  labels[50:140,70:130]=3;labels[65:155,48:70]=12;labels[65:155,130:152]=12
+  labels[30:50,85:115]=1
+  mask=np.zeros_like(labels);mask[20:190,5:195]=255;protected=labels==1
+  _,limited,info=bound_top_edit_zone(base,labels,mask,protected)
+  self.assertEqual(limited[70,10],0)
+  self.assertEqual(limited[100,100],255)
+  self.assertGreater(limited[100,45],0)
+  self.assertTrue(np.all(limited[protected]==0))
+  self.assertLess(info["editable_after"],info["editable_before"])
+
 if __name__=="__main__":unittest.main()

@@ -105,3 +105,46 @@ See `results.json`. All timings are from this desktop CPU, **not Android**.
   Published full settings are recommended for a future controlled GPU test
   of synthetic fixtures; the mobile acceleration/quantization route remains
   unverified. No OTA, APK, or main-branch change.
+
+## Pinned quality reference (2026-12-27)
+
+The user approved the visual quality of the actual combined synthetic outfit
+from the localized waist repair and maskless same-category tee run as the
+reference for further development. This is now recorded explicitly in
+[quality-profile.json](quality-profile.json). That profile pins the native
+resolution, seed, guidance schedule, reference token options, confirmed
+localized repair path, and composition order. The accepted image hashes are
+recorded without adding any image to Git. The reference stays intact while
+new refinements are tested separately.
+
+Run the reproducible local reference recipe (research only):
+
+```bash
+python run_quality.py --upstream /local/fashn-vton-1.5 \
+  --weights /local/weights/model.safetensors --parser /local/parser \
+  --person /local/person.png --labels /local/person-labels.npy \
+  --pose /local/pose.json --pants /local/joggers.png \
+  --shirt /local/tee.png --out /local/empty-quality-run
+```
+
+The runner only selects a geometry/color-checked stage, never the last file
+simply because it exists. It runs the bounded waistband repair only when
+the actual semantic checks identify that specific defect with otherwise
+valid long legs; an unrelated defect cannot trigger this repair. The
+validated pants pixels are protected when calculating the next top. These
+are local research artifacts: `quality-report.json` never claims a
+production-ready result, and a failed requested layer is not silently
+replaced with the previous partial outfit. Use the existing complete-result
+cache design after a verified mobile backend is available.
+
+The default recipe keeps the existing refinement that produced the accepted
+reference. `--experimental-shirt-refinement` tests bounded torso textile
+detail, localized source-ink registration that removes ghosted AI strokes,
+disocclusion fringe cleanup, and a narrow shirt-to-waist contact correction.
+The latter never changes existing trousers. These operations are not a
+substitute for a new learned geometry pass. Large/colored prints, ambiguous
+or patterned textiles and wider gaps fail closed or retain the learned
+result. A separate `probe.py --bounded-top-context` experiment limits the
+official edit area to the current short-sleeve garment/arm/torso envelope
+for complex backgrounds. It is not silently applied to the accepted recipe;
+the on-device quality and broader clothes/body evidence remain outstanding.

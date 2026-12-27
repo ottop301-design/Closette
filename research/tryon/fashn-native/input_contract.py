@@ -77,3 +77,25 @@ def waist_condition_hint(conditioning,base,labels,mask):
     alpha=(ramp*existing*(mask>0))[:,:,None].astype(np.float32)
     result=np.round(result*(1-alpha)+base*alpha).astype(np.uint8)
     return result
+
+def bound_top_edit_zone(base,labels,mask,protected,margin_ratio=.034):
+    """Experimental same-category short-sleeve context for complex scenes.
+
+    The official agnostic polygon can include large swathes of unrelated
+    background. Bound editable context to actual parsed shirt, arms and torso
+    dilated by a scale-aware envelope. Keep current source exact elsewhere.
+    Do not use for long sleeves or larger category changes.
+    """
+    base=np.asarray(base);labels=np.asarray(labels);mask=np.asarray(mask,dtype=np.uint8)
+    protected=np.asarray(protected,dtype=bool)
+    if base.ndim!=3 or base.shape[:2]!=labels.shape or labels.shape!=mask.shape or labels.shape!=protected.shape:
+        raise ValueError("unregistered top envelope")
+    if not .015<=margin_ratio<=.065:raise ValueError("invalid short-sleeve margin")
+    target=np.isin(labels,[3,12,16])
+    if (labels==3).sum()<max(200,base.shape[0]*base.shape[1]*.015):raise ValueError("missing source shirt")
+    h=labels.shape[0];margin=max(8,h*margin_ratio)
+    dist=cv2.distanceTransform((~target).astype(np.uint8),cv2.DIST_L2,5)
+    envelope=np.clip((margin-dist)/max(3.,h*.006),0,1)
+    limited=np.round(mask.astype(np.float32)*envelope).astype(np.uint8);limited[protected]=0
+    conditioning=base.copy();conditioning[limited>0]=127
+    return conditioning,limited,{"editable_before":int((mask>0).sum()),"editable_after":int((limited>0).sum()),"margin_pixels":round(margin,2)}

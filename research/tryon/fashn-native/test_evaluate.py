@@ -36,6 +36,10 @@ class ShirtEvaluation(unittest.TestCase):
  def test_unchanged_tee_geometry(self):
   report=evaluate_arrays(self.base,self.base,self.ref,self.img,"T-Shirt")
   self.assertTrue(report["passed"],report)
+ def test_detects_unintended_interior_exposure(self):
+  new=self.base.copy();new[99:122,84:116]=16
+  r=evaluate_arrays(self.base,new,self.ref,self.img,"T-Shirt")
+  self.assertFalse(r["passed"]);self.assertIn("new unintended torso exposure inside shirt",r["failures"])
  def test_detects_long_sleeves(self):
   new=self.base.copy();new[85:130,40:60]=3;new[85:130,140:160]=3
   r=evaluate_arrays(self.base,new,self.ref,self.img,"T-Shirt")
