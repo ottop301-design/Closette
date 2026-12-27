@@ -307,7 +307,7 @@ function getTorso(body,key="front"){
 }
 function torsoRows(b,t,key,kind,item){
  const side=key==="left"||key==="right",baseW=side?Math.max(t.L*.32,t.sw*.5):Math.max(t.sw*.49,t.L*.36),hip=side?Math.max(t.L*.28,t.hw*.5):Math.max(t.hw*.59,t.L*.31);
- const loose=/oversize|baggy|locker|wide/i.test([item.name,item.type,item.size].join(" ")),ease=(kind==="jacket"?.088:loose?.074:.039)*t.L;
+ const loose=/oversize|baggy|locker|wide/i.test([item.name,item.type,item.size].join(" ")),ease=(kind==="jacket"?.047:loose?.055:.039)*t.L;
  const length=kind==="bra"?.62:kind==="dress"||kind==="jumpsuit"?2.18:clamp(item.fit3d?.bodyLength||1.06,kind==="jacket"?.85:.78,kind==="jacket"?1.65:1.28);
  const top=kind==="bra"?-.015:kind==="tank"?-.16:-.205,rows=[];
  for(let j=0;j<=32;j++){
@@ -332,8 +332,8 @@ function torsoRows(b,t,key,kind,item){
 // shallower and slightly forward. Sleeves are never cut out by this path.
 function collarOpening(g,t,key,item,kind){
  if(!["tee","long","tank","jacket"].includes(kind))return;
- if(kind==="jacket")return;
- const side=key==="left"||key==="right",neck=t.L*(side?.135:.155),low=t.L*(key==="back"?.075:side?.076:.145),facing=side&&t.ok(0,7,8)?Math.sign(dot(sub(t.P(0),mid(t.P(7),t.P(8))),t.n)):0,center=add(add(t.s,mul(t.d,-t.L*.205)),mul(t.n,facing*t.L*.084)),point=(x,y)=>add(center,add(mul(t.n,x),mul(t.d,y)));
+
+ const side=key==="left"||key==="right",neck=t.L*(side?.135:.155),low=t.L*(key==="back"?.075:side?.076:kind==="jacket"?.136:.145),facing=side&&t.ok(0,7,8)?Math.sign(dot(sub(t.P(0),mid(t.P(7),t.P(8))),t.n)):0,center=add(add(t.s,mul(t.d,-t.L*.205)),mul(t.n,facing*t.L*.084)),point=(x,y)=>add(center,add(mul(t.n,x),mul(t.d,y)));
  g.save();g.globalCompositeOperation="destination-out";g.beginPath();g.moveTo(...point(-neck,-t.L*.24));g.lineTo(...point(neck,-t.L*.24));g.lineTo(...point(neck,0));g.bezierCurveTo(...point(neck*.96,low*.66),...point(neck*.36,low),...point(0,low));g.bezierCurveTo(...point(-neck*.36,low),...point(-neck*.96,low*.66),...point(-neck,0));g.closePath();g.fill();g.restore()
 }
 const armIds=[[11,13,15],[12,14,16]];
@@ -499,6 +499,28 @@ function rearDetail(g,t,kind,item){
  }
  g.restore()
 }
+// Use the visible body as a soft outer limit on sleeves. Preserve ease and
+// avoid clipping a free hem or the opening of a jacket.
+function constrainOuter(c,b,t,kind){
+ if(!b.mask)return;
+ const {w,h}=b,mask=make(w,h),mg=mask.getContext("2d"),im=mg.createImageData(w,h);
+ const shoes=kind==="shoes";
+ let count=0;
+ for(let i=0;i<w*h;i++){
+  const valid=shoes?b.labels?.[i]===15:b.mask[i];
+  if(valid){im.data[i*4+3]=255;count++}
+ }
+ if(count<.002*w*h)return;
+ mg.putImageData(im,0,0);
+ const edge=make(w,h),eg=edge.getContext("2d"),pad=t.L*(shoes?.013:kind==="jacket"?.043:.026);
+ for(let j=0;j<20;j++){
+  const a=j*Math.PI/10;
+  eg.drawImage(mask,Math.cos(a)*pad,Math.sin(a)*pad)
+ }
+ eg.drawImage(mask,0,0);
+ const g=c.getContext("2d");
+ g.save();g.globalCompositeOperation="destination-in";g.filter="blur(1px)";g.drawImage(edge,0,0);g.restore()
+}
 async function drawPiece(body,item,key){
  const c=make(body.w,body.h),g=c.getContext("2d",{willReadFrequently:true}),kind=ClosetteGarmentFit.expectedKind(item),t=getTorso(body,key);
  if(!t)return null;
@@ -527,10 +549,10 @@ async function drawPiece(body,item,key){
    let arms=armIds.filter(ids=>t.ok(ids[0],ids[1])&&(!long||t.ok(ids[2])));uncertain=arms.length<(side?1:2);if(side&&arms.length>1)arms=[nearLimb(t,arms)];
    for(const ids of arms){
     const sh=t.P(ids[0]),el=t.P(ids[1]),wr=t.ok(ids[2])?t.P(ids[2]):lerp(sh,el,2),dir=unit(sub(el,sh)),guess=Math.max(t.sw*.14,t.L*.104)*(kind==="jacket"?1.20:1),which=sh[0]<t.s[0]?-1:1;
-    const start=add(add(sh,mul(dir,-t.L*.15)),mul(t.n,-which*t.L*.045)),end=short?lerp(sh,el,.61):wr,rs=[];
+    const start=add(add(sh,mul(dir,-t.L*(long?.105:.15))),mul(t.n,-which*t.L*.045)),end=short?lerp(sh,el,.61):wr,rs=[];
     const at=v=>short?lerp(start,end,v):armPath(start,el,end,true,v);
     for(let j=0;j<=22;j++){const v=j/22,p=at(v),n=perp(unit(sub(at(Math.min(1,v+.025)),at(Math.max(0,v-.025))))),r=guess*mix(1,.68,v);
-     const cap=short?.27:.115;rs.push(v<cap?section(p,n,r*mix(kind==="jacket"?.60:.28,1,Math.sin(v/cap*Math.PI/2))):contourRow(body,p,n,r,r*.74,r*1.20,t.L*(kind==="jacket"?.035:.023)))}
+     const cap=short?.27:.16;rs.push(v<cap?section(p,n,r*mix(kind==="jacket"?.60:.28,1,Math.sin(v/cap*Math.PI/2))):contourRow(body,p,n,r,r*.74,r*1.20,t.L*(kind==="jacket"?.035:.023)))}
     let sleeve=im,sm=real?sourceSleeve(im,which,long,torsoSource(im,kind)):null;
     if(a!==im){let x=which<0?a.w*.5:a.w*.75;sleeve=crop(a,Math.round(x),0,Math.round(x+a.w*.25),a.h);sm=rowStrip(sleeve,0,sleeve.w-1,0,sleeve.h-1)}
     if(!sm){sleeve=backing;sm=rowStrip(backing,0,backing.w-1,0,backing.h-1)}
@@ -541,6 +563,29 @@ async function drawPiece(body,item,key){
   if(kind==="jacket"&&real){let gaps=0;for(let j=25;j<85;j+=5){const r=mapper(j/100),x=Math.round((r[0][0]+r[1][0])/2),y=Math.round(r[0][1]);if(torso.d[(y*torso.w+x)*4+3]<90)gaps++}open=gaps>=6}
   fill(rows,torso,mapper,!open);
   collarOpening(g,t,key,item,kind);
+  if(long&&!side){
+   // Cover visible base-layer shoulder caps, never the open centre.
+   if(body.labels){
+    const patch=make(body.w,body.h),pg=patch.getContext("2d"),px=pg.createImageData(body.w,body.h);
+    for(let k=0;k<body.labels.length;k++)if(body.labels[k]===3){
+     const x=k%body.w,y=Math.floor(k/body.w);
+     if(Math.abs(x-t.s[0])>t.L*.18&&Math.abs(x-t.s[0])<t.L*.6&&Math.abs(y-t.s[1])<t.L*.22)px.data[k*4+3]=255
+    }
+    pg.putImageData(px,0,0);pg.globalCompositeOperation="source-in";pg.drawImage(backing.c,0,0,body.w,body.h);
+    g.save();g.globalCompositeOperation="destination-over";g.drawImage(patch,0,0);g.restore()
+   }
+   constrainOuter(c,body,t,kind);
+   g.save();g.globalCompositeOperation="source-atop";
+   for(const [a,b] of [[11,13],[12,14]]){
+    const sh=t.P(a),el=t.P(b),sign=sh[0]<t.s[0]?-1:1;
+    const x=sh[0]-sign*t.L*.084,y=sh[1]+t.L*.17;
+    g.translate(x,y);g.rotate(-Math.atan2(el[0]-sh[0],el[1]-sh[1]));
+    const shadow=g.createRadialGradient(0,0,0,0,0,1);
+    shadow.addColorStop(0,"#0807092a");shadow.addColorStop(1,"#0000");
+    g.translate(0,t.L*.28);g.scale(t.L*.072,t.L*.38);g.fillStyle=shadow;g.fillRect(-1,-1,2,2);g.resetTransform()
+   }
+   g.restore()
+  }
   if(short&&!side&&!/oversize|baggy/i.test(item.name||""))fitReference(c,body,t);
  }else if(["pants","short","skirt"].includes(kind)){
   let hs=t.hs,ks=[t.P(25),t.P(26)],as=[t.ok(27)?t.P(27):lerp(hs[0],ks[0],2),t.ok(28)?t.P(28):lerp(hs[1],ks[1],2)],ps=pantSource(im,real);
@@ -643,6 +688,7 @@ async function drawPiece(body,item,key){
    let q=mid(a,b),hh=len(sub(a,b));g.drawImage(im.c,q[0]-w/2,q[1]-hh/2,w,hh)
   }
  }
+ if(kind==="shoes"&&body.labels)constrainOuter(c,body,t,kind);
  if(kind==="pants"&&!side&&!/baggy|wide|oversize/i.test(item.name||""))fitReference(c,body,t,6);
  if(!real&&key==="back")rearDetail(g,t,kind,item);
  return {canvas:c,bounds:bounds(c),approx,uncertain}
