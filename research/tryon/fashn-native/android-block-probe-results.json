@@ -1,0 +1,85 @@
+{
+  "status": "partial_graph_probe_only",
+  "person_tokens": 237,
+  "garment_tokens": 256,
+  "blocks": {
+    "patch0": {
+      "float": [
+        {
+          "relative_rmse": 2.168104629163281e-07,
+          "cosine": 1.0
+        }
+      ],
+      "int8": [
+        {
+          "relative_rmse": 0.005241711158305407,
+          "cosine": 0.999987006187439
+        }
+      ],
+      "seconds_float": 0.06605507400013266,
+      "seconds_int8": 0.044350564000069426,
+      "float_bytes": 98392920,
+      "int8_bytes": 24736044,
+      "int8_sha256": "4ad60e6b46b2c31a6902ac33245aec89a169e261d8d02e01a7978f2d47a6ffda",
+      "elapsed": 2.4670297519999167
+    },
+    "double0": {
+      "float": [
+        {
+          "relative_rmse": 7.697140347318054e-08,
+          "cosine": 1.0
+        },
+        {
+          "relative_rmse": 4.135725077958341e-07,
+          "cosine": 0.9999998807907104
+        }
+      ],
+      "int8": [
+        {
+          "relative_rmse": 0.0009685420664027333,
+          "cosine": 0.9999992251396179
+        },
+        {
+          "relative_rmse": 0.0061971633695065975,
+          "cosine": 0.9999806880950928
+        }
+      ],
+      "seconds_float": 0.11337620299991613,
+      "seconds_int8": 0.11462426799994319,
+      "float_bytes": 236165402,
+      "int8_bytes": 59412524,
+      "int8_sha256": "179854fb414907d2d21678ed6c8637204ef2b152a6cd78868ff79c0e1e603918",
+      "elapsed": 4.484511751999889
+    },
+    "single0": {
+      "float": [
+        {
+          "relative_rmse": 2.419179168100527e-07,
+          "cosine": 1.0000001192092896
+        }
+      ],
+      "int8": [
+        {
+          "relative_rmse": 0.004721543285995722,
+          "cosine": 0.9999887943267822
+        }
+      ],
+      "seconds_float": 0.0952987570001369,
+      "seconds_int8": 0.08884388299998136,
+      "float_bytes": 98392920,
+      "int8_bytes": 24736044,
+      "int8_sha256": "6d3bbaa0c35c07269f41ce5f714c715aac9bc770384607a81552e4caa16d9845",
+      "elapsed": 2.2588455789998534
+    }
+  },
+  "source_checkpoint_sha256": "d6cd38286885bc29fa487ea9383f80ffeb95862e7747c630d42c5d3c05bdd35a",
+  "input": "Synthetic earlier upper-focus FASHN fixture, subset of actual 12px tokens",
+  "dynamic_activation_int8_rejected": {
+    "patch0_relative_rmse": 0.04904401674866676,
+    "limit": 0.035
+  },
+  "weight_only_storage_reduction": 0.7485060638768187,
+  "largest_weight_only_relative_rmse": 0.0061971633695065975,
+  "full_export_status": "Stopped during patch3; no complete export manifest. Native runtime telemetry concern; subsequent exporter requires loopback-only network namespace and explicitly disables telemetry. New privacy guard tested for rejection on current networked host.",
+  "production_status": "HOLD. No app update, no phone performance, no full sample visual parity, no private photo processed."
+}
