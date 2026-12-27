@@ -56,3 +56,33 @@ block chain error. The scratch .onnx files are not distribution assets.
    manufacture a rear result or claim fit or speed based on these block tests.
 
 The release decision remains HOLD. No main-branch change or new OTA.
+
+## 2026-12-28: staged conversion completed
+
+The restricted executor now exposes kernel procfs interfaces and routing:
+only loopback, no non-loopback routes. The strict gate checks these directly
+when sysfs is absent; the runtime disables ORT telemetry before sessions.
+The full monolithic process exhausted its working budget after five blocks,
+so each stage now executes in a fresh process, carrying only synthetic
+activation arrays between stages. All 28 transformer blocks + final head
+completed FP32 and weight-only INT8 numerical comparisons. This is a true
+chain using the same actual checkpoint, but at 237/256 selected input tokens,
+not full image inference. The resulting graphs consume 973,891,661 bytes
+versus 3,872,526,013 bytes for the FP32 block exports. The accumulated final
+relative RMSE is 5.02%, with intermediate errors reaching 17.1%; small
+per-block error does not imply good images. No generative release approval.
+
+```bash
+for stage in prepare $(seq -f patch%g 0 3) $(seq -f double%g 0 7) $(seq -f single%g 0 15) final; do
+  python export_android_stage.py --upstream /local/fashn-vton-1.5 \
+    --weights /local/model.safetensors --fixture /local/prepared-synthetic-upper-focus \
+    --out /local/empty-staged-directory --stage "$stage" || exit 1
+done
+```
+
+See android-staged-results.json, no model files or photos in Git.
+The separate 1.10.4 in-app release uses existing MIRROR native beta for
+front T-shirts with an optional 2D pants layer. It is not this FASHN port,
+and is labelled as such. Mixed precision, embeddings, full-size sampling,
+mobile memory and runtime testing, signing and distribution of the new
+engine remain open.

@@ -1,0 +1,784 @@
+{
+  "status": "all_28_transformer_blocks_and_final_head_exported_and_numerically_tested_small_token_chain",
+  "native_phone_verified": false,
+  "visual_sampling_verified": false,
+  "input": "existing synthetic regular-fit fixture, 237 person and 256 garment tokens (subset, not full-resolution chain)",
+  "model_checkpoint_sha256": "d6cd38286885bc29fa487ea9383f80ffeb95862e7747c630d42c5d3c05bdd35a",
+  "blocks": {
+    "patch0": {
+      "float": [
+        {
+          "relative_rmse": 2.168104629163281e-07,
+          "cosine": 1.0
+        }
+      ],
+      "int8": [
+        {
+          "relative_rmse": 0.005241711158305407,
+          "cosine": 0.999987006187439
+        }
+      ],
+      "seconds_float": 0.03990978400003087,
+      "seconds_int8": 0.030706219000023793,
+      "float_bytes": 98392920,
+      "int8_bytes": 24736044,
+      "int8_sha256": "4ad60e6b46b2c31a6902ac33245aec89a169e261d8d02e01a7978f2d47a6ffda",
+      "elapsed": 1.6849565579999535,
+      "chain_seconds": 0.0362036509999939,
+      "chain_rmse": [
+        0.005241711158305407
+      ]
+    },
+    "patch1": {
+      "float": [
+        {
+          "relative_rmse": 3.186912067576486e-07,
+          "cosine": 0.9999998807907104
+        }
+      ],
+      "int8": [
+        {
+          "relative_rmse": 0.0026200073771178722,
+          "cosine": 0.9999966621398926
+        }
+      ],
+      "seconds_float": 0.035318960999973115,
+      "seconds_int8": 0.030971385999976064,
+      "float_bytes": 98392920,
+      "int8_bytes": 24736044,
+      "int8_sha256": "b2be0691c9024d8e3a495dd7b2a2ac116d0f6a3e9d4bde4b308a8850b8f6e6b7",
+      "elapsed": 1.6323046659999818,
+      "chain_seconds": 0.030829893000031916,
+      "chain_rmse": [
+        0.005721367429941893
+      ]
+    },
+    "patch2": {
+      "float": [
+        {
+          "relative_rmse": 2.9408960244836635e-07,
+          "cosine": 1.0000001192092896
+        }
+      ],
+      "int8": [
+        {
+          "relative_rmse": 0.0031459741294384003,
+          "cosine": 0.9999949932098389
+        }
+      ],
+      "seconds_float": 0.04050316699999712,
+      "seconds_int8": 0.045732594000014615,
+      "float_bytes": 98392920,
+      "int8_bytes": 24736044,
+      "int8_sha256": "4b42a43757fe2365cae431943ea6315f50014dc1d9b5095fb0ac7e8e66285e36",
+      "elapsed": 1.8617581820000169,
+      "chain_seconds": 0.03440229399996042,
+      "chain_rmse": [
+        0.0058833942748606205
+      ]
+    },
+    "patch3": {
+      "float": [
+        {
+          "relative_rmse": 3.516501578815223e-07,
+          "cosine": 1.0
+        }
+      ],
+      "int8": [
+        {
+          "relative_rmse": 0.002794198226183653,
+          "cosine": 0.9999959468841553
+        }
+      ],
+      "seconds_float": 0.04960677400003988,
+      "seconds_int8": 0.048174367999990864,
+      "float_bytes": 98392920,
+      "int8_bytes": 24736044,
+      "int8_sha256": "3548ce3cc2df40406b10b81512b3a20ad05c6e0bee6858eabf3a81e594eb973a",
+      "elapsed": 2.015149926000049,
+      "chain_seconds": 0.04331358000001728,
+      "chain_rmse": [
+        0.0065376185812056065
+      ]
+    },
+    "double0": {
+      "float": [
+        {
+          "relative_rmse": 7.697140347318054e-08,
+          "cosine": 1.0
+        },
+        {
+          "relative_rmse": 4.135725077958341e-07,
+          "cosine": 0.9999998807907104
+        }
+      ],
+      "int8": [
+        {
+          "relative_rmse": 0.0009685420664027333,
+          "cosine": 0.9999992251396179
+        },
+        {
+          "relative_rmse": 0.0061971633695065975,
+          "cosine": 0.9999806880950928
+        }
+      ],
+      "seconds_float": 0.09433482999997977,
+      "seconds_int8": 0.07905426500008161,
+      "float_bytes": 236165402,
+      "int8_bytes": 59412524,
+      "int8_sha256": "179854fb414907d2d21678ed6c8637204ef2b152a6cd78868ff79c0e1e603918",
+      "elapsed": 3.8035015660000226,
+      "chain_seconds": 0.07812360099990201,
+      "chain_rmse": [
+        0.005755498073995113,
+        0.00677726324647665
+      ]
+    },
+    "double1": {
+      "float": [
+        {
+          "relative_rmse": 7.644608501777839e-08,
+          "cosine": 0.9999999403953552
+        },
+        {
+          "relative_rmse": 9.791178854356986e-07,
+          "cosine": 0.9999999403953552
+        }
+      ],
+      "int8": [
+        {
+          "relative_rmse": 0.0008621524320915341,
+          "cosine": 0.9999997615814209
+        },
+        {
+          "relative_rmse": 0.01011787261813879,
+          "cosine": 0.9999488592147827
+        }
+      ],
+      "seconds_float": 0.09022259799996846,
+      "seconds_int8": 0.07693281499996374,
+      "float_bytes": 236165402,
+      "int8_bytes": 59412524,
+      "int8_sha256": "48994ca064f142860132c5595bf08afa4bad8627b7162f1cd9a2d32b5d8496af",
+      "elapsed": 3.500403325000093,
+      "chain_seconds": 0.0877047770001127,
+      "chain_rmse": [
+        0.00557092297822237,
+        0.012993943877518177
+      ]
+    },
+    "double2": {
+      "float": [
+        {
+          "relative_rmse": 8.912950022477162e-08,
+          "cosine": 0.9999999403953552
+        },
+        {
+          "relative_rmse": 3.206864391813724e-07,
+          "cosine": 1.0000001192092896
+        }
+      ],
+      "int8": [
+        {
+          "relative_rmse": 0.0014766659587621689,
+          "cosine": 0.9999988079071045
+        },
+        {
+          "relative_rmse": 0.006362350657582283,
+          "cosine": 0.9999794363975525
+        }
+      ],
+      "seconds_float": 0.08814328400001159,
+      "seconds_int8": 0.06804056399994352,
+      "float_bytes": 236165402,
+      "int8_bytes": 59412524,
+      "int8_sha256": "1edbb2ef1f86c9391b4753fa5c596d9c71d96f1e437a2874f373585af130ecdd",
+      "elapsed": 3.6782254880000664,
+      "chain_seconds": 0.08610680000003867,
+      "chain_rmse": [
+        0.0057513839565217495,
+        0.014553559012711048
+      ]
+    },
+    "double3": {
+      "float": [
+        {
+          "relative_rmse": 1.0208263034883203e-07,
+          "cosine": 1.0
+        },
+        {
+          "relative_rmse": 3.7687226495108916e-07,
+          "cosine": 1.0
+        }
+      ],
+      "int8": [
+        {
+          "relative_rmse": 0.0013178146909922361,
+          "cosine": 0.9999985098838806
+        },
+        {
+          "relative_rmse": 0.007491487078368664,
+          "cosine": 0.9999722838401794
+        }
+      ],
+      "seconds_float": 0.09527243599995927,
+      "seconds_int8": 0.06406267499994556,
+      "float_bytes": 236165402,
+      "int8_bytes": 59412524,
+      "int8_sha256": "9ecaf80bfe530a6b90a3ad04b6884c2e5d65ac8cd1b028ffb5b2d3f992faae0c",
+      "elapsed": 4.100666313999909,
+      "chain_seconds": 0.0785706310000478,
+      "chain_rmse": [
+        0.006139453034847975,
+        0.018247030675411224
+      ]
+    },
+    "double4": {
+      "float": [
+        {
+          "relative_rmse": 1.3365568918288773e-07,
+          "cosine": 0.9999999403953552
+        },
+        {
+          "relative_rmse": 3.445460379225551e-07,
+          "cosine": 1.0
+        }
+      ],
+      "int8": [
+        {
+          "relative_rmse": 0.0017296879086643457,
+          "cosine": 0.999998152256012
+        },
+        {
+          "relative_rmse": 0.0074607497081160545,
+          "cosine": 0.9999723434448242
+        }
+      ],
+      "seconds_float": 0.09734739999998965,
+      "seconds_int8": 0.1384113479999769,
+      "float_bytes": 236165402,
+      "int8_bytes": 59412524,
+      "int8_sha256": "c1a4fcb9b3ca6fb7cde2ca8cced6a3f8b088ea5d5ba31f6ec0194d6fc0fe2e63",
+      "elapsed": 4.272790585999928,
+      "chain_seconds": 0.07898813599990717,
+      "chain_rmse": [
+        0.0066163865849375725,
+        0.022494006901979446
+      ]
+    },
+    "double5": {
+      "float": [
+        {
+          "relative_rmse": 1.4221828337213083e-07,
+          "cosine": 1.0000001192092896
+        },
+        {
+          "relative_rmse": 6.529237452923553e-07,
+          "cosine": 1.0
+        }
+      ],
+      "int8": [
+        {
+          "relative_rmse": 0.0020715645514428616,
+          "cosine": 0.9999980926513672
+        },
+        {
+          "relative_rmse": 0.011703495867550373,
+          "cosine": 0.9999316930770874
+        }
+      ],
+      "seconds_float": 0.08599995199995192,
+      "seconds_int8": 0.06986260399992261,
+      "float_bytes": 236165402,
+      "int8_bytes": 59412524,
+      "int8_sha256": "c07a9df9d90a1982a514382bcb6b088be5f553f9312bd02939ccd97c193a5e23",
+      "elapsed": 4.093731009999942,
+      "chain_seconds": 0.07047102100000302,
+      "chain_rmse": [
+        0.006301750894635916,
+        0.037679705768823624
+      ]
+    },
+    "double6": {
+      "float": [
+        {
+          "relative_rmse": 1.2667881321704044e-07,
+          "cosine": 1.0000001192092896
+        },
+        {
+          "relative_rmse": 8.124187047542364e-07,
+          "cosine": 0.9999999403953552
+        }
+      ],
+      "int8": [
+        {
+          "relative_rmse": 0.0017154902452602983,
+          "cosine": 0.9999988675117493
+        },
+        {
+          "relative_rmse": 0.012545508332550526,
+          "cosine": 0.9999216794967651
+        }
+      ],
+      "seconds_float": 0.08923595100009152,
+      "seconds_int8": 0.07496923500002595,
+      "float_bytes": 236165402,
+      "int8_bytes": 59412524,
+      "int8_sha256": "f390ab78937fa0cb623b654575f93f1fa161965123ade049ec1f379b20e122bf",
+      "elapsed": 4.53241040599994,
+      "chain_seconds": 0.07357155099998636,
+      "chain_rmse": [
+        0.007032652851194143,
+        0.0642930269241333
+      ]
+    },
+    "double7": {
+      "float": [
+        {
+          "relative_rmse": 1.4471906695234793e-07,
+          "cosine": 1.0000001192092896
+        },
+        {
+          "relative_rmse": 6.955901312721835e-07,
+          "cosine": 1.0
+        }
+      ],
+      "int8": [
+        {
+          "relative_rmse": 0.0017081362893804908,
+          "cosine": 0.9999988079071045
+        },
+        {
+          "relative_rmse": 0.011855635792016983,
+          "cosine": 0.9999309778213501
+        }
+      ],
+      "seconds_float": 0.0841631769999367,
+      "seconds_int8": 0.061520957999960046,
+      "float_bytes": 236165402,
+      "int8_bytes": 59412524,
+      "int8_sha256": "76a7f4f7401a0bb2236c06c60796c6e13d3b25d31d1eb24d18c61c490446ff02",
+      "elapsed": 4.03523880399996,
+      "chain_seconds": 0.05072153599996909,
+      "chain_rmse": [
+        0.006130855996161699,
+        0.08491292595863342
+      ]
+    },
+    "single0": {
+      "float": [
+        {
+          "relative_rmse": 2.419179168100527e-07,
+          "cosine": 1.0000001192092896
+        }
+      ],
+      "int8": [
+        {
+          "relative_rmse": 0.004721543285995722,
+          "cosine": 0.9999887943267822
+        }
+      ],
+      "seconds_float": 0.08095245899994552,
+      "seconds_int8": 0.06952128199998242,
+      "float_bytes": 98392920,
+      "int8_bytes": 24736044,
+      "int8_sha256": "6d3bbaa0c35c07269f41ce5f714c715aac9bc770384607a81552e4caa16d9845",
+      "elapsed": 2.382742551000092,
+      "chain_seconds": 0.07285573000001477,
+      "chain_rmse": [
+        0.05608954280614853
+      ]
+    },
+    "single1": {
+      "float": [
+        {
+          "relative_rmse": 2.449380929192557e-07,
+          "cosine": 1.0000001192092896
+        }
+      ],
+      "int8": [
+        {
+          "relative_rmse": 0.004783156793564558,
+          "cosine": 0.9999887943267822
+        }
+      ],
+      "seconds_float": 0.07557880500007741,
+      "seconds_int8": 0.07315503699999226,
+      "float_bytes": 98392920,
+      "int8_bytes": 24736044,
+      "int8_sha256": "f2d4f8439a0c4a19fbf78d75154904b0fb469ad2356855130e51d6f750a3732a",
+      "elapsed": 2.2511146800000006,
+      "chain_seconds": 0.07105254200007494,
+      "chain_rmse": [
+        0.05518167093396187
+      ]
+    },
+    "single2": {
+      "float": [
+        {
+          "relative_rmse": 6.507580110337585e-07,
+          "cosine": 1.0000001192092896
+        }
+      ],
+      "int8": [
+        {
+          "relative_rmse": 0.005197182297706604,
+          "cosine": 0.999986469745636
+        }
+      ],
+      "seconds_float": 0.0872194580000496,
+      "seconds_int8": 0.07162526100000832,
+      "float_bytes": 98392920,
+      "int8_bytes": 24736044,
+      "int8_sha256": "e98cfa72631b604143c8b6d79b8f670e8b985ce292c0e0b718e22097eb5b8f66",
+      "elapsed": 2.661318710000046,
+      "chain_seconds": 0.1056908470000053,
+      "chain_rmse": [
+        0.05955645442008972
+      ]
+    },
+    "single3": {
+      "float": [
+        {
+          "relative_rmse": 2.6342297587689245e-07,
+          "cosine": 1.0
+        }
+      ],
+      "int8": [
+        {
+          "relative_rmse": 0.0035537967924028635,
+          "cosine": 0.9999936819076538
+        }
+      ],
+      "seconds_float": 0.08843041300008281,
+      "seconds_int8": 0.08912848900001791,
+      "float_bytes": 98392920,
+      "int8_bytes": 24736044,
+      "int8_sha256": "efce1b7e5a2a5f6a361cd1956eda6c6fb0a28efbc0c3392fb06103f6f020656f",
+      "elapsed": 2.6071658229999457,
+      "chain_seconds": 0.10535578499991516,
+      "chain_rmse": [
+        0.05821603536605835
+      ]
+    },
+    "single4": {
+      "float": [
+        {
+          "relative_rmse": 3.2775284353192546e-07,
+          "cosine": 0.9999998807907104
+        }
+      ],
+      "int8": [
+        {
+          "relative_rmse": 0.0046466439962387085,
+          "cosine": 0.9999890327453613
+        }
+      ],
+      "seconds_float": 0.08167509600002631,
+      "seconds_int8": 0.061491146999969715,
+      "float_bytes": 98392920,
+      "int8_bytes": 24736044,
+      "int8_sha256": "79098ff4d1c090406f0015321131dc8d8d9497b815ffed71d51330cd6e0cf7e6",
+      "elapsed": 2.3719009870000036,
+      "chain_seconds": 0.05111707900005058,
+      "chain_rmse": [
+        0.06646943092346191
+      ]
+    },
+    "single5": {
+      "float": [
+        {
+          "relative_rmse": 2.3800481585567468e-07,
+          "cosine": 1.0
+        }
+      ],
+      "int8": [
+        {
+          "relative_rmse": 0.004732489585876465,
+          "cosine": 0.9999893307685852
+        }
+      ],
+      "seconds_float": 0.07836480900004972,
+      "seconds_int8": 0.05149794800001928,
+      "float_bytes": 98392920,
+      "int8_bytes": 24736044,
+      "int8_sha256": "4101fcef56b43a851ddfd70602ba0e95292d090781a18886381dfdc3225cad95",
+      "elapsed": 2.2071791139999277,
+      "chain_seconds": 0.050986891999968975,
+      "chain_rmse": [
+        0.06350672245025635
+      ]
+    },
+    "single6": {
+      "float": [
+        {
+          "relative_rmse": 3.807473376582493e-07,
+          "cosine": 0.9999998807907104
+        }
+      ],
+      "int8": [
+        {
+          "relative_rmse": 0.005868922453373671,
+          "cosine": 0.9999831318855286
+        }
+      ],
+      "seconds_float": 0.08059265199995025,
+      "seconds_int8": 0.058730296000021553,
+      "float_bytes": 98392920,
+      "int8_bytes": 24736044,
+      "int8_sha256": "4d209ae15a15cbfad292aa7a5472c09e723c8399680d0db240d4ea5d176cb056",
+      "elapsed": 2.281035355999961,
+      "chain_seconds": 0.06448507900006462,
+      "chain_rmse": [
+        0.06573234498500824
+      ]
+    },
+    "single7": {
+      "float": [
+        {
+          "relative_rmse": 3.2283270456900937e-07,
+          "cosine": 0.9999999403953552
+        }
+      ],
+      "int8": [
+        {
+          "relative_rmse": 0.00605549244210124,
+          "cosine": 0.9999817609786987
+        }
+      ],
+      "seconds_float": 0.08025376500006587,
+      "seconds_int8": 0.06931007399998634,
+      "float_bytes": 98392920,
+      "int8_bytes": 24736044,
+      "int8_sha256": "1c9ace9d9c44a380df75baa3d11ab08373c1a38e0b1b8e421284884bff07f004",
+      "elapsed": 2.3525057370000013,
+      "chain_seconds": 0.06381440000006933,
+      "chain_rmse": [
+        0.07297971844673157
+      ]
+    },
+    "single8": {
+      "float": [
+        {
+          "relative_rmse": 3.7771087590954266e-07,
+          "cosine": 1.0
+        }
+      ],
+      "int8": [
+        {
+          "relative_rmse": 0.006372993346303701,
+          "cosine": 0.999979555606842
+        }
+      ],
+      "seconds_float": 0.08237284999995609,
+      "seconds_int8": 0.060791462999986834,
+      "float_bytes": 98392920,
+      "int8_bytes": 24736044,
+      "int8_sha256": "b12a64360956a44bbc50abb9755cb18959235d04452b68bd1f381256e88c9257",
+      "elapsed": 2.323577537999995,
+      "chain_seconds": 0.11358084999994844,
+      "chain_rmse": [
+        0.09097065776586533
+      ]
+    },
+    "single9": {
+      "float": [
+        {
+          "relative_rmse": 2.9771757681373856e-07,
+          "cosine": 1.0
+        }
+      ],
+      "int8": [
+        {
+          "relative_rmse": 0.004808384925127029,
+          "cosine": 0.9999879598617554
+        }
+      ],
+      "seconds_float": 0.0851620500000081,
+      "seconds_int8": 0.10312767100003839,
+      "float_bytes": 98392920,
+      "int8_bytes": 24736044,
+      "int8_sha256": "d86c4fea5f35b9aed8d817eb2a6871e2b5a5a5724af72b42fa6e41174edcbfc0",
+      "elapsed": 2.4330507930000067,
+      "chain_seconds": 0.0701084779999519,
+      "chain_rmse": [
+        0.09466801583766937
+      ]
+    },
+    "single10": {
+      "float": [
+        {
+          "relative_rmse": 4.823485824090312e-07,
+          "cosine": 1.0
+        }
+      ],
+      "int8": [
+        {
+          "relative_rmse": 0.006802367977797985,
+          "cosine": 0.9999774098396301
+        }
+      ],
+      "seconds_float": 0.07975715199995648,
+      "seconds_int8": 0.06940253699997356,
+      "float_bytes": 98392920,
+      "int8_bytes": 24736044,
+      "int8_sha256": "2d9e3882a0bd9f71b90a08d079f04e8b5b48c24b18fa01718e672112177f6901",
+      "elapsed": 2.5216691069999797,
+      "chain_seconds": 0.06568448100006208,
+      "chain_rmse": [
+        0.1208874061703682
+      ]
+    },
+    "single11": {
+      "float": [
+        {
+          "relative_rmse": 3.981448060130788e-07,
+          "cosine": 1.0000001192092896
+        }
+      ],
+      "int8": [
+        {
+          "relative_rmse": 0.007861819118261337,
+          "cosine": 0.9999690055847168
+        }
+      ],
+      "seconds_float": 0.0822277979999626,
+      "seconds_int8": 0.0675392659999261,
+      "float_bytes": 98392920,
+      "int8_bytes": 24736044,
+      "int8_sha256": "178d1f1ae2e7ff5bd39c6ecc08ef0832e5bc23a49aed4f0451e9e8e0e013640b",
+      "elapsed": 2.3819158469999593,
+      "chain_seconds": 0.0949186440000176,
+      "chain_rmse": [
+        0.13481669127941132
+      ]
+    },
+    "single12": {
+      "float": [
+        {
+          "relative_rmse": 5.335536457096168e-07,
+          "cosine": 0.9999998807907104
+        }
+      ],
+      "int8": [
+        {
+          "relative_rmse": 0.014307481236755848,
+          "cosine": 0.9998994469642639
+        }
+      ],
+      "seconds_float": 0.08153746599998613,
+      "seconds_int8": 0.047262125999964155,
+      "float_bytes": 98392920,
+      "int8_bytes": 24736044,
+      "int8_sha256": "78a4d9d2da37dbb8498886d7212e69e66585d5070e0bd6816a7b3319ea6256d6",
+      "elapsed": 2.1098529240000516,
+      "chain_seconds": 0.07582727900000918,
+      "chain_rmse": [
+        0.1663842499256134
+      ]
+    },
+    "single13": {
+      "float": [
+        {
+          "relative_rmse": 2.0885627805000695e-07,
+          "cosine": 1.0000001192092896
+        }
+      ],
+      "int8": [
+        {
+          "relative_rmse": 0.005422582384198904,
+          "cosine": 0.9999855756759644
+        }
+      ],
+      "seconds_float": 0.08052472800000032,
+      "seconds_int8": 0.06878323000000819,
+      "float_bytes": 98392920,
+      "int8_bytes": 24736044,
+      "int8_sha256": "1c25dd80d0dd273c26ec441593d4ca16dcdca45a02a504337de52a092909ec2e",
+      "elapsed": 2.510736493999957,
+      "chain_seconds": 0.061971114000016314,
+      "chain_rmse": [
+        0.17101392149925232
+      ]
+    },
+    "single14": {
+      "float": [
+        {
+          "relative_rmse": 1.7428328646929003e-07,
+          "cosine": 1.0000001192092896
+        }
+      ],
+      "int8": [
+        {
+          "relative_rmse": 0.0042806388810276985,
+          "cosine": 0.9999909996986389
+        }
+      ],
+      "seconds_float": 0.09371271200006959,
+      "seconds_int8": 0.06705248800005847,
+      "float_bytes": 98392920,
+      "int8_bytes": 24736044,
+      "int8_sha256": "7e3718e54e7676bb860c0f0ac54e64639015572fc52c8f97182da73f04765215",
+      "elapsed": 2.425106000000028,
+      "chain_seconds": 0.10603149199994277,
+      "chain_rmse": [
+        0.16534702479839325
+      ]
+    },
+    "single15": {
+      "float": [
+        {
+          "relative_rmse": 8.746411594984238e-08,
+          "cosine": 0.9999999403953552
+        }
+      ],
+      "int8": [
+        {
+          "relative_rmse": 0.0013131232699379325,
+          "cosine": 0.9999991655349731
+        }
+      ],
+      "seconds_float": 0.09519459600005575,
+      "seconds_int8": 0.061492967999924986,
+      "float_bytes": 98392920,
+      "int8_bytes": 24736044,
+      "int8_sha256": "01194359d2be10f034f76055e2f897ad3f19dc233e494b4328587b08c7af3b01",
+      "elapsed": 2.3536062319999473,
+      "chain_seconds": 0.06992828999989342,
+      "chain_rmse": [
+        0.156079962849617
+      ]
+    },
+    "final": {
+      "float": [
+        {
+          "relative_rmse": 2.801795346840663e-07,
+          "cosine": 1.0000001192092896
+        }
+      ],
+      "int8": [
+        {
+          "relative_rmse": 0.006071172654628754,
+          "cosine": 0.9999815821647644
+        }
+      ],
+      "seconds_float": 0.0014691439999978684,
+      "seconds_int8": 0.0016937500000722139,
+      "float_bytes": 15344397,
+      "int8_bytes": 3870589,
+      "int8_sha256": "39cc51c25090cf3c52ac824ef125a1bcb510dbae12f6cd7cfbee3ec491fb33c3",
+      "elapsed": 0.2596983820000105,
+      "chain_seconds": 0.0124561119999953,
+      "chain_rmse": [
+        0.05016358941793442
+      ]
+    }
+  },
+  "int8_bytes": 973891661,
+  "float_bytes": 3872526013,
+  "max_local_relative_rmse": 0.014307481236755848,
+  "max_intermediate_chain_relative_rmse": 0.17101392149925232,
+  "final_chain_relative_rmse": 0.05016358941793442,
+  "privacy": "kernel /proc/net/dev only loopback, empty IPv4 route table, IPv6 loopback routes only; Python socket audit blocks socket activity; ORT telemetry explicitly disabled before inference. No actual user photos.",
+  "decision": "HOLD generative release; cumulative numerical error 5.02% final head and 17.1% highest intermediate, full image and device not validated. Next test mixed precision and full-resolution multi-step sampling, then native integration."
+}

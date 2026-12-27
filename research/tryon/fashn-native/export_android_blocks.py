@@ -8,15 +8,26 @@ import os,sys,types,pathlib,time,hashlib,json,gc,argparse
 os.environ['HF_HUB_OFFLINE']='1'
 os.environ['TRANSFORMERS_OFFLINE']='1'
 def audit(e,a):
- if e in {'socket.connect','socket.getaddrinfo','socket.gethostbyname','socket.bind'}: raise PermissionError('Network disabled for model processing')
+ if e.startswith('socket.'): raise PermissionError('Network disabled for model processing')
 sys.addaudithook(audit)
 # Python socket audit hooks do not cover native runtime network calls. Fail
 # closed before importing ORT or Torch if any non-loopback interface exists.
 # Use an independently network-isolated environment; never relax this check
 # to run against personal photos or to work around an execution review.
-interfaces=pathlib.Path('/sys/class/net')
-if not interfaces.is_dir() or set(p.name for p in interfaces.iterdir())!={'lo'}:
- raise SystemExit('Offline network namespace required (loopback only); no model conversion started.')
+# /sys is not always mounted in a restricted container. Verify the same
+# loopback-only condition from kernel procfs, and require no IPv4 routes
+# or non-loopback IPv6 routes; missing/unreadable evidence fails closed.
+def kernel_isolated():
+ try:
+  interfaces={line.split(':',1)[0].strip() for line in pathlib.Path('/proc/net/dev').read_text().splitlines()[2:] if ':' in line}
+  routes4=pathlib.Path('/proc/net/route').read_text().splitlines()[1:]
+  routes6=pathlib.Path('/proc/net/ipv6_route').read_text().splitlines()
+  sysnet=pathlib.Path('/sys/class/net')
+  return interfaces=={'lo'} and not any(l.strip() for l in routes4) and all(l.split()[-1]=='lo' for l in routes6 if l.strip()) and (not sysnet.is_dir() or {p.name for p in sysnet.iterdir()}=={'lo'})
+ except (OSError,ValueError,IndexError):return False
+if not kernel_isolated():
+ raise SystemExit('Offline network namespace required (loopback only, no external routes); no model conversion started.')
+print('Verified kernel network isolation (loopback only, no external routes)',flush=True)
 import torch, numpy as np, onnx, onnxruntime as ort
 ort.disable_telemetry_events()
 from onnx import numpy_helper, helper
