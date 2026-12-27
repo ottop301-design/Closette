@@ -6,10 +6,14 @@ android {
         applicationId 'de.closette.app'
         minSdk 26
         targetSdk 34
-        versionCode 192
-        versionName '1.9.2'
+        versionCode 200
+        versionName '1.10.0-beta'
     }
     sourceSets { main { assets.srcDirs = ['../../web'] } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
-dependencies { implementation 'androidx.core:core:1.13.1' }
+dependencies {
+    implementation 'androidx.core:core:1.13.1'
+    implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.22.0'
+    testImplementation 'junit:junit:4.13.2'
+}

@@ -40,3 +40,19 @@ test("rear registration uses the measured rear silhouette and front pose, not fr
  assert(Math.abs(t.s[0]-315)<35);assert(t.s[1]>200);assert(result[27][1]>560);
  assert.equal(d.transferredPose({pose,rect:[a.l,a.t,a.r,a.b],quality:.4},b,w,h),null)
 });
+test("local fold filter reduces luminance ripple without changing alpha or coloured logo",()=>{
+ const width=128,height=128,data=new Uint8ClampedArray(width*height*4);
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+  const i=y*width+x,c=120+24*Math.sin(x*.25)+15*Math.sin(y*.35);
+  data.set(x>45&&x<80&&y>50&&y<75?[250,20,20,255]:[c,c,c,x<3?0:255],4*i)
+ }
+ const before=data.slice(),canvas={width,height,getContext:()=>({getImageData:()=>({data}),putImageData:()=>{}})};
+ ctx.ClosettePhotoFit.soften(canvas);
+ let old=0,now=0;
+ for(let i=0;i<width*height;i++){
+  assert.equal(data[i*4+3],before[i*4+3]);
+  if(before[i*4]===250){assert.ok(data[i*4]-data[i*4+1]>200);continue}
+  old+=Math.abs(before[i*4]-120);now+=Math.abs(data[i*4]-120);
+ }
+ assert.ok(now<old*.9);
+});

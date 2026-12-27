@@ -162,14 +162,96 @@ function refine(mask,p,skin,pixels,w,h){
  }
  return alpha
 }
+// Join only narrow gaps inside the predicted fabric when source pixels
+// match both sides. A real hole between legs or an open jacket usually
+// contains background/skin with a different color: leave that untouched.
+function repairInstanceSeams(mask,pixels,w,h){
+ const result=mask.slice(),limit=Math.max(2,Math.min(22,Math.round(Math.min(w,h)*.030)));
+ function line(start,step,length){
+  let x=0;while(x<length){while(x<length&&!mask[start+x*step])x++;while(x<length&&mask[start+x*step])x++;const a=x;while(x<length&&!mask[start+x*step])x++;
+   const gap=x-a;if(a===0||x===length||gap===0||gap>limit)continue;
+   const lo=(start+(a-1)*step)*4,hi=(start+x*step)*4;let good=0;
+   for(let j=a;j<x;j++){const k=(start+j*step)*4,t=(j-a+1)/(gap+1);let diff=0;for(let c=0;c<3;c++)diff+=Math.abs(pixels[k+c]-(pixels[lo+c]*(1-t)+pixels[hi+c]*t));
+    if(diff/3<=32&&pixels[k+3]>100)good++}
+   if(good/gap>=.84)for(let j=a;j<x;j++)result[start+j*step]=1;
+  }
+ }
+ for(let y=0;y<h;y++)line(y*w,1,w);for(let x=0;x<w;x++)line(x,w,h);
+ mask.set(result);
+}
 async function segment(canvas,seed,bounds=null,category="",options={}){
  const w=canvas.width,h=canvas.height,sx=clamp(Math.round(seed[0]*(w-1)),0,w-1),sy=clamp(Math.round(seed[1]*(h-1)),0,h-1),N=w*h;
  let rect=bounds?[clamp(Math.floor(bounds[0][0]*w),0,w-1),clamp(Math.floor(bounds[0][1]*h),0,h-1),clamp(Math.ceil(bounds[1][0]*w),1,w),clamp(Math.ceil(bounds[1][1]*h),1,h)]:null;
  if(rect&&(sx<rect[0]||sx>=rect[2]||sy<rect[1]||sy>=rect[3]))throw Error("Tippe innerhalb des markierten Bereichs auf die Kleidung.");
  const pixels=canvas.getContext("2d",{willReadFrequently:true}).getImageData(0,0,w,h).data;
+ // Native clothing instances work on laid-out and worn garments.
+ // Prefer the clicked garment rather than extracting the entire person.
+ if(!options.semanticLabel&&globalThis.ClosetteInstanceScan?.available()){
+  try{
+   const instances=await ClosetteInstanceScan.request(options.sourcePhoto||canvas.toDataURL("image/jpeg",.92));
+   const result=ClosetteInstanceScan.select(instances,w,h,seed,bounds,category,{strict:!!options.strictCategory});
+   if(result){
+    if(!options.flat&&globalThis.ClosetteSemanticScan?.available()){
+     try{
+      const map=options.semanticMap||await ClosetteSemanticScan.request(options.sourcePhoto||canvas.toDataURL("image/jpeg",.92)),ids=ClosetteSemanticScan.scaled(map,w,h),expected=ClosetteSemanticScan.categoryLabels(result.category);
+      const chosen=ClosetteInstanceScan.separateLayers(result.mask,ids,w,h,seed,ClosetteSemanticScan.categoryLabels(category),options.strictCategory);
+      if(chosen<0)throw Error("Tippe auf die gewählte Kategorie oder ändere sie.");
+      if(chosen>0){
+       if(!expected.includes(chosen))result.category=({3:"T-Shirt",5:"Rock",6:"Lange Hose"})[chosen];
+       result.warning="Andere Kleidung wurde entfernt. Bitte Bund und verdeckte Stellen prüfen.";
+      }
+      let total=0,agree=0;for(let i=0;i<N;i++)if(result.mask[i]){total++;if(expected.includes(ids[i]))agree++}
+      // Semantic parsing is complementary: only use it if the two models
+      // actually agree, and remove confidently exposed skin/hair and other garments.
+      if(total&&agree/total>.62){
+       for(let i=0;i<N;i++)if(result.mask[i]&&[1,2,12,13,14,16].includes(ids[i]))result.mask[i]=0;
+       // Recover missed sleeves or trouser fragments only when the semantic
+       // piece agrees closely and is not an outer layer over another shirt.
+       if(!result.kind.endsWith("_outwear")){
+        try{const sem=ClosetteSemanticScan.select(map,w,h,seed,bounds,result.category,{strict:true});let n=0,o=0;for(let i=0;i<N;i++)if(sem.mask[i]){n++;if(result.mask[i])o++}
+         if(n>0&&o>=n*.73&&o>=total*.75&&n<=total*1.35)for(let i=0;i<N;i++)if(sem.mask[i])result.mask[i]=1;
+        }catch{}
+       }
+      }
+     }catch(e){if(e.message?.startsWith("Tippe"))throw e;console.warn("Closette semantic refinement",e)}
+    }
+    if(options.flat)repairInstanceSeams(result.mask,pixels,w,h);
+    result.alpha=refine(result.mask,null,null,pixels,w,h);return result;
+   }
+  }catch(e){if(e.message?.startsWith("Tippe"))throw e;console.warn("Closette instance scan",e)}
+ }
+ // Prefer actual learned semantic garment classes for worn clothes. This
+ // removes unrelated clothing and skin even when they share the same color.
+ // The interactive model may isolate an outer layer, but can never add skin
+ // or a different semantic garment to the semantic result.
+ if(!options.flat&&globalThis.ClosetteSemanticScan?.available()&&(!options.strictCategory||ClosetteSemanticScan.categoryLabels(category).length)){
+  try{const map=options.semanticMap||await ClosetteSemanticScan.request(options.sourcePhoto||canvas.toDataURL("image/jpeg",.92));
+  const result=ClosetteSemanticScan.select(map,w,h,seed,bounds,category,{strict:!!options.strictCategory,label:options.semanticLabel??null});
+  if(result.label===3&&!options.semanticLabel&&/jacke|blazer|mantel|strickjacke|weste/i.test(category)){
+   try{
+    const ts=await touch(canvas,seed,rect),sx0=Math.round(seed[0]*(w-1)),sy0=Math.round(seed[1]*(h-1));
+    const comp=component(ts,w,h,sx0,sy0,rect,.50);
+    if(comp){
+     let overlap=0,total=0;for(let i=0;i<N;i++){total+=result.mask[i];if(result.mask[i]&&comp.mask[i])overlap++}
+     // Confident partial object only. Never remove most of an outer layer
+     // because the interactive model merely selected a logo or a sleeve.
+     if(overlap>=total*.42&&overlap<=total*.90&&overlap>=comp.count*.83){
+      for(let i=0;i<N;i++)result.mask[i]&=comp.mask[i];
+      result.warning="KI hat die sichtbare äußere Schicht eingegrenzt. Bitte beide Ärmel und offene Kanten prüfen.";
+     }
+    }
+   }catch{}
+  }
+  result.alpha=refine(result.mask,null,null,pixels,w,h);
+  return result;
+  }catch(e){if(options.semanticLabel)throw e;console.warn("Closette native semantic scan",e)}
+ }
  let ts=null,sp=null,skin=null,landmarks=options.landmarks||null;
  // Interactive segmentation works on floor photos as well as people.
  try{ts=await touch(canvas,seed,rect)}catch(e){console.warn("Closette object AI",e)}
+ if(!options.flat&&!landmarks&&options.sourcePhoto&&globalThis.ClosetteGarmentFit){
+  try{landmarks=await ClosetteGarmentFit.scanPose(options.sourcePhoto,seed)}catch{}
+ }
  if(!options.flat)try{const sem=await semantic(canvas);sp=sem.p;skin=sem.skin}catch(e){console.warn("Closette semantic AI",e)}
  if(!ts&&!sp)throw Error("KI konnte nicht starten. Bitte versuche es erneut oder zeichne die Kontur.");
  const semComp=sp?component(sp,w,h,sx,sy,rect,.40):null,touchComp=ts?component(ts,w,h,sx,sy,rect,.48):null;

@@ -30,10 +30,11 @@ import java.util.zip.ZipEntry;
 public final class MainActivity extends Activity {
     private static final String HOME="https://closette.local/index.html";
     private static final String BASE="https://raw.githubusercontent.com/ottop301-design/Closette/main/updates/";
-    private static final String BUNDLED="1.9.2";
+    private static final String BUNDLED="1.10.0";
     private static final int CAPTURE=120, PICK=121, EXPORT=122;
     private static final int LIMIT=24*1024*1024;
     private WebView web;
+    private de.closette.app.lab.StudioTryOn studioTryOn;
     private ValueCallback<Uri[]> chooser;
     private Uri cameraUri;
     private File cameraFile;
@@ -46,6 +47,7 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
         restoreActive();
+        try{studioTryOn=new de.closette.app.lab.StudioTryOn(new File(getNoBackupFilesDir(),"closette-ai-lab"),(token,message,image,cached,elapsed)->runOnUiThread(()->{if(web!=null)web.evaluateJavascript("window.closetteStudioResult&&window.closetteStudioResult("+JSONObject.quote(token)+","+JSONObject.quote(message)+","+(image==null?"null":JSONObject.quote(image))+","+cached+","+elapsed+")",null);}));}catch(IOException ignored){}
         web=new WebView(this);
         web.setBackgroundColor(0xfff6f5f2);
         // Keep the synthetic HTTPS origin stable across updates so IndexedDB remains intact.
@@ -164,6 +166,26 @@ public final class MainActivity extends Activity {
     private static String hex(byte[] b){StringBuilder s=new StringBuilder();for(byte v:b)s.append(String.format(Locale.ROOT,"%02x",v&0xff));return s.toString();}
     private class UpdateBridge{
         @JavascriptInterface public String getVersion(){return version;}
+        @JavascriptInterface public String getNativeVersion(){try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception e){return BUNDLED;}}
+        @JavascriptInterface public int getTryOnModelCount(){return studioTryOn==null?0:studioTryOn.count();}
+        @JavascriptInterface public boolean renderTryOn(String token,String person,String garment,String view,String category){return studioTryOn!=null&&studioTryOn.submit(token,person,garment,view,category);}
+        @JavascriptInterface public void cancelTryOn(boolean clearPerson){if(studioTryOn!=null)studioTryOn.cancel(clearPerson);}
+        @JavascriptInterface public boolean garmentParserReady(){return studioTryOn!=null&&studioTryOn.scanAvailable();}
+        @JavascriptInterface public boolean scanGarmentMap(String token,String photo){
+            return studioTryOn!=null&&studioTryOn.submitScan(token,photo,(id,message,labels,w,h,elapsed)->runOnUiThread(()->{
+                if(web!=null)web.evaluateJavascript("window.closetteScanResult&&window.closetteScanResult("+JSONObject.quote(id)+","+JSONObject.quote(message)+","+(labels==null?"null":JSONObject.quote(labels))+","+w+","+h+","+elapsed+")",null);
+            }));
+        }
+
+        @JavascriptInterface public boolean garmentInstancesReady(){return studioTryOn!=null&&studioTryOn.instanceAvailable();}
+        @JavascriptInterface public boolean scanGarmentInstances(String token,String photo){
+            return studioTryOn!=null&&studioTryOn.submitInstances(token,photo,(id,message,labels,w,h,elapsed)->runOnUiThread(()->{
+                if(web!=null)web.evaluateJavascript("window.closetteInstanceResult&&window.closetteInstanceResult("+JSONObject.quote(id)+","+JSONObject.quote(message)+","+(labels==null?"null":JSONObject.quote(labels))+","+w+","+h+","+elapsed+")",null);
+            }));
+        }
+        @JavascriptInterface public void openAiLab(){
+            runOnUiThread(()->{if(!isFinishing()){if(studioTryOn!=null)studioTryOn.cancel(true);startActivity(new Intent(MainActivity.this,de.closette.app.lab.AiLabActivity.class));}});
+        }
         @JavascriptInterface public void exportBackup(String backup){
             if(backup==null||backup.length()>50*1024*1024){status("Sicherung ist zu groß",false);return;}
             runOnUiThread(()->{
@@ -225,5 +247,6 @@ public final class MainActivity extends Activity {
         finally{checking=false;}
     }
     @Override public void onBackPressed(){if(web!=null&&web.canGoBack())web.goBack();else super.onBackPressed();}
-    @Override protected void onDestroy(){finishChoice(null);if(web!=null){web.removeJavascriptInterface("NativeUpdate");web.destroy();web=null;}executor.shutdown();super.onDestroy();}
+    @Override protected void onResume(){super.onResume();if(web!=null)web.evaluateJavascript("window.closetteNativeResume&&window.closetteNativeResume()",null);}
+    @Override protected void onDestroy(){if(studioTryOn!=null)studioTryOn.close();finishChoice(null);if(web!=null){web.removeJavascriptInterface("NativeUpdate");web.destroy();web=null;}executor.shutdown();super.onDestroy();}
 }
