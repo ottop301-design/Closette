@@ -1,0 +1,107 @@
+{
+  "model": "FASHN VTON 1.5",
+  "device": "desktop CPU, not Android",
+  "synthetic_fixtures_only": true,
+  "release": "HOLD",
+  "regressions": {
+    "js_pass": 110,
+    "python_pass": 15
+  },
+  "runs": [
+    {
+      "run": "fashn-native-10",
+      "configuration": {
+        "resolution": [
+          864,
+          576
+        ],
+        "steps": 10,
+        "guidance": 1.5,
+        "cfg_steps": 5,
+        "compact_reference": true,
+        "person_tokens": 896,
+        "garment_tokens": 1074,
+        "seconds": 249.71,
+        "outside_mask_pixels_identical": true
+      },
+      "semantic_check": {
+        "passed": false,
+        "failures": [
+          "generated waistband misplaced"
+        ],
+        "leg_coverage_ratio": 0.9489,
+        "waist_shift_ratio": 0.1016,
+        "reference_lab": [
+          40.38999938964844,
+          1.0,
+          -4.0
+        ],
+        "candidate_lab": [
+          26.270000457763672,
+          1.0,
+          -3.0
+        ],
+        "delta_e76": 14.15,
+        "color_gate_pass": true,
+        "reference_chroma_span": 3.61,
+        "candidate_chroma_span": 4.24,
+        "color_patch_gate_pass": true,
+        "manual_visual_review_required": true
+      },
+      "visual_review": "FAIL",
+      "visual_notes": "Full native image grid, compact reference context, missing waistband in result"
+    },
+    {
+      "run": "fashn-native-waist",
+      "configuration": {
+        "resolution": [
+          864,
+          576
+        ],
+        "category": "bottoms",
+        "waist_hint": true,
+        "steps": 10,
+        "guidance": 1.5,
+        "cfg_steps": 5,
+        "compact_reference": true,
+        "person_tokens": 896,
+        "garment_tokens": 1074,
+        "seconds": 296.72,
+        "outside_mask_pixels_identical": true
+      },
+      "semantic_check": {
+        "passed": false,
+        "failures": [
+          "invented fabric color patches"
+        ],
+        "leg_coverage_ratio": 0.9494,
+        "waist_shift_ratio": 0.0,
+        "reference_lab": [
+          40.38999938964844,
+          1.0,
+          -4.0
+        ],
+        "candidate_lab": [
+          18.040000915527344,
+          3.0,
+          -11.0
+        ],
+        "delta_e76": 23.51,
+        "color_gate_pass": true,
+        "reference_chroma_span": 3.61,
+        "candidate_chroma_span": 19.7,
+        "color_patch_gate_pass": false,
+        "manual_visual_review_required": true
+      },
+      "visual_review": "FAIL",
+      "visual_notes": "Waist conditioning cue restores waist; invented chromatic patches remain"
+    }
+  ],
+  "aborted_native_trial": {
+    "steps_completed": 1,
+    "step_seconds": 79.16,
+    "reason": "CPU runtime impractical, no final image"
+  },
+  "phone_verified": false,
+  "apk_or_ota_published": false
+}
