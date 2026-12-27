@@ -41,6 +41,20 @@ def repair_allowed(report):
             and raw.get("leg_coverage_ratio",0)>=.86
             and steps[0].get("original_protected_pixels_identical") is True)
 
+def sweatshirt_repair_allowed(report):
+    steps=report.get("steps",[])
+    if not steps:return False
+    last=steps[-1];a=last.get("assessment",{});f=a.get("regular_fit",{});h=f.get("hem",{})
+    failures=set(a.get("failures",[]))
+    hem_failures={"regular top does not cover lower torso to waist","regular lower torso has missing or invented fabric color"}
+    forearms=f.get("forearm_coverage",[])
+    return (last.get("original_protected_pixels_identical") is True
+            and bool(failures&hem_failures) and failures<=hem_failures|{"invented fabric color patches","large reference color mismatch"}
+            and h.get("passed") is False and h.get("lower_torso_reference_color_fraction",1)<.84
+            and .90<=f.get("central_torso_width_ratio",0)<=1.24
+            and len(forearms)==2 and min(forearms)>=.86)
+
+
 def selected(out,report,require_fit=False):
     if not report.get("selected_stage"):return None
     step=next((x for x in report.get("steps",[]) if x.get("stage")==report["selected_stage"]),None)
@@ -77,6 +91,26 @@ def execute(a,run=run_child):
                 result=json.loads((post2/"refinement.json").read_text())
                 report["stages"].append({"category":kind,"phase":"localized-repair","refinement":result})
                 output=selected(post2,result)
+            if output is None and kind=="Pullover" and sweatshirt_repair_allowed(result):
+                prior_stage=result["steps"][-1]["stage"]
+                prior=post/(prior_stage+".png");prior_lab=post/(prior_stage+"-labels.npy")
+                if prior.is_file() and prior_lab.is_file():
+                    repair=a.out/(key+"-hem-repair");post2=a.out/(key+"-hem-repair-refined")
+                    run(probe_command(a,base,labels,garment,category,repair,[*spec["repair_args"],
+                        "--sweatshirt-hem-prior",prior,"--sweatshirt-hem-labels",prior_lab]))
+                    run(refine_command(a,base,labels,repair/"tops.png",garment,kind,post2))
+                    result=json.loads((post2/"refinement.json").read_text())
+                    report["stages"].append({"category":kind,"phase":"reference-seeded-hem-repair","refinement":result})
+                    output=selected(post2,result,require_fit=True)
+                    if output is not None:
+                        finish=a.out/(key+"-hem-finished")
+                        run(_command("finish_fit.py","--parser",a.parser,"--original",base,"--base-labels",labels,
+                            "--garment",garment,"--candidate",output[0],"--candidate-labels",output[1],"--pose",a.pose,
+                            "--out",finish,"--category",kind,"--repair-continuity"))
+                        review=json.loads((finish/"finish.json").read_text())
+                        report["stages"].append({"category":kind,"phase":"repair-continuity","refinement":review})
+                        pp,ll=finish/"selected.png",finish/"selected-labels.npy"
+                        output=(pp,ll) if review.get("selected") and review.get("final_assessment",{}).get("passed") and pp.is_file() and ll.is_file() else None
             if output is None:
                 report.update(status="rejected",reason=f"{kind} did not pass automatic gates")
                 break

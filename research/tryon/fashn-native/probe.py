@@ -34,6 +34,7 @@ def main():
     ap.add_argument("--regular-tee-fit",action="store_true",help="Standing same-category regular fit envelope, not physical size estimation")
     ap.add_argument("--sweatshirt-hem-prior",type=Path,help="Local learned sweatshirt candidate with lower torso defect")
     ap.add_argument("--sweatshirt-hem-labels",type=Path,help="Actual parser labels for prior sweatshirt")
+    ap.add_argument("--reference-hem-seed-time",type=float,default=0,help="Experimental localized noised reference hem seed, t in [.35,.75]; not full-noise generation")
     ap.add_argument("--regular-long-sleeve-fit",action="store_true",help="Standing regular long-sleeve sweatshirt envelope")
     ap.add_argument("--upper-focus",action="store_true",help="Focus native learned resolution on actual upper body; preserve full frame at output")
     ap.add_argument("--neutral-fit-cue",action="store_true",help="Tone-normalize real existing shirt shape for conditioning only")
@@ -51,6 +52,7 @@ def main():
     if (args.regular_tee_fit or args.regular_long_sleeve_fit or args.upper_focus or args.neutral_fit_cue) and (args.category!="tops" or args.repair_prior):ap.error("regular fit and upper focus are same-category tee experiments only")
     if bool(args.sweatshirt_hem_prior)!=bool(args.sweatshirt_hem_labels):ap.error("provide both sweatshirt hem prior and labels")
     if args.sweatshirt_hem_prior and not (args.regular_long_sleeve_fit and args.upper_focus):ap.error("hem repair requires focused long-sleeve fit")
+    if args.reference_hem_seed_time and (not args.sweatshirt_hem_prior or not .35<=args.reference_hem_seed_time<=.75):ap.error("reference hem seed requires localized sweatshirt repair and t in [.35,.75]")
     if args.regular_tee_fit and args.regular_long_sleeve_fit:ap.error("select either short or long sleeve fit")
     if args.neutral_fit_cue and not (args.regular_tee_fit or args.regular_long_sleeve_fit):ap.error("neutral-fit-cue requires regular fit")
     if args.bounded_top_context and args.category!="tops":ap.error("bounded top context only applies to same-category short-sleeve tops")
@@ -131,12 +133,16 @@ def main():
         ca,mask,repair_report=prepare_waist_repair(base,prior,lab,prior_labels,mask,protected,args.repair_cue)
         base=prior
         print("repair region",repair_report,flush=True)
-    hem_repair_report=None
+    hem_repair_report=None;seed_report=None
     if args.sweatshirt_hem_prior:
         from fit_context import prepare_sweatshirt_hem_repair
         prior=np.asarray(Image.open(args.sweatshirt_hem_prior).convert("RGB"))
         prior_labels=np.load(args.sweatshirt_hem_labels,allow_pickle=False)
         ca,mask,hem_repair_report=prepare_sweatshirt_hem_repair(base,prior,lab,prior_labels,mask,protected,np.asarray(Image.open(garment_path).convert("RGBA")))
+        if args.reference_hem_seed_time:
+            from fit_context import reference_hem_seed
+            ca,seed_report=reference_hem_seed(base,ca,lab,mask,np.asarray(Image.open(garment_path).convert("RGBA")))
+            print("reference hem seed",seed_report,flush=True)
         base=prior
         print("sweatshirt localized hem repair",hem_repair_report,flush=True)
     full_base=base;full_protected=protected
@@ -218,6 +224,13 @@ def main():
         gt=gt[:,ig];gpe=model.pe_embedder(gids[:,ig])
         noise=torch.randn_like(B);x=noise.clone()
         times=get_rf_schedule(args.steps)
+        if args.reference_hem_seed_time:
+            t=args.reference_hem_seed_time
+            times=[t+(1-t)*v for v in times]
+            # At the chosen flow time, initialise only the bounded edit with
+            # the real reference cue + noise, not the failed sweatshirt pixels.
+            clean=C.float()*M+B.float()*(1-M)
+            x=((1-t)*noise.float()+t*clean).to(dtype)
         timings=[]
         def predict(x,t,conditional_only):
             n=1 if conditional_only else 2
@@ -262,6 +275,6 @@ def main():
             protected_identical=bool(np.array_equal(full[full_protected],full_base[full_protected]))
             result=Image.fromarray(full)
         result.save(args.out/("pants.png" if args.category=="bottoms" else args.category+".png"))
-        (args.out/"metrics.json").write_text(json.dumps({"resolution":[h,w],"category":args.category,"repair":repair_report,"sweatshirt_hem_repair":hem_repair_report,"bounded_top_context":context_report,"regular_tee_fit":fit_report if args.regular_tee_fit else None,"regular_long_sleeve_fit":fit_report if args.regular_long_sleeve_fit else None,"upper_focus_box":focus_box,"neutral_fit_cue":args.neutral_fit_cue,"dense_waist_reference":args.dense_waist_reference,"dense_reference_upper":dense_upper,"maskless_condition":args.maskless_condition,"seed":args.seed,"waist_hint":args.waist_hint,"steps":args.steps,"guidance":1.5,"cfg_steps":args.cfg_steps if args.cfg_steps is not None else args.steps-1,"compact_reference":args.compact_reference,"person_tokens":len(ix),"garment_tokens":len(ig),"seconds":sum(timings),"outside_mask_pixels_identical":outside_identical,"original_protected_pixels_identical":protected_identical},indent=2))
+        (args.out/"metrics.json").write_text(json.dumps({"resolution":[h,w],"category":args.category,"repair":repair_report,"sweatshirt_hem_repair":hem_repair_report,"reference_hem_seed":seed_report,"reference_hem_seed_time":args.reference_hem_seed_time,"bounded_top_context":context_report,"regular_tee_fit":fit_report if args.regular_tee_fit else None,"regular_long_sleeve_fit":fit_report if args.regular_long_sleeve_fit else None,"upper_focus_box":focus_box,"neutral_fit_cue":args.neutral_fit_cue,"dense_waist_reference":args.dense_waist_reference,"dense_reference_upper":dense_upper,"maskless_condition":args.maskless_condition,"seed":args.seed,"waist_hint":args.waist_hint,"steps":args.steps,"guidance":1.5,"cfg_steps":args.cfg_steps if args.cfg_steps is not None else args.steps-1,"compact_reference":args.compact_reference,"person_tokens":len(ix),"garment_tokens":len(ig),"seconds":sum(timings),"outside_mask_pixels_identical":outside_identical,"original_protected_pixels_identical":protected_identical},indent=2))
     sample()
 if __name__=="__main__":main()

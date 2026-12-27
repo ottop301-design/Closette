@@ -1,7 +1,7 @@
 import json,tempfile,unittest
 from pathlib import Path
 from types import SimpleNamespace
-from run_quality import execute,PROFILE,repair_allowed,selected
+from run_quality import execute,PROFILE,repair_allowed,selected,sweatshirt_repair_allowed
 
 def report(ok=True,waist=False):
     return {"selected_stage":"05-edge-matte" if ok else None,"steps":[
@@ -50,6 +50,26 @@ class QualityProfileTest(unittest.TestCase):
   self.assertEqual(result["status"],"research_candidate")
   self.assertIn("--regular-long-sleeve-fit",self.calls[0]);self.assertIn("Pullover",self.calls[1])
   self.assertIn("--fit-pose",self.calls[1])
+ def test_sweatshirt_repair_requires_local_defect_and_original_integrity(self):
+  r={"steps":[{"original_protected_pixels_identical":True,"assessment":{"failures":["regular lower torso has missing or invented fabric color"],"regular_fit":{"forearm_coverage":[.99,.98],"central_torso_width_ratio":1.03,"hem":{"passed":False,"lower_torso_reference_color_fraction":.20}}}}]}
+  self.assertTrue(sweatshirt_repair_allowed(r))
+  r["steps"][0]["assessment"]["regular_fit"]["forearm_coverage"]=[.4,.99]
+  self.assertFalse(sweatshirt_repair_allowed(r))
+ def test_failed_hem_uses_guarded_seed_repair_and_finishing(self):
+  self.a.pants=None;self.a.shirt=None;self.a.sweatshirt=self.root/"sweatshirt.png"
+  def fake(cmd):
+   out=Path(cmd[cmd.index("--out")+1]);self.calls.append(cmd);out.mkdir()
+   if cmd[1].endswith("probe.py"):(out/"tops.png").touch();return
+   if cmd[1].endswith("finish_fit.py"):
+    (out/"finish.json").write_text(json.dumps({"selected":"selected.png","final_assessment":{"passed":True}}));(out/"selected.png").touch();(out/"selected-labels.npy").touch();return
+   if out.name=="long_sleeve_sweatshirt-refined":
+    r={"selected_stage":None,"steps":[{"stage":"02b-skin-preserved","original_protected_pixels_identical":True,"assessment":{"passed":False,"failures":["regular lower torso has missing or invented fabric color"],"regular_fit":{"forearm_coverage":[.99,.98],"central_torso_width_ratio":1.03,"hem":{"passed":False,"lower_torso_reference_color_fraction":.20}}}}]}
+    (out/"02b-skin-preserved.png").touch();(out/"02b-skin-preserved-labels.npy").touch()
+   else:
+    r=report();r["steps"][-1]["assessment"]["regular_fit"]={"passed":True};(out/"selected.png").touch();(out/"selected-labels.npy").touch()
+   (out/"refinement.json").write_text(json.dumps(r))
+  r=execute(self.a,fake);self.assertEqual(r["status"],"research_candidate")
+  self.assertIn("--reference-hem-seed-time",self.calls[2]);self.assertIn("--repair-continuity",self.calls[-1]);self.assertEqual(r["release"],"HOLD")
  def test_unvalidated_layering_refused(self):
   self.a.sweatshirt=self.root/"sweatshirt.png"
   with self.assertRaises(ValueError):execute(self.a,self.fake)

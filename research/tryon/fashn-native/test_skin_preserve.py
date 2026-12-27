@@ -23,3 +23,18 @@ class CuffColorTest(unittest.TestCase):
   self.assertGreater(r["changed_cuff_pixels"],0)
   self.assertTrue(r["garment_pixels_identical"])
   self.assertTrue(r["outside_shared_skin_identical"])
+
+class CuffMatteTest(unittest.TestCase):
+ def test_matte_repairs_only_contact_and_preserves_protected(self):
+  from skin_preserve import repair_cuff_contact_matte
+  old=np.zeros((160,160),np.uint8);old[30:130,55:105]=12
+  new=old.copy();new[30:70,55:105]=3
+  o=np.full((160,160,3),200,np.uint8);o[old==12]=[180,125,95]
+  g=o.copy();g[new==3]=[18,28,40];g[68:72,56:104]=[250,8,90]
+  ref=np.full((80,80,4),255,np.uint8);ref[:,:,:3]=[18,28,40]
+  editable=np.ones_like(old,bool);editable[69:71,80:83]=False
+  out,r=repair_cuff_contact_matte(ref,o,g,old,new,editable)
+  self.assertGreater(r['changed_cuff_pixels'],0)
+  self.assertTrue(r['confident_cloth_identical']);self.assertTrue(r['outside_contact_identical'])
+  self.assertTrue(np.array_equal(out[~editable],g[~editable]))
+  self.assertTrue(np.array_equal(out[100,70],g[100,70]))

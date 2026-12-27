@@ -1,5 +1,5 @@
 import unittest,numpy as np
-from fit_context import regular_tee_zone,regular_long_sleeve_zone,neutral_tee_cue,upper_focus_box,remap_pose,prepare_sweatshirt_hem_repair
+from fit_context import regular_tee_zone,regular_long_sleeve_zone,neutral_tee_cue,upper_focus_box,remap_pose,prepare_sweatshirt_hem_repair,reference_hem_seed
 from fit_gate import assess_regular_tee,assess_regular_sweatshirt,combine_fit_assessment,assess_regular_hem
 from input_contract import pose_to_dw
 class FitTests(unittest.TestCase):
@@ -68,6 +68,23 @@ class FitTests(unittest.TestCase):
   self.assertTrue(assess_regular_hem(self.lab,self.lab,ref,img)["passed"])
   img[275:330,145:255]=[140,190,220]
   self.assertFalse(assess_regular_hem(self.lab,self.lab,ref,img)["passed"])
+ def test_reference_hem_seed_preserves_noneditable_and_uses_actual_panel(self):
+  ref=np.zeros((200,200,4),np.uint8);ref[10:190,55:145]=[55,55,55,255]
+  ref[163:190,55:145,:3]=[37,37,37]
+  prior=self.base.copy();prior[self.lab==3]=[55,55,55]
+  prior[260:330,145:255]=[140,190,220]
+  gen=self.lab.copy();gen[gen==12]=3
+  cue,mask,_=prepare_sweatshirt_hem_repair(self.base,prior,self.lab,gen,self.mask,self.protected,ref)
+  seeded,info=reference_hem_seed(self.base,cue,self.lab,mask,ref)
+  self.assertFalse(info["seed_is_final"])
+  self.assertGreater(info["seed_pixels"],500)
+  self.assertTrue(np.array_equal(seeded[mask==0],cue[mask==0]))
+  self.assertTrue(np.array_equal(seeded[self.protected],cue[self.protected]))
+  self.assertLess(float(seeded[320,200].mean()),float(seeded[275,200].mean()))
+ def test_reference_hem_seed_rejects_multicolored_pattern(self):
+  ref=np.zeros((200,200,4),np.uint8);ref[10:190,55:100]=[50,10,180,255];ref[10:190,100:145]=[10,180,50,255]
+  with self.assertRaisesRegex(ValueError,"solid fabric"):
+   reference_hem_seed(self.base,self.base,self.lab,self.mask,ref)
  def test_sweatshirt_must_cover_forearm(self):
   self.assertFalse(assess_regular_sweatshirt(self.lab,self.lab,self.pose)["passed"])
   long=self.lab.copy(); long[long==12]=3

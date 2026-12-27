@@ -158,3 +158,33 @@ result. A separate `probe.py --bounded-top-context` experiment limits the
 official edit area to the current short-sleeve garment/arm/torso envelope
 for complex backgrounds. It is not silently applied to the accepted recipe;
 the on-device quality and broader clothes/body evidence remain outstanding.
+
+## Reference-guided localized hem experiment (fit v3)
+
+The user marked the tighter tee as better, not perfect. No upper image is an
+approved reference. Keep the accepted trousers untouched; front-facing regular
+fits in the original reference images remain the visual target.
+
+The first learned regular sweatshirt and its full-noise local repair both
+failed because the lower torso contained invented fabric/color. The new
+optional `--reference-hem-seed-time 0.62` is distinct from full-noise generation:
+it registers the visible central bottom panel of the actual solid flat-lay
+reference to the photographed torso, using that panel only as a **noised
+initialisation and conditioning cue** within the bounded repair. The final
+repair still runs the actual learned sampler and restores known original
+protected pixels. Full-noise initial inference remains unchanged. This option
+refuses ambiguous or multicolor reference registration, does not support
+cropped/fashion-fit or layered garments, and is not a physical sizing method.
+
+`run_quality.py` will only try this repair when the previous sweatshirt has a
+localized lower torso defect, plausible sleeve/torso fit, and exact protected
+pixels. Only a successful re-parse and fit/color/coverage validation can select
+the repair. The `finish_fit.py --repair-continuity` option dampens excessive
+fine-scale contrast at the repaired join, only after the garment passed the
+actual gates. It does not cover missing fabric or replace seams. `cuff-matte`
+uses observed fabric and adjacent original skin to suppress unnatural color
+fringing on dark solid sleeves; every automatic fit/color gate is rechecked.
+
+The results are recorded in `upper-fit-v3-results.json`. This is a local CPU
+research result and no Android integration, phone runtime, distribution
+readiness, broader clothing validation or user approval is claimed.

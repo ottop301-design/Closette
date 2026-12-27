@@ -1,5 +1,5 @@
 {
-  "id": "closette-quality-fit-v2",
+  "id": "closette-quality-fit-v3",
   "status": "pants_reference_accepted_upper_fit_experimental_not_production_approved",
   "native_resolution_hw": [
     864,
@@ -10,7 +10,7 @@
   "reference": {
     "fixture": "fixture197 synthetic front, gray joggers, navy short-sleeve tee",
     "evidence": "localized-results.json",
-    "user_feedback": "Pants quality is good; previously shown oversized tee is explicitly rejected as a quality reference. Original supplied fit reference images govern upper-body work.",
+    "user_feedback": "Pants quality is good; previously shown oversized tee is explicitly rejected as a quality reference. Original supplied fit reference images govern upper-body work. Improved tee is still not perfect; retain original references as the standard.",
     "visual_baseline": "pants only at localized repaired 05-edge-matte; no approved upper-body baseline",
     "protected_other_garment": true,
     "phone_verified": false,
@@ -67,7 +67,7 @@
     "fit_gate": "regular standing short-sleeve",
     "status": "experimental_not_user_approved",
     "shirt_refinement": "experimental",
-    "finish_fit": "local visual background and cuff recheck required"
+    "finish_fit": "local visual background, cuff chroma and shared contact matte recheck required"
   },
   "composition_order": [
     "long_trousers",
@@ -99,6 +99,22 @@
     ],
     "refine_category": "Pullover",
     "fit_gate": "regular standing long-sleeve crewneck",
-    "status": "experimental_not_user_approved"
+    "status": "experimental_seeded_hem_candidate_not_user_approved",
+    "repair_args": [
+      "--steps",
+      "8",
+      "--cfg-steps",
+      "2",
+      "--compact-reference",
+      "--dense-reference-upper",
+      "0.55",
+      "--regular-long-sleeve-fit",
+      "--upper-focus",
+      "--neutral-fit-cue",
+      "--reference-hem-seed-time",
+      "0.62"
+    ],
+    "repair_only_if": "localized lower torso defect, intact upper/forearms, plausible torso shape, protected original exact",
+    "finish_fit": "bounded cuff/background and interior texture continuity after successful learned hem repair"
   }
 }
