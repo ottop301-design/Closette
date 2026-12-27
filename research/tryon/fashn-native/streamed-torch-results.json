@@ -1,0 +1,83 @@
+{
+  "status": "complete",
+  "person_tokens": 1496,
+  "garment_tokens": 1278,
+  "resolution": [
+    864,
+    576
+  ],
+  "steps": 10,
+  "step_results": [
+    {
+      "step": 1,
+      "seconds": 13.95,
+      "peak_rss_mib": 761.9,
+      "guidance_paths": 2
+    },
+    {
+      "step": 2,
+      "seconds": 14.24,
+      "peak_rss_mib": 792.5,
+      "guidance_paths": 2
+    },
+    {
+      "step": 3,
+      "seconds": 14.19,
+      "peak_rss_mib": 792.5,
+      "guidance_paths": 2
+    },
+    {
+      "step": 4,
+      "seconds": 14.5,
+      "peak_rss_mib": 792.5,
+      "guidance_paths": 2
+    },
+    {
+      "step": 5,
+      "seconds": 14.62,
+      "peak_rss_mib": 794.3,
+      "guidance_paths": 2
+    },
+    {
+      "step": 6,
+      "seconds": 6.85,
+      "peak_rss_mib": 794.3,
+      "guidance_paths": 1
+    },
+    {
+      "step": 7,
+      "seconds": 7.34,
+      "peak_rss_mib": 794.3,
+      "guidance_paths": 1
+    },
+    {
+      "step": 8,
+      "seconds": 7.99,
+      "peak_rss_mib": 794.3,
+      "guidance_paths": 1
+    },
+    {
+      "step": 9,
+      "seconds": 7.52,
+      "peak_rss_mib": 794.3,
+      "guidance_paths": 1
+    },
+    {
+      "step": 10,
+      "seconds": 7.74,
+      "peak_rss_mib": 794.3,
+      "guidance_paths": 1
+    }
+  ],
+  "outside_mask_pixels_identical": true,
+  "seconds": 108.94,
+  "peak_rss_mib": 794.3,
+  "device": "isolated Linux CPU, PyTorch BF16, not Android",
+  "reference_mae_all": 0.0634022131562233,
+  "reference_mae_edit": 0.1980181187391281,
+  "reference_rmse_edit": 0.8563661575317383,
+  "reference_psnr_all": 54.4236187165896,
+  "native_sha256": "778906840d79fc85457c443815c95bd90d5dd0dc1ff47f73865455670bc50fd1",
+  "reference_native_sha256": "d03edab9946928b5c2186b43d2bb3601c8ee615158042e7e8e5a3a7bef69243f",
+  "visual_status": "very similar raw synthetic tee result, retains cuff/edge artifacts; not finished or user approved"
+}

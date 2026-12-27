@@ -1,0 +1,198 @@
+package de.closette.app.lab;
+
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Random;
+import java.util.function.BooleanSupplier;
+import java.util.function.IntConsumer;
+
+/**
+ * Unwired research sampler for the actual FASHN transformer. No Android UI, IO,
+ * model downloader or network access. The caller must implement an isolated
+ * block backend; permits only one open block at a time.
+ *
+ * Inputs are a validated native-resolution photograph, edit mask, agnostic
+ * photo, body pose raster and garment product image. Do not pass an overlay as
+ * conditioning. The Android preparation and visual approval gates are separate.
+ */
+public final class FashnSamplingCore {
+    static final int W=576,H=864,P=12,GW=W/P,GH=H/P,PIXELS=W*H,TOKENS=GW*GH,D=1280,OUT=3*P*P;
+    static final int STEPS=10,GUIDED=5;
+    public record Tensor(float[] values,long[] shape) {
+        public Tensor {
+            long length=1;
+            for(long dim:shape){if(dim<=0)throw new IllegalArgumentException("Invalid dimension");length=Math.multiplyExact(length,dim);}
+            if(length!=values.length)throw new IllegalArgumentException("Invalid tensor length");
+        }
+    }
+    public interface Session extends AutoCloseable {
+        Tensor[] run(Map<String,Tensor> in)throws Exception;
+        @Override void close()throws Exception;
+    }
+    public interface Backend {
+        Session open(String name)throws Exception;
+        Tensor category(float timestep,int category)throws Exception;
+    }
+    public record Input(float[] original,float[] condition,float[] pose,float[] garment,float[] garmentAlpha,float[] editMask,int category){
+        public Input {
+            if(original.length!=3*PIXELS||condition.length!=3*PIXELS||garment.length!=3*PIXELS||pose.length!=PIXELS||garmentAlpha.length!=PIXELS||editMask.length!=PIXELS||category<1||category>3)throw new IllegalArgumentException("Input dimensions");
+            for(float[] pixels:new float[][]{original,condition,pose,garment})for(float f:pixels)if(!Float.isFinite(f)||f < -1f||f > 1f)throw new IllegalArgumentException("Image range");
+            for(float[] mask:new float[][]{garmentAlpha,editMask})for(float f:mask)if(!Float.isFinite(f)||f<0||f>1)throw new IllegalArgumentException("Mask range");
+        }
+    }
+    private record State(Tensor x,Tensor g,Tensor vec){}
+    private final Backend backend;
+    public FashnSamplingCore(Backend backend){this.backend=java.util.Objects.requireNonNull(backend);}
+    static Tensor tensor(float[] a,long... shape){return new Tensor(a,shape);}
+    static Tensor checked(Tensor t,long... shape){
+        if(!Arrays.equals(t.shape(),shape))throw new IllegalArgumentException("Unexpected model output shape");
+        for(float f:t.values())if(!Float.isFinite(f))throw new IllegalArgumentException("Nonfinite model output");
+        return t;
+    }
+    static void cancel(BooleanSupplier stopped)throws InterruptedException{
+        if(stopped.getAsBoolean()||Thread.currentThread().isInterrupted())throw new InterruptedException("Try-on cancelled");
+    }
+    static boolean[] patchMask(float[] mask,float threshold){
+        boolean[] b=new boolean[TOKENS];
+        for(int y=0;y<H;y++)for(int x=0;x<W;x++)if(mask[y*W+x]>threshold)b[(y/P)*GW+x/P]=true;
+        return b;
+    }
+    static boolean[] dilate(boolean[] b){
+        boolean[] d=new boolean[TOKENS];
+        for(int i=0;i<TOKENS;i++)if(b[i]){int x=i%GW,y=i/GW;for(int yy=Math.max(0,y-1);yy<=Math.min(GH-1,y+1);yy++)for(int xx=Math.max(0,x-1);xx<=Math.min(GW-1,x+1);xx++)d[yy*GW+xx]=true;}
+        return d;
+    }
+    static int[] indices(boolean[] selected){
+        int n=0;for(boolean b:selected)if(b)n++;
+        int[] out=new int[n];for(int i=0,j=0;i<selected.length;i++)if(selected[i])out[j++]=i;return out;
+    }
+    static int[] personTokens(float[] mask){
+        boolean[] base=patchMask(mask,.05f),d=dilate(base);
+        if(indices(base).length<8)throw new IllegalArgumentException("Missing edit region");
+        for(int y=0;y<GH;y+=4)for(int x=0;x<GW;x+=4)d[y*GW+x]=true;
+        return indices(d);
+    }
+    static int[] garmentTokens(float[] mask){
+        boolean[] fg=patchMask(mask,.1f),near=dilate(fg),inv=new boolean[TOKENS];
+        int top=GH,bot=-1;
+        for(int i=0;i<TOKENS;i++){inv[i]=!fg[i];if(fg[i]){top=Math.min(top,i/GW);bot=Math.max(bot,i/GW);}}
+        if(bot-top<3)throw new IllegalArgumentException("Missing garment");
+        boolean[] inner=dilate(inv),selected=new boolean[TOKENS];
+        int dense=top+(int)((bot-top)*.55);
+        for(int i=0;i<TOKENS;i++){int x=i%GW,y=i/GW;selected[i]=(near[i]&&inner[i])||(fg[i]&&x%2==0&&y%2==0)||(x%6==0&&y%6==0)||(fg[i]&&y<=dense);}
+        return indices(selected);
+    }
+    static Tensor rotary(int[] tokens){
+        float[] out=new float[tokens.length*64*4];int cursor=0;
+        for(int token:tokens){
+            int[] axes={0,token/GW,token%GW};int[] dims={16,56,56};
+            for(int axis=0;axis<3;axis++)for(int j=0;j<dims[axis];j+=2){
+                double rad=axes[axis]/Math.pow(10000.,(double)j/dims[axis]);
+                float c=(float)Math.cos(rad),s=(float)Math.sin(rad);
+                out[cursor++]=c;out[cursor++]=-s;out[cursor++]=s;out[cursor++]=c;
+            }
+        }
+        return tensor(out,1,1,tokens.length,64,2,2);
+    }
+    static int[] join(int[] a,int[] b){int[] r=Arrays.copyOf(a,a.length+b.length);System.arraycopy(b,0,r,a.length,b.length);return r;}
+    static Tensor select(Tensor t,int[] ids){
+        checked(t,1,TOKENS,D);float[] r=new float[ids.length*D];
+        for(int i=0;i<ids.length;i++)System.arraycopy(t.values(),ids[i]*D,r,i*D,D);
+        return tensor(r,1,ids.length,D);
+    }
+    static Tensor concat(Tensor g,Tensor x,int ng,int nx){
+        float[] a=Arrays.copyOf(g.values(),(ng+nx)*D);System.arraycopy(x.values(),0,a,ng*D,nx*D);return tensor(a,1,ng+nx,D);
+    }
+    static Tensor personPart(Tensor t,int ng,int nx){
+        return tensor(Arrays.copyOfRange(t.values(),ng*D,(ng+nx)*D),1,nx,D);
+    }
+    static float schedule(int i,int steps){
+        double t=(double)i/steps,s=Math.exp(-1.5);
+        return (float)(s*t/(1-t+s*t));
+    }
+    static float[] unpack(Tensor t,int[] ix){
+        checked(t,1,ix.length,OUT);float[] result=new float[3*PIXELS];
+        for(int j=0;j<ix.length;j++)for(int c=0;c<3;c++)for(int y=0;y<P;y++)for(int x=0;x<P;x++)
+            result[c*PIXELS+(ix[j]/GW*P+y)*W+ix[j]%GW*P+x]=t.values()[j*OUT+c*P*P+y*P+x];
+        return result;
+    }
+    private Tensor embedding(String name,float[] input,int channels,int[] ids)throws Exception{
+        try(Session s=backend.open(name)){
+            Tensor[] t=s.run(Map.of("input",tensor(input,1,channels,H,W)));
+            if(t.length!=1)throw new IllegalArgumentException("Embedding output count");
+            return select(t[0],ids);
+        }
+    }
+    static float[] makePersonInput(float[] x,Input in,boolean cond){
+        float[] a=new float[7*PIXELS];System.arraycopy(x,0,a,0,3*PIXELS);
+        if(cond){System.arraycopy(in.condition(),0,a,3*PIXELS,3*PIXELS);System.arraycopy(in.pose(),0,a,6*PIXELS,PIXELS);}
+        return a;
+    }
+    static float[] makeGarmentInput(Input in,boolean cond){
+        float[] a=new float[4*PIXELS];
+        if(cond){System.arraycopy(in.garment(),0,a,0,3*PIXELS);Arrays.fill(a,3*PIXELS,4*PIXELS,-1f);}
+        return a;
+    }
+    // PRNG seed is deliberately replaceable for numeric parity fixtures.
+    public float[] render(Input in,long seed,BooleanSupplier stopped,IntConsumer progress)throws Exception{
+        Random rnd=new Random(seed);float[] noise=new float[3*PIXELS];
+        for(int i=0;i<noise.length;i++)noise[i]=(float)rnd.nextGaussian();
+        return renderWithNoise(in,noise,stopped,progress);
+    }
+    public float[] renderWithNoise(Input in,float[] noise,BooleanSupplier stopped,IntConsumer progress)throws Exception{
+        if(noise.length!=3*PIXELS)throw new IllegalArgumentException("Noise shape");
+        for(float v:noise)if(!Float.isFinite(v))throw new IllegalArgumentException("Invalid noise");
+        cancel(stopped);
+        int[] ix=personTokens(in.editMask()),ig=garmentTokens(in.garmentAlpha());
+        int nx=ix.length,ng=ig.length;
+        Tensor xp=rotary(ix),pe=rotary(join(ig,ix));
+        Tensor[] g=new Tensor[2];
+        g[0]=embedding("embed_garment",makeGarmentInput(in,true),4,ig);
+        cancel(stopped);
+        g[1]=embedding("embed_garment",makeGarmentInput(in,false),4,ig);
+        float[] x=noise.clone();
+        for(int step=0;step<STEPS;step++){
+            cancel(stopped);int paths=step<GUIDED?2:1;
+            float t0=schedule(step,STEPS),t1=schedule(step+1,STEPS);
+            State[] state=new State[paths];
+            for(int j=0;j<paths;j++){
+                cancel(stopped);
+                Tensor vx=embedding("embed_person",makePersonInput(x,in,j==0),7,ix);
+                Tensor vec=checked(backend.category(t0,j==0?in.category():0),1,D);
+                state[j]=new State(vx,g[j],vec);
+            }
+            for(int i=0;i<4;i++){cancel(stopped);try(Session s=backend.open("patch"+i)){
+                for(int j=0;j<paths;j++){State a=state[j];Tensor[] r=s.run(Map.of("x",a.x(),"vec",a.vec(),"pe",xp));
+                    if(r.length!=1)throw new IllegalArgumentException("Patch output count");
+                    state[j]=new State(checked(r[0],1,nx,D),a.g(),a.vec());}
+            }}
+            for(int i=0;i<8;i++){cancel(stopped);try(Session s=backend.open("double"+i)){
+                for(int j=0;j<paths;j++){State a=state[j];Tensor[] r=s.run(Map.of("img",a.x(),"txt",a.g(),"vec",a.vec(),"pe",pe));
+                    if(r.length!=2)throw new IllegalArgumentException("Double output count");
+                    state[j]=new State(checked(r[0],1,nx,D),checked(r[1],1,ng,D),a.vec());}
+            }}
+            for(int j=0;j<paths;j++){State a=state[j];state[j]=new State(concat(a.g(),a.x(),ng,nx),null,a.vec());}
+            for(int i=0;i<16;i++){cancel(stopped);try(Session s=backend.open("single"+i)){
+                for(int j=0;j<paths;j++){State a=state[j];Tensor[] r=s.run(Map.of("x",a.x(),"vec",a.vec(),"pe",pe));
+                    if(r.length!=1)throw new IllegalArgumentException("Single output count");
+                    state[j]=new State(checked(r[0],1,ng+nx,D),null,a.vec());}
+            }}
+            float[][] v=new float[paths][];
+            cancel(stopped);try(Session s=backend.open("final")){
+                for(int j=0;j<paths;j++){State a=state[j];Tensor[] r=s.run(Map.of("x",personPart(a.x(),ng,nx),"vec",a.vec()));
+                    if(r.length!=1)throw new IllegalArgumentException("Final output count");
+                    v[j]=unpack(r[0],ix);}
+            }
+            for(int k=0;k<x.length;k++){
+                float m=in.editMask()[k%PIXELS],flow=paths==1?v[0][k]:v[1][k]+1.5f*(v[0][k]-v[1][k]);
+                x[k]=(x[k]+(t1-t0)*flow)*m+((1-t1)*noise[k]+t1*in.original()[k])*(1-m);
+            }
+            progress.accept(step+1);
+        }
+        // Hard guarantee: cells completely outside the edit mask retain the
+        // original values; output conversion uses lossless encoding later.
+        for(int k=0;k<x.length;k++){float m=in.editMask()[k%PIXELS];x[k]=m==0?in.original()[k]:Math.max(-1,Math.min(1,x[k]))*m+in.original()[k]*(1-m);}
+        return x;
+    }
+}

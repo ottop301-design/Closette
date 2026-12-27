@@ -1,0 +1,49 @@
+{
+  "format": "closette-fashn-f16-storage-query-chunks-v1",
+  "status": "validated structure and pure NumPy attention/embedding checks; not an Android inference result",
+  "graph_count": 32,
+  "attention_query_chunk": 128,
+  "external_bytes": 1942415360,
+  "template_bytes": 3885894,
+  "maximum_matrix_weight_abs_error": 2.9802322387695312e-08,
+  "embeddings": {
+    "embed_person": {
+      "relative_rmse": 6.281458126977668e-07,
+      "output_shape": [
+        1,
+        3456,
+        1280
+      ]
+    },
+    "embed_garment": {
+      "relative_rmse": 5.060628609498963e-07,
+      "output_shape": [
+        1,
+        3456,
+        1280
+      ]
+    },
+    "embed_time": {
+      "relative_rmse": 1.895597847578756e-07,
+      "output_shape": [
+        1,
+        1280
+      ]
+    }
+  },
+  "attention_synthetic_tests": {
+    "token_counts": [
+      1,
+      17,
+      32,
+      143
+    ],
+    "max_absolute_error": 8.01e-08,
+    "runtime": "pure NumPy ONNX reference evaluator"
+  },
+  "attention_score_tensor_bytes_example": {
+    "full_2774_tokens": 307803040,
+    "query_chunks_128_tokens": 14202880
+  },
+  "release": "HOLD"
+}

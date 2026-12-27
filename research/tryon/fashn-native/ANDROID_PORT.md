@@ -86,3 +86,65 @@ front T-shirts with an optional 2D pants layer. It is not this FASHN port,
 and is labelled as such. Mixed precision, embeddings, full-size sampling,
 mobile memory and runtime testing, signing and distribution of the new
 engine remain open.
+
+## 2026-12-28: verified streamed original-model sample and model-pack preparation
+
+The original FASHN transformer was run end-to-end using PyTorch BF16 with
+only one transformer block resident at a time, two guidance streams executed
+serially, and the same prepared synthetic upper-focus input/reference/mask
+and 10-step/5-guided quality profile as before. No ORT import in this proof;
+the kernel isolation gate remains strict. All 10 steps completed, 108.94 s
+denoising time, peak **794.3 MiB RSS** (Linux CPU process, not Android).
+The original reference run was 364.72 s on its earlier CPU setup; this is
+not a controlled speed comparison. Mean absolute difference in the edited
+pixels from the previous raw FASHN image was 0.198/255, outside-edit pixels
+exact. These are near-equivalent **raw** candidates; the previous cuff
+chroma/wall artifacts still require finishing. This is not a new person,
+new garment, or final user-approved shirt. See streamed-torch-results.json.
+
+The FP32 ONNX block attempt with FP16 stored weights reached approximately
+1.5 GiB RSS during the first double-stream blocks; execution review blocked
+further runtime access due to possible telemetry. No full ONNX run is
+claimed. Do not retry that runtime against private photos or bypass the
+review. The completed BF16 result above uses a different, offline reference
+runtime and **does not** by itself certify the ONNX pack.
+
+For memory-friendly mobile preparation:
+- Recover original BF16 weight values (absolute matrix error <= 2.98e-8)
+  into FP16 storage, rather than keep the lossy q8 approximations. FP32
+  computation in the portable graphs remains unverified at full sample scale.
+- Replace full attention scores with 128-query chunks, every query retaining
+  all keys and values. At 2774 tokens the individual score tensor changes
+  from ~294 MiB to ~13.55 MiB. This is a tensor-size calculation, **not** a
+  measured total Android RAM figure. Pure NumPy ONNX reference tests include
+  partial and full chunks; max absolute attention error 8.01e-8.
+- Export the missing person, product and timestep/category embedding graphs.
+  Real input-size embedding output comparisons against original FP32
+  PyTorch show relative RMSE below 7e-7.
+- Rebuild all 32 graph/external-data pairs from the exact pinned local
+  original checkpoint, verify template SHA256, mapped shapes, offsets,
+  lengths and full ONNX checker. See android-pack-results.json and
+  mobile-pack-summary.json. No weight file or photo is committed.
+- Implement a pure Java research sampler (FashnSamplingCore.java) with
+  native 864x576 input geometry, editable-token retention, rotary grid,
+  10 steps, sequential guidance, one-open-block contract and cancellation.
+  It is **not wired to the app or a model runtime**. The separate pure
+  Java CI smoke test deliberately uses a fake backend to verify the
+  lifecycle/projection only, not the quality of generated clothes.
+
+Reproduction order (offline research, synthetic fixtures only):
+1. Existing staged export (already completed), then prepare_fp16_graphs.py.
+2. chunk_attention.py --test --templates <original templates> --out <new>
+3. export_embeddings.py --upstream <source> --weights <checkpoint> --templates <new> --work <empty>
+4. materialize_pack.py --templates <new> --checkpoint <checkpoint> --out <empty>
+5. sample_torch_streamed.py --upstream <source> --weights <checkpoint>
+   --fixture <synthetic prepared dir> --garment <synthetic RGBA reference>
+   --out <empty>
+
+Remaining requirements before an installable FASHN release: vetted mobile
+inference backend with no network permission while handling user pixels;
+Android model installation/reconstruction with consistent graph bytes,
+real-photo body masks (including bare torso), proper native inference
+frontend, front/back and category tests, finishing pipeline, actual
+device peak RSS/time/thermal measurements and signed APK compatibility.
+No UI activation or OTA made here. Keep main unchanged; release HOLD.

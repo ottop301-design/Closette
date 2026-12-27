@@ -1,0 +1,26 @@
+name: FASHN sampler contract (no model, no inference)
+on:
+  push:
+    branches: [research/fashn-quality-first]
+    paths:
+      - 'android/app/src/main/java/de/closette/app/lab/FashnSamplingCore.java'
+      - 'research/tryon/fashn-native/SamplerSmoke.java'
+      - '.github/workflows/fashn-sampler-check.yml'
+permissions:
+  contents: read
+jobs:
+  java-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Compile and run pure-Java sampler contract
+        run: |
+          mkdir -p /tmp/closette-fashn-test
+          javac -d /tmp/closette-fashn-test android/app/src/main/java/de/closette/app/lab/FashnSamplingCore.java research/tryon/fashn-native/SamplerSmoke.java
+          java -Xmx512m -cp /tmp/closette-fashn-test de.closette.app.lab.SamplerSmoke

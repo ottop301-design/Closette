@@ -1,0 +1,44 @@
+package de.closette.app.lab;
+
+import java.util.Arrays;
+import java.util.Map;
+import static de.closette.app.lab.FashnSamplingCore.*;
+
+/** Pure Java integration-contract smoke test. Never loads or runs model weights. */
+public final class SamplerSmoke {
+    static void require(boolean v,String msg){if(!v)throw new AssertionError(msg);}
+    static final class FakeBackend implements Backend {
+        int opened,active,maximum,completed;
+        public Tensor category(float t,int c){require(active==0,"session still open");require(t>=0&&t<=1&&c>=0&&c<=3,"category");return tensor(new float[D],1,D);}
+        public Session open(String name){
+            require(active==0,"simultaneous sessions");opened++;active++;maximum=Math.max(maximum,active);
+            return new Session(){
+                boolean closed;
+                public Tensor[] run(Map<String,Tensor> in){
+                    require(!closed,"closed session");
+                    if(name.startsWith("embed_"))return new Tensor[]{tensor(new float[TOKENS*D],1,TOKENS,D)};
+                    if(name.startsWith("double"))return new Tensor[]{in.get("img"),in.get("txt")};
+                    if(name.equals("final")){int n=(int)in.get("x").shape()[1];return new Tensor[]{tensor(new float[n*OUT],1,n,OUT)};}
+                    return new Tensor[]{in.get("x")};
+                }
+                public void close(){require(!closed,"double close");closed=true;active--;completed++;}
+            };
+        }
+    }
+    public static void main(String[] args)throws Exception{
+        float[] original=new float[3*PIXELS],condition=new float[3*PIXELS],pose=new float[PIXELS],garment=new float[3*PIXELS],alpha=new float[PIXELS],mask=new float[PIXELS];
+        Arrays.fill(original,.37f);
+        for(int y=48;y<96;y++)for(int x=60;x<108;x++){alpha[y*W+x]=1;mask[y*W+x]=1;}
+        Input in=new Input(original,condition,pose,garment,alpha,mask,1);
+        FakeBackend b=new FakeBackend();FashnSamplingCore core=new FashnSamplingCore(b);
+        int[] p={0};
+        float[] out=core.renderWithNoise(in,new float[3*PIXELS],()->false,i->{require(i==p[0]+1,"progress");p[0]=i;});
+        require(b.maximum==1&&b.active==0&&b.opened==b.completed,"session budget");
+        require(p[0]==10&&b.opened==307,"all steps and embeddings"); // 29*10 + 15 person embeddings + 2 garment embeddings
+        for(int i=0;i<out.length;i++)require(out[i]==(mask[i%PIXELS]==0?.37f:0f),"mask projection");
+        int before=b.opened;
+        try{core.renderWithNoise(in,new float[3*PIXELS],()->true,i->{});throw new AssertionError("not cancelled");}
+        catch(InterruptedException expected){require(b.opened==before,"no session opened on cancellation");}
+        System.out.println("PASS: ten sampling steps, one active fake session, exact non-edit pixels, cancellation");
+    }
+}
