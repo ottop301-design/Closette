@@ -20,7 +20,7 @@ const categories=groups.flatMap(g=>g[1]);
 const views=[["front","Vorne"],["back","Hinten"],["left","Links"],["right","Rechts"]];
 const photoStudioViews=views.slice(0,2);
 const photoGuides={
- front:{title:"Vorne",pose:"Stelle dich frontal zur Kamera. Blick geradeaus, Füße etwa hüftbreit, Arme ein wenig vom Körper entfernt."},
+ front:{title:"Vorne",pose:"Kamera auf Bauchhöhe gerade aufstellen, nicht nach oben kippen. Stelle dich frontal zur Kamera. Blick geradeaus, Füße etwa hüftbreit, Arme ein wenig vom Körper entfernt."},
  left:{title:"Linke Seite",pose:"Drehe dich um 90° nach rechts, sodass deine linke Körperseite zur Kamera zeigt. Kopf gerade halten, Arme locker hängen lassen."},
  back:{title:"Hinten",pose:"Drehe dich vollständig um. Dein Rücken zeigt zur Kamera. Füße und Arme in derselben Position wie beim Frontfoto."},
  right:{title:"Rechte Seite",pose:"Drehe dich so, dass deine rechte Körperseite zur Kamera zeigt. Bleibe gerade stehen, nicht zur Kamera schauen."}
@@ -85,7 +85,7 @@ function sanitize(input){
   base.profile.mode=input.version>=4&&p.mode==="own"&&base.profile.photos.front?"own":"reference";
   base.profile.gender=ClosetteAvatar.genders.includes(p.gender)?p.gender:"female";
   for(const key of ["chest","waist","hips","shoulder","inseam"])base.profile[key]=String(p[key]||"").replace(/[^0-9.,]/g,"").slice(0,5);
-  if(p.photoShape&&views.every(([k])=>base.profile.photos[k])){let a={};for(const k of ["chest","waist","hips","shoulder","depth"])if(Number.isFinite(Number(p.photoShape[k])))a[k]=clamp(Number(p.photoShape[k]),.72,1.4);if(Object.keys(a).length===5)base.profile.photoShape=a;}
+  if(p.photoShape&&base.profile.photos.front&&base.profile.photos.back){let a={};for(const k of ["chest","waist","hips","shoulder","depth"])if(Number.isFinite(Number(p.photoShape[k])))a[k]=clamp(Number(p.photoShape[k]),.72,1.4);if(Object.keys(a).length===5)base.profile.photoShape=a;}
   const a=p.avatar||{};base.profile.avatar={
     hair:Object.prototype.hasOwnProperty.call(ClosetteAvatar.hairs,a.hair)?a.hair:"espresso"
   };
@@ -152,7 +152,7 @@ function avatarSettings(){
  for(const i of arr){
   const pair=garmentSlot(i);if(!pair)continue;const [slot,kind]=pair,def=defaultPos(i),p=state.positions[i.id]||def;
   const normalized=fitEligible(i)&&i.fit3d?.atlas,multi=i.texture4;
-  garments[slot]={id:i.id,kind,style:i.type||i.name,color:i.color,ease:/jogging|hoodie|oversize|baggy|wide|locker|cargo/i.test(i.category+" "+i.name+" "+i.type)?.019:/jacke|pullover/i.test(i.category)?.010:0,autoLength:i.fit3d?.bodyLength||null,photo:multi?.photo||normalized||(i.cutout&&i.useCutout?i.cutout:i.photo),atlas:!!normalized&&!multi&&i.fit3d?.format==="top",multi:!!multi,viewFlags:multi?.flags||[0,0,0,0],fit:{width:p.w/def.w,height:p.h/def.h,x:(p.x-def.x)/def.w,y:(p.y-def.y)/def.h}};
+  garments[slot]={id:i.id,kind,style:[i.category,i.type,i.name].join(" "),color:i.color,ease:/jogging|hoodie|oversize|baggy|wide|locker|cargo/i.test(i.category+" "+i.name+" "+i.type)?.019:/jacke|pullover/i.test(i.category)?.010:0,autoLength:i.fit3d?.bodyLength||null,photo:multi?.photo||normalized||(i.cutout&&i.useCutout?i.cutout:i.photo),atlas:!!normalized&&!multi&&i.fit3d?.format==="top",multi:!!multi,viewFlags:multi?.flags||[0,0,0,0],fit:{width:p.w/def.w,height:p.h/def.h,x:(p.x-def.x)/def.w,y:(p.y-def.y)/def.h}};
  }
  if(["dress","jumpsuit"].includes(garments.top?.kind))delete garments.bottom;
  return {...avatarProfileSettings(),garments};
@@ -469,7 +469,7 @@ function openStudioOutfit(o){
 function avatarOptions(key,choices,value){return '<label class="field"><span>'+({gender:"Avatar-Typ",hair:"Haarfarbe"}[key])+'</span><select data-avatar="'+key+'">'+choices.map(([v,l])=>'<option value="'+v+'" '+(v===value?'selected':'')+'>'+l+'</option>').join("")+'</select></label>'}
 function avatarForm(){const p=state.profile,a=p.avatar;return '<div class="form-grid avatar-options">'+avatarOptions("gender",[["female","Weiblich"],["male","Männlich"],["neutral","Neutral"]],p.gender)+'</div><p class="subtle-text">Die weiße 3D-Schaufensterfigur passt ihre Proportionen näherungsweise an deine Körpermaße und Fotokonturen an.</p>'}
 function measureFields(){const p=state.profile,fields=[["chest","Brustumfang","90",45,200],["waist","Taillenumfang","74",40,200],["hips","Hüftumfang","98",45,230],["shoulder","Schulterbreite","39",20,80],["inseam","Innenbeinlänge","77",30,130]];return '<details class="measure-details"><summary>Weitere Körpermaße (optional)</summary><div class="form-grid measure-fields">'+fields.map(([id,label,ph,min,max])=>'<label class="field"><span>'+label+' (cm)</span><input data-profile="'+id+'" type="number" inputmode="decimal" min="'+min+'" max="'+max+'" step=".1" value="'+esc(p[id])+'" placeholder="'+ph+'"></label>').join("")+'</div><p class="subtle-text">Die Maße beeinflussen die Figur ungefähr, nicht als exakte digitale Vermessung. Gewicht wird nur gespeichert.</p></details>'}
-function photoShapeCard(){const p=state.profile,ready=views.every(([k])=>p.photos[k]);return '<div class="photo-fit-box"><div><h3>Avatar aus Körperkonturen anpassen</h3><p class="muted">'+(p.photoShape?'Deine Fotokonturen wurden übernommen. Eigene Körpermaße haben Vorrang.':ready?'Alle vier Fotos sind vorhanden. Ermittle grobe Breiten- und Tiefenverhältnisse.':'Für die optionale Konturanpassung werden alle vier Ganzkörperfotos benötigt.')+'</p></div><button class="btn secondary" data-action="photo-fit" '+(!ready?'disabled':'')+'>'+ico("wand")+' '+(p.photoShape?'Konturen neu berechnen':'Konturen übernehmen')+'</button>'+(p.photoShape?'<button class="small-link" data-action="photo-fit-reset">Fotoanpassung zurücksetzen</button>':'')+'<p class="subtle-text">Keine Gesichtserkennung oder 3D-Rekonstruktion. Die Figur bleibt eine stilisierte Näherung.</p></div>'}
+function photoShapeCard(){const p=state.profile,ready=p.photos.front&&p.photos.back;return '<div class="photo-fit-box"><div><h3>Avatar aus Körperkonturen anpassen</h3><p class="muted">'+(p.photoShape?'Deine Fotokonturen wurden übernommen. Eigene Körpermaße haben Vorrang.':ready?'Vorne und hinten sind vorhanden. Zwei Seitenfotos verbessern die Tiefenschätzung.':'Für die Konturen reichen Vorder- und Rückansicht. Die Körpertiefe wird ohne Seitenfotos geschätzt.')+'</p></div><button class="btn secondary" data-action="photo-fit" '+(!ready?'disabled':'')+'>'+ico("wand")+' '+(p.photoShape?'Konturen neu berechnen':'Konturen übernehmen')+'</button>'+(p.photoShape?'<button class="small-link" data-action="photo-fit-reset">Fotoanpassung zurücksetzen</button>':'')+'<p class="subtle-text">Keine Gesichtserkennung oder 3D-Rekonstruktion. Die Figur bleibt eine stilisierte Näherung.</p></div>'}
 function learningCard(){
  const l=state.learning;
  return '<section class="settings-card"><div class="section-head"><h2>Closette-KI</h2><span class="photo-progress">'+l.samples.length+' gelernt</span></div><p class="muted">Das Kleidungsmodell wurde mit öffentlichen Modebildern trainiert. Deine bestätigten Kategorien und Schnitte passen die Erkennung lokal an. Keine Fotos oder Lernmerkmale werden übertragen.</p><button class="btn '+(l.enabled?'primary':'secondary')+'" data-action="toggle-learning">'+ico(l.enabled?"check":"lock")+' Lokales Lernen '+(l.enabled?"aktiv":"ausgeschaltet")+'</button>'+(l.samples.length?'<button class="small-link" data-action="reset-learning">'+ico("trash")+' Lokales Lernwissen löschen</button>':'')+'</section>';
@@ -715,8 +715,20 @@ async function cutoutPhoto(photo,threshold=42){
 }
 async function silhouetteMeasurements(photo,side=false){
  let best=null;
- for(const threshold of [20,14,30,38]){
-  const r=await cutoutPhoto(photo,threshold);if(!r.photo||!r.bounds||r.bounds.height/r.bounds.width<1.36)continue;
+ for(const threshold of [0,20,14,30,38]){
+  let r;
+  if(!threshold){
+   try{
+    const img=await imageFrom(photo),c=document.createElement("canvas");
+    c.height=500;c.width=Math.round(500*img.naturalWidth/img.naturalHeight);
+    const g=c.getContext("2d");g.drawImage(img,0,0,c.width,c.height);
+    const raw=await ClosetteGarmentAI.personMask(c),shape=ClosettePhotoFit.diagnostics.silhouette(raw.mask,c.width,c.height);
+    if(!shape)continue;
+    const px=g.createImageData(c.width,c.height);
+    shape.mask.forEach((v,i)=>px.data[i*4+3]=255*v);g.putImageData(px,0,0);
+    r={photo:c.toDataURL(),bounds:{height:shape.h,width:shape.w}};
+   }catch{continue}
+  }else r=await cutoutPhoto(photo,threshold);if(!r.photo||!r.bounds||r.bounds.height/r.bounds.width<1.36)continue;
   const img=await imageFrom(r.photo),scale=Math.min(1,420/img.naturalHeight),canvas=document.createElement("canvas");
   const w=canvas.width=Math.round(img.naturalWidth*scale),h=canvas.height=Math.round(img.naturalHeight*scale),ctx=canvas.getContext("2d",{willReadFrequently:true});ctx.drawImage(img,0,0,w,h);const data=ctx.getImageData(0,0,w,h).data;
   let left=w,right=-1,top=h,bottom=-1;
@@ -739,16 +751,16 @@ async function silhouetteMeasurements(photo,side=false){
 let fittingPhotos=false;
 async function fitFromPhotos(){
  if(fittingPhotos)return;
- const p=state.profile;if(!views.every(([k])=>p.photos[k])){toast("Bitte alle vier Körperfotos hinzufügen.");return}
+ const p=state.profile;if(!p.photos.front||!p.photos.back){toast("Bitte Vorder- und Rückansicht hinzufügen.");return}
  fittingPhotos=true;
  const trigger=$('[data-action="photo-fit"]');if(trigger){trigger.disabled=true;trigger.textContent="Konturen werden ausgewertet …"}
  try{
   const snapshot={...p.photos},values={};
-  for(const [key] of views){values[key]=await silhouetteMeasurements(snapshot[key],key==="left"||key==="right");if(!values[key])throw Error("Kontur bei "+photoGuides[key].title+" nicht eindeutig erkennbar. Bitte ein Ganzkörperfoto vor einer kontrastreichen Wand verwenden.")}
+  for(const [key] of views){if((key==="left"||key==="right")&&!(snapshot.left&&snapshot.right))continue;values[key]=await silhouetteMeasurements(snapshot[key],key==="left"||key==="right");if(!values[key])throw Error("Kontur bei "+photoGuides[key].title+" nicht eindeutig erkennbar. Bitte ein Ganzkörperfoto vor einer kontrastreichen Wand verwenden.")}
   if(views.some(([k])=>snapshot[k]!==state.profile.photos[k]))throw Error("Fotos wurden verändert. Bitte erneut versuchen.");
   const avg=(a,b,key)=>(a[key]+b[key])/2;
   const F=values.front,B=values.back,L=values.left,R=values.right;
-  const shape={shoulder:clamp(avg(F,B,"shoulder")/.222,.76,1.35),chest:clamp(avg(F,B,"chest")/.181,.76,1.35),waist:clamp(avg(F,B,"waist")/.155,.76,1.35),hips:clamp(avg(F,B,"hips")/.198,.76,1.35),depth:clamp((avg(L,R,"chest")+avg(L,R,"waist")+avg(L,R,"hips"))/(3*.125),.80,1.25)};
+  const shape={shoulder:clamp(avg(F,B,"shoulder")/.222,.76,1.35),chest:clamp(avg(F,B,"chest")/.181,.76,1.35),waist:clamp(avg(F,B,"waist")/.155,.76,1.35),hips:clamp(avg(F,B,"hips")/.198,.76,1.35),depth:!L||!R?1:clamp((avg(L,R,"chest")+avg(L,R,"waist")+avg(L,R,"hips"))/(3*.125),.80,1.25)};
   p.photoShape=shape;p.mode="reference";angle=0;await persist();render();toast("Konturen übernommen – Avatar ansehen");
  }catch(err){toast(err.message||"Fotoanpassung nicht möglich");render()}finally{fittingPhotos=false}
 }

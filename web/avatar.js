@@ -189,7 +189,11 @@ function buildCloth(slot,item,detail,gender){
   else{
    const ratio=Number(item.autoLength),hem=short?clamp((ratio>.18?1.03-.84*ratio:.60)-(length-1)*.30,.46,.88):clamp((ratio>.50?1.03-.96*ratio:.08)-(length-1)*.20,.043,.40);
    rings(m,shellRows(bodyRows(torsoRows,gender,"torso"),.83,1.036,room+.009,1.03),mat,48);
-   for(const side of [-1,1]){const rows=shellRows(legRows,hem,.945,room+(short?.015:.012),1.05).map(([y,x,z,rx,rz])=>[y,side*x,z,Math.max(rx,short?.071:.043),Math.max(rz,short?.074:.052)]);rings(m,rows,mat,38)}
+   for(const side of [-1,1]){const jog=/jogg|bündchen/i.test(item.style),wideLeg=/baggy|wide|palazzo/i.test(item.style);
+    const rows=shellRows(legRows,hem,.945,room*(jog?.70:1)+(short?.013:.006),1.035).map(([y,x,z,rx,rz])=>{
+     const taper=!short&&jog?clamp((.26-y)/.18,0,1):0;
+     return [y,side*x,z,Math.max(rx*(1-.23*taper),short?.071:wideLeg?.081:.042),Math.max(rz*(1-.20*taper),short?.074:wideLeg?.075:.047)]
+    });rings(m,rows,mat,38)}
   }
  }else if(slot==="socks"){
    const h=/knie|lang/i.test(item.style||"")?.44:clamp(.17+(length-1)*.18,.11,.29);
@@ -218,7 +222,7 @@ function textureFor(slot){
  if(!texCache.has(src)){
   const record={ready:false};texCache.set(src,record);const img=new Image();
   img.onload=()=>{
-   let w=img.naturalWidth,h=img.naturalHeight,scale=Math.min(1,768/Math.max(w,h));let c=document.createElement("canvas");c.width=Math.max(1,Math.round(w*scale));c.height=Math.max(1,Math.round(h*scale));const ctx=c.getContext("2d",{willReadFrequently:true});ctx.drawImage(img,0,0,c.width,c.height);record.w=c.width;record.h=c.height;record.data=ctx.getImageData(0,0,c.width,c.height).data;record.canvas=c;record.ready=true;try{paint()}catch(e){if(mode==="webgl")useSoftware();else staticFallback(e)}
+   let w=img.naturalWidth,h=img.naturalHeight,scale=Math.min(1,768/Math.max(w,h));let c=document.createElement("canvas");c.width=Math.max(1,Math.round(w*scale));c.height=Math.max(1,Math.round(h*scale));const ctx=c.getContext("2d",{willReadFrequently:true});ctx.drawImage(img,0,0,c.width,c.height);if(slot==="top"||slot==="bottom")globalThis.ClosettePhotoFit?.soften(c);record.w=c.width;record.h=c.height;record.data=ctx.getImageData(0,0,c.width,c.height).data;record.canvas=c;record.ready=true;try{paint()}catch(e){if(mode==="webgl")useSoftware();else staticFallback(e)}
   };img.onerror=()=>{record.failed=true};img.src=src;
   // Limit memory from switching many garments.
   if(texCache.size>8){const key=texCache.keys().next().value;if(key!==src)texCache.delete(key)}
