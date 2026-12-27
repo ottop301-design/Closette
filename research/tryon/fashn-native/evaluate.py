@@ -63,6 +63,37 @@ def evaluate_arrays(base_labels,candidate_labels,garment_rgba,generated,category
                 result["failures"].append("generated waistband misplaced")
         except ValueError:
             result["failures"].append("waist coverage could not be verified")
+    if category=="T-Shirt":
+        # A short-sleeve tee replacing an existing short-sleeve tee should keep
+        # plausible torso placement and not turn into a dress or long sleeves.
+        # This is deliberately limited to this same-category scenario.
+        def top_geometry(mask,torso_sides=None):
+            widths=mask.sum(axis=1)
+            rows=np.flatnonzero(widths>=max(8,widths.max()*.35))
+            if len(rows)<20:raise ValueError("insufficient T-shirt region")
+            top,bottom=int(rows[0]),int(rows[-1])
+            ys,xs=np.where(mask)
+            # Width of the torso below the sleeves.
+            torso=mask[top+int((bottom-top)*.48):top+int((bottom-top)*.8)]
+            tx=np.where(torso)[1]
+            if len(tx)<100:raise ValueError("missing torso coverage")
+            l,r=np.quantile(tx,[.03,.97]) if torso_sides is None else torso_sides
+            sleeve=[]
+            for side in (xs<l-4,xs>r+4):
+                if side.sum()<20:raise ValueError("missing sleeve region")
+                sleeve.append(float(np.quantile(ys[side],.93)))
+            return top,bottom,sleeve,(l,r)
+        try:
+            a,b,old_sleeves,body_sides=top_geometry(base_labels==3)
+            c,d,new_sleeves,_=top_geometry(candidate_labels==3,body_sides)
+            height=base_labels.shape[0]
+            result["shirt_hem_shift_ratio"]=round((d-b)/height,4)
+            result["shirt_top_shift_ratio"]=round((c-a)/height,4)
+            result["sleeve_shift_ratios"]=[round((u-v)/height,4) for u,v in zip(new_sleeves,old_sleeves)]
+            if abs(d-b)>height*.085 or abs(c-a)>height*.05:result["failures"].append("T-shirt torso registration implausible")
+            if any(abs(u-v)>height*.08 for u,v in zip(new_sleeves,old_sleeves)):result["failures"].append("T-shirt sleeve length implausible")
+        except ValueError as exc:
+            result["failures"].append(str(exc))
     try:
         info=assess_colors(garment_rgba,generated,candidate_labels,6 if category in {"Jogginghose","Jeans","Hose","Shorts","Kurze Hose"} else 3)
         result.update(info)

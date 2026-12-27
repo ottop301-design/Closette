@@ -24,6 +24,13 @@ def main():
     ap.add_argument("--category",choices=["tops","bottoms","one-pieces"],default="bottoms")
     ap.add_argument("--out",type=Path,required=True)
     ap.add_argument("--steps",type=int,default=20,choices=range(8,51))
+    ap.add_argument("--repair-prior",type=Path,help="Prior learned candidate image for a bounded waist inpainting pass")
+    ap.add_argument("--repair-labels",type=Path,help="Actual semantic labels for that prior candidate")
+    ap.add_argument("--repair-cue",choices=["neutral","mask"],default="neutral")
+    ap.add_argument("--dense-waist-reference",action="store_true",help="Keep every waistband and upper garment token; compact lower/background reference only")
+    ap.add_argument("--dense-reference-upper",type=float,default=0,help="Fraction of reference height to retain densely, e.g. 0.55 for shirt chest details")
+    ap.add_argument("--maskless-condition",action="store_true",help="Use original photo as conditioning; still regenerate target region from noise")
+    ap.add_argument("--seed",type=int,default=42)
     ap.add_argument("--waist-hint",action="store_true",help="Use original upper-hip anatomy in model conditioning only")
     ap.add_argument("--compact-reference",action="store_true",help="Sparse reference context; never removes person edit-zone tokens")
     ap.add_argument("--cfg-steps",type=int,default=None,help="Experimental early-only CFG; default all but final step")
@@ -32,6 +39,9 @@ def main():
     args=ap.parse_args()
     if args.cfg_steps is not None and not 0<=args.cfg_steps<=args.steps:
         ap.error("cfg-steps must be between zero and total steps")
+    if bool(args.repair_prior)!=bool(args.repair_labels):ap.error("provide both repair-prior and repair-labels")
+    if not 0<=args.dense_reference_upper<=1:ap.error("dense-reference-upper must be in [0,1]")
+    if args.repair_prior and (args.category!="bottoms" or args.waist_hint or args.maskless_condition):ap.error("waist repair is only for bottoms without the older waist hint")
     paths=[args.person,args.garment,args.labels,args.pose]
     if bool(args.fixtures)==all(p is not None for p in paths) or (args.fixtures and any(paths)):
         ap.error("provide either --fixtures or all four --person --garment --labels --pose")
@@ -50,7 +60,7 @@ def main():
     from safetensors.torch import load_file
     import importlib.util
     torch.set_num_threads(8);torch.set_num_interop_threads(1)
-    torch.manual_seed(42)
+    torch.manual_seed(args.seed)
     # Bypass unrelated official pipeline loader, which imports ORT for pose estimation.
     # This explicitly uses only the official PyTorch model and pose rasterizer.
     upstream=args.upstream.resolve()/"src"/"fashn_vton"
@@ -82,9 +92,19 @@ def main():
     # Use actual segmentation + official mask, not the current Closette overlay.
     ca=create_clothing_agnostic_image(base.copy(),lab.copy(),[FASHN_LABELS_TO_IDS[x] for x in BODY_COVERAGE_TO_FASHN_LABELS[coverage]],coverage)
     ca,mask,protected=build_edit_zone(base,lab,ca,args.category)
+    if args.maskless_condition:ca=base.copy()
     if args.waist_hint:
         if args.category!="bottoms":ap.error("waist hint only applies to bottoms")
         ca=waist_condition_hint(ca,base,lab,mask)
+    repair_report=None
+    original=base
+    if args.repair_prior:
+        from repair import prepare_waist_repair
+        prior=np.asarray(Image.open(args.repair_prior).convert("RGB"))
+        prior_labels=np.load(args.repair_labels,allow_pickle=False)
+        ca,mask,repair_report=prepare_waist_repair(base,prior,lab,prior_labels,mask,protected,args.repair_cue)
+        base=prior
+        print("repair region",repair_report,flush=True)
     pose=draw.draw_bodypose_gray(np.zeros(lab.shape,np.uint8),points,subset)
     align=ResizePad((w,h),backend="opencv")
     b=align(base,mem_padding=True);c=align(ca);p=align(pose,interpolation=cv2.INTER_NEAREST_EXACT)
@@ -123,6 +143,15 @@ def main():
         sparse=torch.zeros_like(patch);sparse[::2,::2]=True
         outside=torch.zeros_like(patch);outside[::6,::6]=True
         ig=(boundary|(patch&sparse)|outside).flatten().nonzero()[:,0]
+    dense_upper=max(.34 if args.dense_waist_reference else 0,args.dense_reference_upper)
+    if dense_upper:
+        patch=F.max_pool2d(torch.from_numpy(am.copy())[None,None].float()/255,12,12)[0,0]>.1
+        g_rows=torch.where(patch.any(dim=1))[0]
+        if len(g_rows)<4:raise ValueError("garment reference has no reliable foreground")
+        top=int(g_rows[0]);bottom=int(g_rows[-1])
+        dense=patch.clone()
+        dense[top+int((bottom-top)*dense_upper)+1:]=False
+        ig=torch.unique(torch.cat([ig,dense.flatten().nonzero()[:,0]]))
     if args.full: ix=ig=torch.arange(h*w//144)
     print("native resolution",h,w,"person",len(ix),"garment",len(ig),"of",h*w//144,flush=True)
     start=time.monotonic()
@@ -181,6 +210,6 @@ def main():
         mm=np.array(unpad_mask);mm[protected]=0
         result=Image.fromarray(protect_pixels(base,np.array(unpad.resize(source.size,Image.Resampling.LANCZOS)),mm,protected))
         result.save(args.out/("pants.png" if args.category=="bottoms" else args.category+".png"))
-        (args.out/"metrics.json").write_text(json.dumps({"resolution":[h,w],"category":args.category,"waist_hint":args.waist_hint,"steps":args.steps,"guidance":1.5,"cfg_steps":args.cfg_steps if args.cfg_steps is not None else args.steps-1,"compact_reference":args.compact_reference,"person_tokens":len(ix),"garment_tokens":len(ig),"seconds":sum(timings),"outside_mask_pixels_identical":bool(np.all(np.asarray(result)[mm==0]==base[mm==0]))},indent=2))
+        (args.out/"metrics.json").write_text(json.dumps({"resolution":[h,w],"category":args.category,"repair":repair_report,"dense_waist_reference":args.dense_waist_reference,"dense_reference_upper":dense_upper,"maskless_condition":args.maskless_condition,"seed":args.seed,"waist_hint":args.waist_hint,"steps":args.steps,"guidance":1.5,"cfg_steps":args.cfg_steps if args.cfg_steps is not None else args.steps-1,"compact_reference":args.compact_reference,"person_tokens":len(ix),"garment_tokens":len(ig),"seconds":sum(timings),"outside_mask_pixels_identical":bool(np.all(np.asarray(result)[mm==0]==base[mm==0])),"original_protected_pixels_identical":bool(np.array_equal(np.asarray(result)[protected],original[protected]))},indent=2))
     sample()
 if __name__=="__main__":main()

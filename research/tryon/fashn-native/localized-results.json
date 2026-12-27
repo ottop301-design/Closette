@@ -1,0 +1,418 @@
+{
+  "fixture": "synthetic fixture197, no user photos",
+  "runtime": "local desktop CPU; no Android runtime measurements",
+  "release": "HOLD",
+  "pants": {
+    "steps": 12,
+    "native_sampling_seconds": 337.69,
+    "person_tokens": 515,
+    "garment_tokens": 1600,
+    "refinement": {
+      "steps": [
+        {
+          "stage": "01-raw",
+          "assessment": {
+            "passed": true,
+            "failures": [],
+            "leg_coverage_ratio": 0.9516,
+            "waist_shift_ratio": 0.0,
+            "reference_lab": [
+              40.38999938964844,
+              1.0,
+              -4.0
+            ],
+            "candidate_lab": [
+              27.450000762939453,
+              1.0,
+              -3.0
+            ],
+            "delta_e76": 12.98,
+            "color_gate_pass": true,
+            "reference_chroma_span": 3.61,
+            "candidate_chroma_span": 5.83,
+            "color_patch_gate_pass": true,
+            "manual_visual_review_required": true
+          },
+          "original_protected_pixels_identical": true,
+          "outside_original_edit_identical": true
+        },
+        {
+          "stage": "02-edge-clean",
+          "assessment": {
+            "passed": true,
+            "failures": [],
+            "leg_coverage_ratio": 0.9517,
+            "waist_shift_ratio": 0.0,
+            "reference_lab": [
+              40.38999938964844,
+              1.0,
+              -4.0
+            ],
+            "candidate_lab": [
+              27.450000762939453,
+              1.0,
+              -3.0
+            ],
+            "delta_e76": 12.98,
+            "color_gate_pass": true,
+            "reference_chroma_span": 3.61,
+            "candidate_chroma_span": 5.83,
+            "color_patch_gate_pass": true,
+            "manual_visual_review_required": true
+          },
+          "original_protected_pixels_identical": true,
+          "outside_original_edit_identical": true,
+          "operation": {
+            "changed_pixels": 61410,
+            "reconstructed_plain_wall_pixels": 816,
+            "all_non_background_pixels_identical": true,
+            "all_outside_approved_region_identical": true,
+            "preserves_learned_silhouette": true
+          }
+        },
+        {
+          "stage": "03-tone",
+          "assessment": {
+            "passed": true,
+            "failures": [],
+            "leg_coverage_ratio": 0.9517,
+            "waist_shift_ratio": 0.0,
+            "reference_lab": [
+              40.38999938964844,
+              1.0,
+              -4.0
+            ],
+            "candidate_lab": [
+              38.81999969482422,
+              1.0,
+              -3.0
+            ],
+            "delta_e76": 1.86,
+            "color_gate_pass": true,
+            "reference_chroma_span": 3.61,
+            "candidate_chroma_span": 5.39,
+            "color_patch_gate_pass": true,
+            "manual_visual_review_required": true
+          },
+          "original_protected_pixels_identical": true,
+          "outside_original_edit_identical": true,
+          "operation": {
+            "lab_shift": [
+              11.392,
+              0.66,
+              -0.151
+            ],
+            "protected_pixels_identical": true
+          }
+        },
+        {
+          "stage": "04-detail",
+          "assessment": {
+            "passed": true,
+            "failures": [],
+            "leg_coverage_ratio": 0.9494,
+            "waist_shift_ratio": 0.0,
+            "reference_lab": [
+              40.38999938964844,
+              1.0,
+              -4.0
+            ],
+            "candidate_lab": [
+              38.81999969482422,
+              1.0,
+              -3.0
+            ],
+            "delta_e76": 1.86,
+            "color_gate_pass": true,
+            "reference_chroma_span": 3.61,
+            "candidate_chroma_span": 5.39,
+            "color_patch_gate_pass": true,
+            "manual_visual_review_required": true
+          },
+          "original_protected_pixels_identical": true,
+          "outside_original_edit_identical": true,
+          "operation": {
+            "registered_fraction": 0.890338860850757,
+            "outside_interior_identical": true,
+            "detail_method": "bounded interior luminance residual; no silhouette or source color overlay"
+          }
+        },
+        {
+          "stage": "05-edge-matte",
+          "assessment": {
+            "passed": true,
+            "failures": [],
+            "leg_coverage_ratio": 0.9494,
+            "waist_shift_ratio": 0.0,
+            "reference_lab": [
+              40.38999938964844,
+              1.0,
+              -4.0
+            ],
+            "candidate_lab": [
+              38.81999969482422,
+              1.0,
+              -3.0
+            ],
+            "delta_e76": 1.86,
+            "color_gate_pass": true,
+            "reference_chroma_span": 3.61,
+            "candidate_chroma_span": 5.39,
+            "color_patch_gate_pass": true,
+            "manual_visual_review_required": true
+          },
+          "original_protected_pixels_identical": true,
+          "outside_original_edit_identical": true,
+          "operation": {
+            "changed_edge_pixels": 2512,
+            "unchanged_outside_edge": true,
+            "protected_pixels_identical": true
+          }
+        }
+      ],
+      "release": "HOLD",
+      "manual_visual_review_required": true
+    },
+    "visual_review": "Recognizable drawstring and pockets, natural leg placement; fine white fringes and some texture registration imperfections."
+  },
+  "combined_top": {
+    "steps": 10,
+    "native_sampling_seconds": 333.88,
+    "refinement": {
+      "steps": [
+        {
+          "stage": "01-raw",
+          "assessment": {
+            "passed": true,
+            "failures": [],
+            "shirt_hem_shift_ratio": -0.0029,
+            "shirt_top_shift_ratio": 0.002,
+            "sleeve_shift_ratios": [
+              -0.0332,
+              0.0029
+            ],
+            "reference_lab": [
+              11.760000228881836,
+              4.0,
+              -15.0
+            ],
+            "candidate_lab": [
+              3.140000104904175,
+              0.0,
+              -10.0
+            ],
+            "delta_e76": 10.74,
+            "color_gate_pass": true,
+            "reference_chroma_span": 7.21,
+            "candidate_chroma_span": 16.49,
+            "color_patch_gate_pass": true,
+            "manual_visual_review_required": true
+          },
+          "original_protected_pixels_identical": true,
+          "outside_original_edit_identical": true
+        },
+        {
+          "stage": "02-edge-clean",
+          "assessment": {
+            "passed": true,
+            "failures": [],
+            "shirt_hem_shift_ratio": -0.0029,
+            "shirt_top_shift_ratio": 0.002,
+            "sleeve_shift_ratios": [
+              -0.0303,
+              0.0039
+            ],
+            "reference_lab": [
+              11.760000228881836,
+              4.0,
+              -15.0
+            ],
+            "candidate_lab": [
+              3.140000104904175,
+              0.0,
+              -10.0
+            ],
+            "delta_e76": 10.74,
+            "color_gate_pass": true,
+            "reference_chroma_span": 7.21,
+            "candidate_chroma_span": 16.49,
+            "color_patch_gate_pass": true,
+            "manual_visual_review_required": true
+          },
+          "original_protected_pixels_identical": true,
+          "outside_original_edit_identical": true,
+          "operation": {
+            "changed_pixels": 65914,
+            "reconstructed_plain_wall_pixels": 0,
+            "all_non_background_pixels_identical": true,
+            "all_outside_approved_region_identical": true,
+            "preserves_learned_silhouette": true
+          }
+        },
+        {
+          "stage": "02b-skin-preserved",
+          "assessment": {
+            "passed": true,
+            "failures": [],
+            "shirt_hem_shift_ratio": -0.0029,
+            "shirt_top_shift_ratio": 0.002,
+            "sleeve_shift_ratios": [
+              -0.0332,
+              0.0049
+            ],
+            "reference_lab": [
+              11.760000228881836,
+              4.0,
+              -15.0
+            ],
+            "candidate_lab": [
+              3.140000104904175,
+              0.0,
+              -10.0
+            ],
+            "delta_e76": 10.74,
+            "color_gate_pass": true,
+            "reference_chroma_span": 7.21,
+            "candidate_chroma_span": 16.49,
+            "color_patch_gate_pass": true,
+            "manual_visual_review_required": true
+          },
+          "original_protected_pixels_identical": true,
+          "outside_original_edit_identical": true,
+          "operation": {
+            "changed_skin_pixels": 7630,
+            "garment_pixels_identical": true,
+            "outside_shared_skin_identical": true
+          }
+        },
+        {
+          "stage": "03-tone",
+          "assessment": {
+            "passed": true,
+            "failures": [],
+            "shirt_hem_shift_ratio": -0.0029,
+            "shirt_top_shift_ratio": 0.002,
+            "sleeve_shift_ratios": [
+              -0.0332,
+              0.0049
+            ],
+            "reference_lab": [
+              11.760000228881836,
+              4.0,
+              -15.0
+            ],
+            "candidate_lab": [
+              10.59000015258789,
+              4.0,
+              -14.0
+            ],
+            "delta_e76": 1.54,
+            "color_gate_pass": true,
+            "reference_chroma_span": 7.21,
+            "candidate_chroma_span": 15.3,
+            "color_patch_gate_pass": true,
+            "manual_visual_review_required": true
+          },
+          "original_protected_pixels_identical": true,
+          "outside_original_edit_identical": true,
+          "operation": {
+            "lab_shift": [
+              7.546,
+              3.355,
+              -3.864
+            ],
+            "protected_pixels_identical": true
+          }
+        },
+        {
+          "stage": "04-detail",
+          "assessment": {
+            "passed": true,
+            "failures": [],
+            "shirt_hem_shift_ratio": -0.0029,
+            "shirt_top_shift_ratio": 0.002,
+            "sleeve_shift_ratios": [
+              -0.0332,
+              0.0049
+            ],
+            "reference_lab": [
+              11.760000228881836,
+              4.0,
+              -15.0
+            ],
+            "candidate_lab": [
+              10.59000015258789,
+              4.0,
+              -14.0
+            ],
+            "delta_e76": 1.54,
+            "color_gate_pass": true,
+            "reference_chroma_span": 7.21,
+            "candidate_chroma_span": 15.3,
+            "color_patch_gate_pass": true,
+            "manual_visual_review_required": true
+          },
+          "original_protected_pixels_identical": true,
+          "outside_original_edit_identical": true,
+          "operation": {
+            "source_print_box": [
+              280,
+              253,
+              366,
+              265
+            ],
+            "target_print_pixels": 270,
+            "outside_print_identical": true,
+            "source_pixel_print_not_redrawn": true
+          }
+        },
+        {
+          "stage": "05-edge-matte",
+          "assessment": {
+            "passed": true,
+            "failures": [],
+            "shirt_hem_shift_ratio": -0.0029,
+            "shirt_top_shift_ratio": 0.002,
+            "sleeve_shift_ratios": [
+              -0.0332,
+              0.0049
+            ],
+            "reference_lab": [
+              11.760000228881836,
+              4.0,
+              -15.0
+            ],
+            "candidate_lab": [
+              10.59000015258789,
+              4.0,
+              -14.0
+            ],
+            "delta_e76": 1.54,
+            "color_gate_pass": true,
+            "reference_chroma_span": 7.21,
+            "candidate_chroma_span": 15.3,
+            "color_patch_gate_pass": true,
+            "manual_visual_review_required": true
+          },
+          "original_protected_pixels_identical": true,
+          "outside_original_edit_identical": true,
+          "operation": {
+            "changed_edge_pixels": 2075,
+            "unchanged_outside_edge": true,
+            "protected_pixels_identical": true
+          }
+        }
+      ],
+      "release": "HOLD",
+      "manual_visual_review_required": true
+    },
+    "prior_pants_label6_pixels": 69545,
+    "prior_pants_label6_pixels_identical": true,
+    "visual_review": "Navy shade and loose drape are plausible, but sleeve edge artifacts, shirt hem shape, overly smooth dark folds and imperfect chest lettering still prevent approval."
+  },
+  "tests": {
+    "python_passed": 34,
+    "javascript_targeted_passed": 18
+  },
+  "next": "Improve sleeve contact, shirt hem around waist and small chest print without duplicate or shifted letters; validate across synthetic body shapes, then mobile runtime."
+}

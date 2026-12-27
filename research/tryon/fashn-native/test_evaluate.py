@@ -25,4 +25,20 @@ class Evaluation(unittest.TestCase):
   self.img[:]=[255,0,0]
   r=evaluate_arrays(self.base,self.long,self.ref,self.img,"Jogginghose")
   self.assertFalse(r["passed"]);self.assertFalse(r["color_gate_pass"])
+
+class ShirtEvaluation(unittest.TestCase):
+ def setUp(self):
+  self.base=np.zeros((300,200),np.uint8)
+  self.base[15:30,90:110]=1;self.base[270:285,65:135]=15
+  self.base[55:130,60:140]=3;self.base[55:85,40:160]=3
+  self.ref=np.full((100,100,4),255,np.uint8);self.ref[:,:,:3]=128
+  self.img=np.full((300,200,3),128,np.uint8)
+ def test_unchanged_tee_geometry(self):
+  report=evaluate_arrays(self.base,self.base,self.ref,self.img,"T-Shirt")
+  self.assertTrue(report["passed"],report)
+ def test_detects_long_sleeves(self):
+  new=self.base.copy();new[85:130,40:60]=3;new[85:130,140:160]=3
+  r=evaluate_arrays(self.base,new,self.ref,self.img,"T-Shirt")
+  self.assertFalse(r["passed"]);self.assertIn("T-shirt sleeve length implausible",r["failures"])
+
 if __name__=="__main__":unittest.main()
