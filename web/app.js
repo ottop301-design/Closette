@@ -20,7 +20,7 @@ const categories=groups.flatMap(g=>g[1]);
 const views=[["front","Vorne"],["back","Hinten"],["left","Links"],["right","Rechts"]];
 const photoStudioViews=views.slice(0,2);
 const photoGuides={
- front:{title:"Vorne",pose:"Kamera auf Bauchhöhe gerade aufstellen, nicht nach oben kippen. Stelle dich frontal zur Kamera. Blick geradeaus, Füße etwa hüftbreit, Arme ein wenig vom Körper entfernt."},
+ front:{title:"Vorne",pose:"Kamera auf Bauchhöhe gerade aufstellen, nicht nach oben kippen. Verwende 1× statt Weitwinkel und etwa 2–3 m Abstand. Stelle dich frontal zur Kamera. Blick geradeaus, Füße etwa hüftbreit, Arme ein wenig vom Körper entfernt."},
  left:{title:"Linke Seite",pose:"Drehe dich um 90° nach rechts, sodass deine linke Körperseite zur Kamera zeigt. Kopf gerade halten, Arme locker hängen lassen."},
  back:{title:"Hinten",pose:"Drehe dich vollständig um. Dein Rücken zeigt zur Kamera. Füße und Arme in derselben Position wie beim Frontfoto."},
  right:{title:"Rechte Seite",pose:"Drehe dich so, dass deine rechte Körperseite zur Kamera zeigt. Bleibe gerade stehen, nicht zur Kamera schauen."}
@@ -254,8 +254,8 @@ const ownAdjustments=(key=currentView()[0])=>key==="back"?state.ownAdjustBack:st
 function photoFitPosition(i){const a=ownAdjustments()[i.id]||ownFitDefault();return {x:50+a.x*100,y:50+a.y*100,w:a.w*100,h:a.h*100}}
 function placeOwnBox(frame,result,source){
  if(frame!==$("#model-frame")||!result)return;
- const img=frame.querySelector(".model-image.own"),canvas=frame.querySelector("#photo-fit-canvas");if(!img?.naturalWidth||!canvas)return;
- const fw=frame.clientWidth,fh=frame.clientHeight,s=Math.min(fw/img.naturalWidth,fh/img.naturalHeight),w=img.naturalWidth*s,h=img.naturalHeight*s,l=(fw-w)/2,t=(fh-h)/2;
+ const img=frame.querySelector(".model-image.own"),canvas=frame.querySelector("#photo-fit-canvas");if(!canvas||!result.studio&&!img?.naturalWidth)return;
+ const fw=frame.clientWidth,fh=frame.clientHeight,cw=result.studio?canvas.width:img.naturalWidth,ch=result.studio?canvas.height:img.naturalHeight,s=Math.min(fw/cw,fh/ch),w=cw*s,h=ch*s,l=(fw-w)/2,t=(fh-h)/2;
  Object.assign(canvas.style,{left:l+"px",top:t+"px",width:w+"px",height:h+"px"});
  const box=frame.querySelector(".photo-fit-handle");if(box){const q=result.boxes[box.dataset.layerId];box.hidden=!q;if(q)Object.assign(box.style,{left:l+w*q[0]+"px",top:t+h*q[1]+"px",width:w*q[2]+"px",height:h*q[3]+"px",transform:"none"})}
 }
@@ -881,7 +881,7 @@ function bindStudioGestures(){
    layer.addEventListener("pointerdown",e=>{e.stopPropagation();const item=getItem(layer.dataset.layerId);if(!item)return;drag={x:e.clientX,y:e.clientY,p:{...(ownMode()?(ownAdjustments()[item.id]||ownFitDefault()):pos(item))},bounds:(ownMode()?$("#photo-fit-canvas"):frame).getBoundingClientRect(),id:e.pointerId};try{layer.setPointerCapture(e.pointerId)}catch{}});
    layer.addEventListener("pointermove",e=>{
      if(!drag||drag.id!==e.pointerId)return;const item=getItem(layer.dataset.layerId);if(!item)return;
-     if(ownMode()){ownAdjustments()[item.id]={...drag.p,x:clamp(drag.p.x+(e.clientX-drag.x)/drag.bounds.width/(ownLastFrame?.result.scale||1),-.3,.3),y:clamp(drag.p.y+(e.clientY-drag.y)/drag.bounds.height/(ownLastFrame?.result.scale||1),-.3,.3)};queueOwnFit();return}
+     if(ownMode()){ownAdjustments()[item.id]={...drag.p,x:clamp(drag.p.x+(e.clientX-drag.x)/drag.bounds.width/(ownLastFrame?.result.scaleX||1),-.3,.3),y:clamp(drag.p.y+(e.clientY-drag.y)/drag.bounds.height/(ownLastFrame?.result.scaleY||1),-.3,.3)};queueOwnFit();return}
      const p={...drag.p,x:clamp(drag.p.x+(e.clientX-drag.x)*100/drag.bounds.width,0,100),y:clamp(drag.p.y+(e.clientY-drag.y)*100/drag.bounds.height,0,100)};
      state.positions[item.id]=p;layer.style.setProperty("--x",p.x+"%");layer.style.setProperty("--y",p.y+"%");refreshAvatar();
    });

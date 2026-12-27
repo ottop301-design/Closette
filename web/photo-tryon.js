@@ -442,7 +442,15 @@ function fitReference(c,body,t,label=3){
  }
  mg.putImageData(m,0,0);ctx.clearRect(0,0,w,h);ctx.save();ctx.filter="blur(1px)";ctx.drawImage(matte,0,0);ctx.restore();ctx.drawImage(matte,0,0);return true;
 }
-// A photo stage, not a 3D scan. Body and all layers share one transform.
+// A stable full-body studio frame for all source aspect ratios and views.
+// Real camera pitch cannot be corrected from a single image without guessing anatomy.
+function stageTransform(rect,w,h){
+ if(!rect||rect.length!==4||!rect.every(Number.isFinite))return null;
+ const [l,t,r,b]=rect,W=600,H=900,bw=r-l,bh=b-t;
+ if(bw<5||bh<5||bw>w||bh>h)return null;
+ const scale=Math.min(H*.88/bh,W*.86/bw),dx=W*.5-(l+r)*scale*.5,dy=H*.94-b*scale;
+ return {W,H,scale,dx,dy,scaleX:w*scale/W,scaleY:h*scale/H};
+}
 const portraits=new WeakMap();
 async function studio(source,key,result,reference=null){
  const b=await analyze(source,key,reference),{w,h}=b;
@@ -456,18 +464,18 @@ async function studio(source,key,result,reference=null){
   for(let k=0;k<mask.length;k++)pixels.data[4*k+3]=mask[k]?255:0;
   ctx.putImageData(pixels,0,0);
   ctx.globalCompositeOperation="source-in";ctx.drawImage(pic.c,0,0,w,h);
-  const [l,t,r,bt]=bounds(cut),scale=Math.min(.91*h/(bt-t),.88*w/(r-l)),dx=(w-(r+l)*scale)/2,dy=(h-(bt+t)*scale)/2;
-  const stage=make(w,h),g=stage.getContext("2d"),grad=g.createRadialGradient(w/2,h*.38,0,w/2,h*.38,h*.75);
-  grad.addColorStop(0,"#fafaf9");grad.addColorStop(1,"#d4d7d4");g.fillStyle=grad;g.fillRect(0,0,w,h);
-  g.save();g.translate(w/2,bt*scale+dy-2);g.scale(w*.36,h*.024);
-  const shadow=g.createRadialGradient(0,0,0,0,0,1);shadow.addColorStop(0,"#23272144");shadow.addColorStop(1,"#23272100");g.fillStyle=shadow;g.fillRect(-1,-1,2,2);g.restore();
-  g.drawImage(cut,dx,dy,w*scale,h*scale);
-  base={stage,dx,dy,scale};portraits.set(b,base)
+  const rect=bounds(cut),fit=stageTransform(rect,w,h);if(!fit)return result;
+  const {W,H,scale,dx,dy}=fit,stage=make(W,H),g=stage.getContext("2d"),grad=g.createLinearGradient(0,0,0,H);
+  grad.addColorStop(0,"#ffffff");grad.addColorStop(.83,"#fafaf9");grad.addColorStop(1,"#f1f2ef");g.fillStyle=grad;g.fillRect(0,0,W,H);
+  g.save();g.translate(W/2,H*.94-2);g.scale(Math.min(W*.30,(rect[2]-rect[0])*scale*.48),H*.019);
+  const shadow=g.createRadialGradient(0,0,0,0,0,1);shadow.addColorStop(0,"#23272134");shadow.addColorStop(1,"#23272100");g.fillStyle=shadow;g.fillRect(-1,-1,2,2);g.restore();
+  g.imageSmoothingQuality="high";g.drawImage(cut,dx,dy,w*scale,h*scale);
+  base={stage,...fit};portraits.set(b,base)
  }
- const {stage,dx,dy,scale}=base,canvas=make(w,h),g=canvas.getContext("2d"),boxes={};
- g.drawImage(stage,0,0);g.drawImage(result.canvas,dx,dy,w*scale,h*scale);
- for(const [id,[x,y,a,z]] of Object.entries(result.boxes))boxes[id]=[x*scale+dx/w,y*scale+dy/h,a*scale,z*scale];
- return {...result,canvas,boxes,studio:true,scale}
+ const {stage,W,H,dx,dy,scale,scaleX,scaleY}=base,canvas=make(W,H),g=canvas.getContext("2d"),boxes={};
+ g.imageSmoothingQuality="high";g.drawImage(stage,0,0);g.drawImage(result.canvas,dx,dy,w*scale,h*scale);
+ for(const [id,[x,y,a,z]] of Object.entries(result.boxes))boxes[id]=[x*scaleX+dx/W,y*scaleY+dy/H,a*scaleX,z*scaleY];
+ return {...result,canvas,boxes,studio:true,scale,scaleX,scaleY}
 }
 // Add subdued seams and folds only for an unobserved rear. Never copy a print.
 function rearDetail(g,t,kind,item){
@@ -739,5 +747,5 @@ async function render(source,key,items,adjustments={},reference=null){
  }
  return {canvas:c,boxes,untracked:false,estimated,missing,meshes,method:b.method,quality:b.quality,passes:b.passes}
 }
-globalThis.ClosettePhotoFit={setFinish:v=>{finish=v},soften,studio,analyze,render,drawPiece,fabricSurface,sourceFor,diagnostics:{silhouette,contourPose,transferredPose,poseScore,getTorso,torsoRows,legRows,pantSource}};
+globalThis.ClosettePhotoFit={setFinish:v=>{finish=v},soften,studio,analyze,render,drawPiece,fabricSurface,sourceFor,diagnostics:{stageTransform,silhouette,contourPose,transferredPose,poseScore,getTorso,torsoRows,legRows,pantSource}};
 })();

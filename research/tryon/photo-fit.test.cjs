@@ -56,3 +56,20 @@ test("local fold filter reduces luminance ripple without changing alpha or colou
  }
  assert.ok(now<old*.9);
 });
+
+test("same ground and body height for differently cropped front and rear photos",()=>{
+ const a=d.stageTransform([80,20,280,620],360,680),b=d.stageTransform([30,140,130,440],250,600);
+ assert.equal(a.W,600);assert.equal(a.H,900);assert.equal(a.W,b.W);assert.equal(a.H,b.H);
+ for(const [fit,map] of [[a,[80,20,280,620]],[b,[30,140,130,440]]]){
+  const [l,t,r,z]=map;
+  assert.ok(Math.abs((z*fit.scale+fit.dy)-846)<1e-8);
+  assert.ok(Math.abs((t*fit.scale+fit.dy)-54)<1e-8);
+  assert.ok(Math.abs((l+r)*fit.scale*.5+fit.dx-300)<1e-8);
+ }
+ assert.equal(d.stageTransform(null,300,600),null);
+});
+test("wide pose stays inside stage without horizontal stretching",()=>{
+ const q=d.stageTransform([10,10,590,500],600,520);assert(q);
+ assert.ok(q.dx+10*q.scale>=40);assert.ok(q.dx+590*q.scale<=560);
+ assert.ok(q.scale<=.90);assert.ok(q.scaleX>0&&q.scaleY>0);
+});
