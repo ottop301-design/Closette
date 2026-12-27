@@ -148,3 +148,16 @@ real-photo body masks (including bare torso), proper native inference
 frontend, front/back and category tests, finishing pipeline, actual
 device peak RSS/time/thermal measurements and signed APK compatibility.
 No UI activation or OTA made here. Keep main unchanged; release HOLD.
+
+Follow-up: reassemble_streamed.py re-registered the generated upper crop
+to the original full body at exactly the same focus coordinates. Repeated
+the existing refinement and finishing pipeline using the local CPU parser.
+All 13 refinement stages and the final visual-fit/color/hem gates passed;
+the 95,026 protected pixels remain exactly equal to the original. The
+finished sample visually matches the earlier finished sample, with whole
+image MAE 0.057/255 and 47.02 dB PSNR. Small pre-existing edge/contact
+artifacts remain visible. This validates reproducibility of the reference
+pipeline with a lower-memory desktop sampler, not generalized real-photo
+performance. See streamed-finished-results.json. The Java fake-backend
+contract workflow (run 52190585472) also completed successfully; model
+execution is explicitly not part of that workflow. App release still HOLD.

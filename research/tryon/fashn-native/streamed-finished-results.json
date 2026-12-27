@@ -1,0 +1,77 @@
+{
+  "refinement_passed_count": 13,
+  "refinement_step_count": 13,
+  "refinement_selected": "08-wall-rim",
+  "finishing_passed": true,
+  "finishing_assessment": {
+    "passed": true,
+    "failures": [],
+    "shirt_core_exposed_ratio": 0.0,
+    "shirt_core_missing_ratio": 0.0,
+    "shirt_hem_shift_ratio": 0.0,
+    "shirt_top_shift_ratio": 0.001,
+    "sleeve_shift_ratios": [
+      -0.0879,
+      -0.0273
+    ],
+    "reference_lab": [
+      11.760000228881836,
+      4.0,
+      -15.0
+    ],
+    "candidate_lab": [
+      10.59000015258789,
+      4.0,
+      -14.0
+    ],
+    "delta_e76": 1.54,
+    "color_gate_pass": true,
+    "reference_chroma_span": 7.21,
+    "candidate_chroma_span": 9.49,
+    "color_patch_gate_pass": true,
+    "manual_visual_review_required": true,
+    "regular_fit": {
+      "passed": true,
+      "failures": [],
+      "fit_scope": "visual regular short-sleeve tee on comparable standing near-front pose; not physical sizing",
+      "width_ratios": {
+        "shoulder": 1.0303,
+        "lower_torso": 1.076
+      },
+      "sleeve_upper_arm_ratios": [
+        {
+          "source": 0.4452,
+          "candidate": 0.438
+        },
+        {
+          "source": 0.4488,
+          "candidate": 0.4507
+        }
+      ],
+      "manual_visual_review_required": true,
+      "hem": {
+        "passed": true,
+        "failures": [],
+        "lower_torso_semantic_coverage": 0.9991,
+        "lower_torso_reference_color_fraction": 0.9937
+      }
+    },
+    "superseded_heuristic": {
+      "check": "T-shirt sleeve length implausible",
+      "reason": "actual shoulder/elbow-relative cuff measure passed"
+    }
+  },
+  "protected_source_pixels_exact": true,
+  "protected_source_pixels": 95026,
+  "finished_reference_mae": 0.057103833496518715,
+  "finished_reference_psnr": 47.022154850320454,
+  "finished_sha256": "da0573cae21dd84012a2c99c654f192a4b817429561ba8d23d19399e5b5d929b",
+  "reference_sha256": "fb4dedb43a7006d86b0a7061d3c610a561c4f801be7052840b03553b9ae2361b",
+  "visual_review": "Very close to earlier finished synthetic reference; minor arm/waist rim artifacts inherited from reference. Neither user approval nor Android verification.",
+  "java_contract_ci": {
+    "run_id": 52190585472,
+    "conclusion": "success",
+    "backend": "fake only"
+  },
+  "release": "HOLD"
+}
