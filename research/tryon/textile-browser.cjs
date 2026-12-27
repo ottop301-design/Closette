@@ -24,7 +24,7 @@ const fixtures=[{id:'front',view:'front',source:path.join(lab,'fixture197-front.
    return {renderMs:Math.round(rendered-begin),stageMs:Math.round(finished-rendered),cachedMs:Math.round(cached-finished),tracked:!fit.untracked,estimated:fit.estimated,quality:fit.quality,method:fit.method,remaining:fit.remaining||[],missing:fit.missing,boxes:Object.keys(fit.boxes),stage:!!stage.studio,width:stage.canvas.width,height:stage.canvas.height,image:stage.canvas.toDataURL(),repeat:Object.keys(repeat.boxes).length};
   },{src:data(f.source),view:f.view,pieces,map});
   const {image,...record}=result;summary.push({fixture:f.id,...record});console.log(JSON.stringify(summary.at(-1)));fs.writeFileSync(path.join(out,f.id+'.png'),Buffer.from(image.split(',')[1],'base64'));
-  if(!f.id.startsWith('public')){assert(result.tracked);assert(result.stage);assert.equal(result.width,600);assert.equal(result.height,900);assert.equal(result.repeat,2)}
+  if(!f.id.startsWith('public')){assert(result.tracked);assert(result.stage);const expected=Number(process.env.CLOSETTE_STAGE_WIDTH)||900;assert.equal(result.width,expected);assert.equal(result.height,expected*1.5);assert.equal(result.repeat,2)}
  }
  fs.writeFileSync(path.join(out,'results.json'),JSON.stringify(summary,null,2));
  }finally{await browser.close();server.close()}
