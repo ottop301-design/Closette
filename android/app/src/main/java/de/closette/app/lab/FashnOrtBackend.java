@@ -19,7 +19,7 @@ final class FashnOrtBackend implements FashnSamplingCore.Backend {
     private final OrtEnvironment env;
     private boolean open;
     private long peakPss;
-    FashnOrtBackend(Context context,FashnPackStore store){
+    FashnOrtBackend(Context context,FashnPackStore store) throws OrtException {
         app=context.getApplicationContext();this.store=store;requireOffline(app);
         env=OrtEnvironment.getEnvironment();env.setTelemetry(false);
     }
