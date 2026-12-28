@@ -10,7 +10,7 @@ import de.closette.app.MainActivity;
  * notification content, or on disk. A bounded CPU wake lock is held only
  * while the job is in progress. Never restarts a killed job automatically. */
 public final class FashnForegroundService extends Service {
-    private static final String CHANNEL="closette_ki_progress",CANCEL="de.closette.app.fashn.CANCEL";
+    private static final String CHANNEL="closette_ki_progress",CANCEL="de.closette.app.ki.CANCEL";
     private static final int ID=4101,DONE=4102;
     private static final long MAX_RUN=45*60_000L,MAX_SILENCE=8*60_000L,IDLE_GRACE=3000;
     private final Handler main=new Handler(Looper.getMainLooper());

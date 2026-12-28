@@ -47,8 +47,9 @@ jobs:
           cp "$sdk/lib/apksigner.jar" apksigner.jar
           "$sdk/aapt" dump badging Closette-KI-Test-unsigned.apk > manifest-check.txt
           "$sdk/aapt" dump permissions Closette-KI-Test-unsigned.apk > permissions-check.txt
-          grep -q "name='de.closette.app.fashn'" manifest-check.txt
-          grep -q "application-label:'Closette KI-Test'" manifest-check.txt
+          grep -q "name='de.closette.app.ki'" manifest-check.txt
+          grep -q "application-label:'Closette KI'" manifest-check.txt
+          grep -q "versionCode='1120'" manifest-check.txt
           ! grep -q android.permission.INTERNET permissions-check.txt
           grep -q android.permission.FOREGROUND_SERVICE_DATA_SYNC permissions-check.txt
           grep -q android.permission.WAKE_LOCK permissions-check.txt
