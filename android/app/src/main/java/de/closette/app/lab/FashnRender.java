@@ -38,7 +38,7 @@ final class FashnRender {
         if(!ready()||parts.length<1||parts.length>2||!view.equals("front")&&!view.equals("back"))throw new IllegalArgumentException("KI-Modelle oder Fotos fehlen");
         if(parts.length==2&&(parts[0].kind()!=2||parts[1].kind()==2))throw new IllegalArgumentException("Kleidungsreihenfolge ungültig");
         float[][] pose=parsePose(poseJson);
-        StringBuilder key=new StringBuilder("fashn-v7:").append(profile.name()).append(':').append(PreviewCache.fingerprint(original)).append(':').append(view).append(':').append(poseJson);
+        StringBuilder key=new StringBuilder("fashn-v8:").append(profile.name()).append(':').append(PreviewCache.fingerprint(original)).append(':').append(view).append(':').append(poseJson);
         String pantsKey=null;
         for(int i=0;i<parts.length;i++){
             Part part=parts[i];key.append(':').append(part.kind()).append(':').append(PreviewCache.fingerprint(part.photo()));
@@ -68,28 +68,35 @@ final class FashnRender {
             Part part=parts[i];progress.update("Bereite Kleidungsstück "+(i+1)+"/"+parts.length+" vor",0,0);
             MirrorTryOn.Image prior=profile==FashnSamplingCore.Profile.REFINE?part.prior():null;
             boolean replace=profile==FashnSamplingCore.Profile.REFINE&&FashnPhotoPrepare.requiresFullUpper(current,prior,labels,part.kind());
-            FashnSamplingCore.Profile pass=replace?FashnSamplingCore.Profile.MOBILE:profile;
-            if(replace)progress.update("Altes Oberteil erkannt – vollständige KI-Neuberechnung",0,0);
-            FashnPhotoPrepare.Prepared input=FashnPhotoPrepare.prepare(current,part.photo(),labels,pose,part.kind(),prior,!replace);
-            FashnSamplingCore core=new FashnSamplingCore(backend,pass);
-            final int offset=completed,units=pass.workUnits(),total=offset+units+(parts.length-i-1)*profile.workUnits();
-            String stage=(replace?"KI ersetzt altes Oberteil ":pass==FashnSamplingCore.Profile.REFINE?"KI verfeinert Kleidungsstück ":"KI berechnet Kleidungsstück ")+(index+1)+"/"+parts.length;
-            progress.update(stage+" · Schritt 1/"+pass.steps,offset,total);
-            float[] output=core.renderDetailed(input.input(),42,stopped,(step,done)->
-                progress.update(stage+" · Schritt "+step+"/"+pass.steps,offset+done,total));
-            completed+=units;
-            progress.update("Bild wird auf Passform und Konturen geprüft",0,0);
-            cancel(stopped);MirrorTryOn.Image candidate=FashnPhotoPrepare.restore(current,input,output);
-            backend.memoryGuard();int[] revised=parse(parser,candidate);
-            MirrorTryOn.Image accepted=FashnPhotoPrepare.review(current,candidate,input,revised);
-            // Recover only small in-fabric detail from the registered garment.
-            // Geometry, occlusions and lighting remain the generative output.
-            MirrorTryOn.Image detailed=FashnFabricDetail.finish(accepted,input,revised);
-            current=detailed==accepted?accepted:FashnPhotoPrepare.review(current,detailed,input,revised);
-            // Use registered original label values where the review restored
-            // pixels; the generated parser otherwise describes the new volume.
-            for(int j=0;j<revised.length;j++)if(input.mask()[j]==0)revised[j]=labels[j];
-            labels=revised;
+            while(true){
+                FashnSamplingCore.Profile pass=replace?FashnSamplingCore.Profile.MOBILE:profile;
+                if(replace)progress.update("Altes Oberteil entfernen – vollständige KI-Neuberechnung",0,0);
+                FashnPhotoPrepare.Prepared input=FashnPhotoPrepare.prepare(current,part.photo(),labels,pose,part.kind(),prior,!replace);
+                FashnSamplingCore core=new FashnSamplingCore(backend,pass);
+                final int offset=completed,units=pass.workUnits(),total=offset+units+(parts.length-i-1)*profile.workUnits();
+                String stage=(replace?"KI ersetzt altes Oberteil ":pass==FashnSamplingCore.Profile.REFINE?"KI verfeinert Kleidungsstück ":"KI berechnet Kleidungsstück ")+(index+1)+"/"+parts.length;
+                progress.update(stage+" · Schritt 1/"+pass.steps,offset,total);
+                float[] output=core.renderDetailed(input.input(),42,stopped,(step,done)->
+                    progress.update(stage+" · Schritt "+step+"/"+pass.steps,offset+done,total));
+                completed+=units;
+                progress.update("Bild wird auf Passform und Konturen geprüft",0,0);
+                cancel(stopped);MirrorTryOn.Image candidate=FashnPhotoPrepare.restore(current,input,output);
+                backend.memoryGuard();int[] revised=parse(parser,candidate);
+                try {
+                    MirrorTryOn.Image accepted=FashnPhotoPrepare.review(current,candidate,input,revised);
+                    // Recover only in-fabric detail; geometry stays generative.
+                    MirrorTryOn.Image detailed=FashnFabricDetail.finish(accepted,input,revised);
+                    current=detailed==accepted?accepted:FashnPhotoPrepare.review(current,detailed,input,revised);
+                    for(int j=0;j<revised.length;j++)if(input.mask()[j]==0)revised[j]=labels[j];
+                    labels=revised;
+                    break;
+                } catch(FashnPhotoPrepare.OldUpperException oldUpper){
+                    // Exactly one cold retry, and only for this known failure.
+                    // Keep the original pass inputs intact. Never show a rejected result.
+                    if(replace||pass!=FashnSamplingCore.Profile.REFINE)throw oldUpper;
+                    cancel(stopped);replace=true;
+                }
+            }
             if(i==0&&pantsKey!=null){cancel(stopped);prefix.put(pantsKey,current,labels,originalLabels);}
         }
         cancel(stopped);progress.update("Bild wird fertiggestellt",0,0);MirrorTryOn.Image result=FashnPhotoPrepare.cutout(current,labels,originalLabels);

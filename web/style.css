@@ -194,3 +194,5 @@ main#content>*{flex-shrink:0;max-width:100%;min-width:0}
 .nav-button.inference-running{position:relative}.nav-button.inference-running::after{content:"";position:absolute;top:7px;right:13px;width:8px;height:8px;border-radius:50%;background:#527956;box-shadow:0 0 0 2px #f7f8f3}
 
 .outfit-search{margin:12px 0;min-width:0}.outfit-search input{flex:1;min-width:0}.outfit-search .mini-icon{flex:none}
+
+.profile-measures-note{grid-column:1/-1;margin:2px 0 0}.body-photo-grid{grid-template-columns:repeat(2,minmax(0,1fr))}

@@ -103,3 +103,20 @@ test('outfit names filter locally, case/accent insensitive with both outfit type
  assert.deepEqual(search(records,'all','unknown'),[]);
  assert.deepEqual(search(records,'all',''),records);
 });
+
+test('finished preparation is reused only for exact photo, orientation, garment, and mode; cleared on edits',()=>{
+ const cache=api.partCache({limit:250,count:2});
+ const a={photo:pic,kind:1},b={photo:pic,kind:2};
+ const k=['person A','front','shirt A','natural',true];
+ cache.put(k,a);assert.equal(cache.get(k),a);
+ for(const key of [['person B','front','shirt A','natural',true],['person A','back','shirt A','natural',true],['person A','front','shirt B','natural',true],['person A','front','shirt A','raw',true],['person A','front','shirt A','natural',false]])assert.equal(cache.get(key),null);
+ cache.put(['b'],b);cache.get(k);cache.put(['c'],b);assert.equal(cache.get(['b']),null);
+ cache.clear();assert.equal(cache.get(k),null);
+});
+test('body photos expose only front and back without discarding legacy records; all measurements optional for photo fitting',()=>{
+ const fs=require('node:fs'),s=fs.readFileSync(require('node:path').join(__dirname,'../../web/app.js'),'utf8');
+ assert(s.includes(`body-photo-grid">'+photoStudioViews.map`));
+ assert(s.includes(`photo-guide-nav">'+photoStudioViews.map`));
+ assert(s.includes('Für die KI-Fotoanprobe nicht erforderlich'));
+ assert(s.includes('for(const [key] of views){let photo=validPhoto(p.photos?.[key])'));
+});

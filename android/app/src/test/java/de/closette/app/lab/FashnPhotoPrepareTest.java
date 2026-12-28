@@ -206,4 +206,10 @@ public class FashnPhotoPrepareTest {
         for(int i=0;i<n;i++)if(labels[i]==3&&prior[i]==0){prior[i]=0xff222222;after[i]=0xff222222;}
         assertFalse(FashnPhotoPrepare.requiresFullUpper(base,new MirrorTryOn.Image(w,h,prior),labels,1));
     }
+    @Test public void tinySilhouetteFringeDoesNotTriggerColdGeneration(){
+        int w=200,h=400,n=w*h;int[] labels=new int[n],source=new int[n],prior=new int[n];
+        for(int y=74;y<210;y++)for(int x=64;x<136;x++){labels[y*w+x]=3;source[y*w+x]=0xffcc2222;}
+        for(int y=75;y<209;y++)for(int x=65;x<135;x++)prior[y*w+x]=0xff222222;
+        assertFalse(FashnPhotoPrepare.requiresFullUpper(new MirrorTryOn.Image(w,h,source),new MirrorTryOn.Image(w,h,prior),labels,1));
+    }
 }

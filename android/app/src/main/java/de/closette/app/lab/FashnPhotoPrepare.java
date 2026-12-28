@@ -221,8 +221,14 @@ final class FashnPhotoPrepare {
         int w=original.w,h=original.h;
         if(labels.length!=w*h)return false;
         int old=0,outside=0;
-        for(int y=0;y<h;y+=2)for(int x=0;x<w;x+=2)if(labels[y*w+x]==3){
-            old++;if((registeredPixel(prior,w,h,x,y)>>>24)<64)outside++;
+        int inset=Math.max(2,Math.round(Math.min(w,h)*.012f));
+        for(int y=inset;y<h-inset;y+=2)for(int x=inset;x<w-inset;x+=2)if(labels[y*w+x]==3){
+            old++;
+            if((registeredPixel(prior,w,h,x,y)>>>24)<64&&
+                (registeredPixel(prior,w,h,x-inset,y)>>>24)<64&&
+                (registeredPixel(prior,w,h,x+inset,y)>>>24)<64&&
+                (registeredPixel(prior,w,h,x,y-inset)>>>24)<64&&
+                (registeredPixel(prior,w,h,x,y+inset)>>>24)<64)outside++;
         }
         return old>=100&&outside>=Math.max(24,Math.round(old*.018f));
     }
@@ -379,6 +385,9 @@ final class FashnPhotoPrepare {
      * unchanged, visibly conflicting prior fabric or old cloth well outside
      * the registered silhouette. Do not compare identity pixels or require
      * skin to appear where the model legitimately draws a new sleeve. */
+    static final class OldUpperException extends IllegalArgumentException {
+        OldUpperException(){super("KI-Ergebnis: Altes Oberteil am Ärmel, Kragen oder Saum noch sichtbar.");}
+    }
     static void reviewOldUpper(MirrorTryOn.Image original,int[] pixels,Prepared p,int[] revised){
         int w=original.w,h=original.h,inside=0,insideLeak=0,outside=0,outsideLeak=0;
         int inset=Math.max(2,Math.round(dist(p.pose()[2],p.pose()[5])*.025f));
@@ -397,7 +406,7 @@ final class FashnPhotoPrepare {
             }
         }
         if(insideLeak>=24&&insideLeak>inside*.14f||outsideLeak>=24&&outsideLeak>outside*.26f)
-            throw new IllegalArgumentException("KI-Ergebnis: Altes Oberteil am Ärmel, Kragen oder Saum noch sichtbar.");
+            throw new OldUpperException();
     }
     static int rgbDistance(int a,int b){
         return Math.max(Math.abs((a&255)-(b&255)),Math.max(Math.abs(((a>>>8)&255)-((b>>>8)&255)),Math.abs(((a>>>16)&255)-((b>>>16)&255))));

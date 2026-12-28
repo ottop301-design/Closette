@@ -27,6 +27,21 @@ function session(cancel){
  function select(context,retry=false){reconcile(context);if(retry)invalidate();if(!active&&context)active={context:context.slice(),status:{status:"empty"}};return active}
  return {value:()=>active,current:s=>!!s&&active===s,invalidate,reconcile,select};
 }
+// Completed, exact-input preparation cache. Only local session memory,
+// deliberately bounded by encoded size; no storage or network access.
+function partCache({limit=24*1024*1024,count=4}={}){
+ let records=[],bytes=0;
+ const same=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
+ function get(key){const i=records.findIndex(r=>same(r.key,key));if(i<0)return null;const [r]=records.splice(i,1);records.push(r);return r.part}
+ function put(key,part){
+  if(!photo(part?.photo)||part.prior&&!photo(part.prior))return;
+  const size=2*(part.photo.length+(part.prior?.length||0)+key.reduce((n,k)=>n+(typeof k==="string"?k.length:0),0));
+  const i=records.findIndex(r=>same(r.key,key));if(i>=0){bytes-=records[i].size;records.splice(i,1)}
+  if(size>limit)return;records.push({key:key.slice(),part,size});bytes+=size;
+  while(records.length>count||bytes>limit)bytes-=records.shift().size;
+ }
+ return {get,put,clear:()=>{records=[];bytes=0}};
+}
 function create(bridge,notify,{timeout=240000,setTimer=setTimeout,clearTimer=clearTimeout,now=Date.now}={}){
  let active=null,serial=0;
  function detach(){if(active){clearTimer(active.timer);active=null}}
@@ -81,6 +96,6 @@ function create(bridge,notify,{timeout=240000,setTimer=setTimeout,clearTimer=cle
  }
  return {begin,cancel,detach,progress,result};
 }
-const api={kind,order,eligible,ready,create,session,clock,formatTime};
+const api={kind,order,eligible,ready,create,session,clock,formatTime,partCache};
 if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.ClosetteFashnStudio=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

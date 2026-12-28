@@ -31,7 +31,7 @@ import java.util.zip.ZipEntry;
 public final class MainActivity extends Activity {
     private static final String HOME="https://closette.local/index.html";
     private static final String RELEASES="https://github.com/ottop301-design/Closette/releases/latest";
-    private static final String BUNDLED="1.17.0";
+    private static final String BUNDLED="1.19.0";
     private static final int CAPTURE=120, PICK=121, EXPORT=122;
     private static final int LIMIT=24*1024*1024;
     private WebView web;
@@ -49,7 +49,6 @@ public final class MainActivity extends Activity {
     private Uri cameraUri;
     private File cameraFile;
     private String pendingBackup;
-    private volatile File active;
     private volatile String version=BUNDLED;
     private final ExecutorService executor=Executors.newSingleThreadExecutor();
     private volatile boolean checking=false;
@@ -75,9 +74,7 @@ public final class MainActivity extends Activity {
                 if(!file.matches("[A-Za-z0-9._-]{1,120}")||file.contains(".."))return denied();
                 try {
                     InputStream stream;
-                    File dir=active, candidate=dir==null?null:new File(dir,file);
-                    if(candidate!=null&&candidate.isFile())stream=new FileInputStream(candidate);
-                    else stream=getAssets().open(file);
+                    stream=getAssets().open(file);
                     String ext=file.contains(".")?file.substring(file.lastIndexOf('.')+1):"";
                     String mime=MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
                     if("js".equals(ext))mime="application/javascript";
@@ -148,16 +145,6 @@ public final class MainActivity extends Activity {
         }
     }
     private void finishChoice(Uri uri){if(chooser!=null){chooser.onReceiveValue(uri==null?null:new Uri[]{uri});chooser=null;}}
-    private void restoreActive(){
-        String candidate=getPreferences(MODE_PRIVATE).getString("web.version","");
-        if(candidate.matches("[0-9]+\\.[0-9]+\\.[0-9]+")&&compare(candidate,BUNDLED)>0){
-            File dir=new File(new File(getFilesDir(),"web-updates"),candidate);
-            if(new File(dir,"index.html").isFile()&&new File(dir,"app.js").isFile()){active=dir;version=candidate;}
-        }
-    }
-    private static int compare(String a,String b){
-        try{String[] aa=a.split("\\."),bb=b.split("\\.");for(int i=0;i<3;i++){int c=Integer.compare(Integer.parseInt(aa[i]),Integer.parseInt(bb[i]));if(c!=0)return c;}return 0;}catch(Exception e){return -1;}
-    }
     private void status(String msg,boolean available){
         runOnUiThread(()->{if(web!=null)web.evaluateJavascript("window.closetteNativeStatus&&window.closetteNativeStatus("+JSONObject.quote(msg)+","+(available?"true":"false")+")",null);});
     }
