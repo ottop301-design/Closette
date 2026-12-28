@@ -101,4 +101,20 @@ public class FashnPhotoPrepareTest {
         int[] bad=seed.clone();for(int y=100;y<170;y++)for(int x=65;x<135;x++)bad[y*w+x]=0;
         try{FashnPhotoPrepare.prepare(source,g,l,joints,1,new MirrorTryOn.Image(w,h,bad));fail("Incomplete prior accepted");}catch(IllegalArgumentException expected){}
     }
+
+    @Test public void lowerPriorBridgesOriginalShortHemButNotFeetOrDeepGap(){
+        int w=200,h=400,n=w*h;int[] labels=new int[n],source=new int[n],prior=new int[n];float[] m=new float[n];
+        for(int y=235;y<350;y++){
+            for(int x=64;x<92;x++){labels[y*w+x]=14;m[y*w+x]=1;}
+            for(int x=108;x<136;x++){labels[y*w+x]=14;m[y*w+x]=1;}
+            for(int x=58;x<94;x++)prior[y*w+x]=0xff333333;
+            for(int x=106;x<142;x++)prior[y*w+x]=0xff333333;
+        }
+        labels[351*w+78]=15;
+        FashnPhotoPrepare.extendLowerPrior(new MirrorTryOn.Image(w,h,source),new MirrorTryOn.Image(w,h,prior),labels,m,upperPose());
+        assertEquals(1,m[285*w+60],0);
+        assertEquals(0,m[285*w+100],0);
+        assertEquals(0,m[351*w+78],0);
+        assertEquals(0,m[370*w+78],0);
+    }
 }

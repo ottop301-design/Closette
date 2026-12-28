@@ -154,7 +154,10 @@ final class FashnPhotoPrepare {
         // The registered garment is a local initial state, never the displayed
         // result or the model conditioning. Validate that sufficiently much
         // of the chest/legs is covered before any expensive model work.
-        if(prior!=null)validatePrior(original,prior,mask,pose,kind);
+        if(prior!=null){
+            validatePrior(original,prior,mask,pose,kind);
+            if(kind==2)extendLowerPrior(original,prior,labels,mask,pose);
+        }
         int transparent=0;for(int px:garment.pixels)if((px>>>24)<64)transparent++;if(transparent<garment.pixels.length/100)throw new IllegalArgumentException("Bitte ein freigestelltes Kleidungsfoto verwenden");
         // FASHN's released segmentation-free conditioning is the original
         // photograph. Do not recolor the person or paint a gray torso.
@@ -218,6 +221,30 @@ final class FashnPhotoPrepare {
         if(solid<250||clipped>solid*.22)throw new IllegalArgumentException("Stoffform reicht über sichere Körperkonturen hinaus");
         for(int r=lower?1:0;r<=(lower?2:0);r++)
             if(count[r]<40||covered[r]<count[r]*.83)throw new IllegalArgumentException("Stoffform deckt die Kleidungsregion nicht sicher ab");
+    }
+    /** A validated registered trouser silhouette can continue smoothly
+     * across the original shorts hem. Only background pixels are added,
+     * within the pose corridor; actual feet, hands, skin and other clothes
+     * retain the existing protection rules. */
+    static void extendLowerPrior(MirrorTryOn.Image original,MirrorTryOn.Image prior,int[] labels,float[] mask,float[][] p){
+        int w=original.w,h=original.h;int[] d=new int[w*h];Arrays.fill(d,1000000);
+        float sw=dist(p[8],p[11])*1.5f,waist=Math.max(p[8][1],p[11][1]),margin=Math.max(4,sw*.035f),feather=Math.max(2,sw*.018f);
+        for(int y=0;y<h;y++)for(int x=0;x<w;x++){
+            int i=y*w+x;
+            if((registeredPixel(prior,w,h,x,y)>>>24)>96)d[i]=0;
+            if(x>0)d[i]=Math.min(d[i],d[i-1]+1);if(y>0)d[i]=Math.min(d[i],d[i-w]+1);
+        }
+        for(int y=h-1;y>=0;y--)for(int x=w-1;x>=0;x--){
+            int i=y*w+x;if(x+1<w)d[i]=Math.min(d[i],d[i+1]+1);if(y+1<h)d[i]=Math.min(d[i],d[i+w]+1);
+            if(labels[i]!=0||y<waist-sw*.35f||d[i]>margin+feather)continue;
+            float lx=legX(p,8,y),rx=legX(p,11,y);
+            int k=Math.abs(x-lx)<Math.abs(x-rx)?8:11;
+            if(y>p[k+2][1]+sw*.045f||Math.min(Math.abs(x-lx),Math.abs(x-rx))>sw*.46f)continue;
+            // Do not fill the established opening between separate legs unless
+            // the trusted registered garment actually occupies the pixel.
+            if(y>(waist+(p[9][1]+p[12][1])*.5f)*.5f&&Math.abs(x-(lx+rx)*.5f)<Math.abs(lx-rx)*.12f&&d[i]>0)continue;
+            mask[i]=Math.max(mask[i],clamp((margin+feather-d[i])/feather,0,1));
+        }
     }
     static int channel(float v){return Math.max(0,Math.min(255,Math.round((v+1)*127.5f)));}
     static MirrorTryOn.Image restore(MirrorTryOn.Image original,Prepared p,float[] out){
