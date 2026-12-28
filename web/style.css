@@ -181,3 +181,11 @@ main#content>*{flex-shrink:0;max-width:100%;min-width:0}
 /* Consistent portrait framing in front and rear photos. */
 .model-frame.is-own{background:#fafaf9}
 @media(max-width:720px){.photo-focus .model-frame{width:min(100%,360px);aspect-ratio:2/3;min-height:0;max-height:510px}}
+
+/* Measured local KI progress, not an artificial countdown. */
+.fashn-clock{display:grid;gap:8px;margin:6px 0 10px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:#f3f5ef;color:var(--ink);font-size:12px;min-width:0}
+.fashn-clock-head,.fashn-clock-times{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.fashn-clock-head strong:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
+.fashn-clock-head strong:last-child{font-variant-numeric:tabular-nums;white-space:nowrap}
+.fashn-clock progress{display:block;width:100%;height:8px;accent-color:var(--accent);border:0;border-radius:20px;overflow:hidden}
+.fashn-clock-times{color:var(--muted);font-variant-numeric:tabular-nums}

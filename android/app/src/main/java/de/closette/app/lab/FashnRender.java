@@ -33,16 +33,22 @@ final class FashnRender {
         StringBuilder key=new StringBuilder("fashn-v1:").append(PreviewCache.fingerprint(original)).append(':').append(view).append(':').append(poseJson);
         for(Part part:parts)key.append(':').append(part.kind()).append(':').append(PreviewCache.fingerprint(part.photo()));
         MirrorTryOn.Image stored=cache.get(key.toString());if(stored!=null)return new Result(stored,true,0);
-        store.verify((msg,done,total)->{if(!stopped.getAsBoolean())progress.update(msg,(int)done,(int)total);});
+        store.verify((msg,done,total)->{if(!stopped.getAsBoolean())progress.update(msg+(total>0?" · "+Math.round(100.0*done/total)+" %":""),0,0);});
         cancel(stopped);File parser=parserStore.require(VerifiedModelStore.Model.FASHN_PARSER);
         FashnOrtBackend backend=new FashnOrtBackend(context,store);backend.memoryGuard();
+        progress.update("Körper wird erkannt",0,0);
         int[] originalLabels=parse(parser,original),labels=originalLabels;MirrorTryOn.Image current=original;
         for(int i=0;i<parts.length;i++){
             cancel(stopped);final int index=i;
-            Part part=parts[i];progress.update("Bereite Kleidungsstück vor",i*10,parts.length*10);
+            Part part=parts[i];progress.update("Bereite Kleidungsstück "+(i+1)+"/"+parts.length+" vor",0,0);
             FashnPhotoPrepare.Prepared input=FashnPhotoPrepare.prepare(current,part.photo(),labels,pose,part.kind());
             FashnSamplingCore core=new FashnSamplingCore(backend);
-            float[] output=core.render(input.input(),42,stopped,step->progress.update("KI berechnet Kleidungsstück "+(index+1)+"/"+parts.length,index*10+step,parts.length*10));
+            int units=FashnSamplingCore.WORK_UNITS,total=parts.length*units;
+            String stage="KI berechnet Kleidungsstück "+(index+1)+"/"+parts.length;
+            progress.update(stage+" · Schritt 1/10",index*units,total);
+            float[] output=core.renderDetailed(input.input(),42,stopped,(step,done)->
+                progress.update(stage+" · Schritt "+step+"/10",index*units+done,total));
+            progress.update("Bild wird auf Passform und Konturen geprüft",0,0);
             cancel(stopped);MirrorTryOn.Image candidate=FashnPhotoPrepare.restore(current,input,output);
             backend.memoryGuard();int[] revised=parse(parser,candidate);
             current=FashnPhotoPrepare.review(current,candidate,input,revised);
@@ -51,7 +57,7 @@ final class FashnRender {
             for(int j=0;j<revised.length;j++)if(input.mask()[j]==0||FashnPhotoPrepare.fixed(labels[j],part.kind()))revised[j]=labels[j];
             labels=revised;
         }
-        cancel(stopped);MirrorTryOn.Image result=FashnPhotoPrepare.cutout(current,labels,originalLabels);
+        cancel(stopped);progress.update("Bild wird fertiggestellt",0,0);MirrorTryOn.Image result=FashnPhotoPrepare.cutout(current,labels,originalLabels);
         cache.put(key.toString(),result);return new Result(result,false,backend.peakPssKb());
     }
 }

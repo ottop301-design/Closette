@@ -17,3 +17,23 @@ test('missing model and cancellation fail closed',()=>{
  const events=[];let calls=0;const co=api.create({fashnReady:()=>false,renderFashn(){calls++},cancelTryOn(){}},e=>events.push(e),{setTimer:()=>1,clearTimer(){}});
  assert(!co.begin({}));assert.equal(events.at(-1).status,'setup');assert.equal(calls,0);
 });
+
+test('elapsed time and ETA are based on measured completed work, not fake countdown',()=>{
+ let time=100000,call,events=[];
+ const co=api.create({fashnReady:()=>true,renderFashn(...a){call=a;return true},cancelTryOn(){}},e=>events.push(e),{setTimer:()=>1,clearTimer(){},now:()=>time});
+ const job={view:'front',items:[top],base:pic,parts:[{kind:1,photo:pic}],pose:Array.from({length:33},()=>[.5,.5,1]),startedAt:99000};
+ assert(co.begin(job));
+ assert.deepEqual(api.clock(events.at(-1),time),{elapsed:1000,remaining:null,percent:null});
+ time+=30000;co.progress(call[0],'Modelle prüfen',0,0);
+ assert.equal(api.clock(events.at(-1),time).remaining,null);
+ co.progress(call[0],'KI berechnet',0,435);
+ time+=10000;co.progress(call[0],'KI berechnet',10,435);
+ assert.deepEqual(api.clock(events.at(-1),time),{elapsed:41000,remaining:425000,percent:2});
+ assert.equal(api.clock(events.at(-1),time+2000).remaining,423000);
+ assert.equal(api.clock(events.at(-1),time+430000).remaining,null);
+ co.progress(call[0],'Bild prüfen',0,0);
+ assert.equal(api.clock(events.at(-1),time).percent,null);
+ assert.equal(api.clock(events.at(-1),time).remaining,null);
+ assert.equal(api.formatTime(65000),'1:05');
+ assert.equal(api.formatTime(3661000),'1:01:01');
+});

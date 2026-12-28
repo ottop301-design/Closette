@@ -19,6 +19,12 @@ import java.util.function.IntConsumer;
 public final class FashnSamplingCore {
     static final int W=576,H=864,P=12,GW=W/P,GH=H/P,PIXELS=W*H,TOKENS=GW*GH,D=1280,OUT=3*P*P;
     static final int STEPS=10,GUIDED=5;
+    static final int BLOCKS=29,WORK_UNITS=BLOCKS*(STEPS+GUIDED);
+    @FunctionalInterface interface BlockProgress {void completed(int step,int done);}
+    static int completedUnits(int step,int completedBlocks){
+        if(step<0||step>=STEPS||completedBlocks<0||completedBlocks>BLOCKS)throw new IllegalArgumentException("Invalid progress");
+        return BLOCKS*(step+Math.min(step,GUIDED))+completedBlocks*(step<GUIDED?2:1);
+    }
     public record Tensor(float[] values,long[] shape) {
         public Tensor {
             long length=1;
@@ -117,12 +123,12 @@ public final class FashnSamplingCore {
             result[c*PIXELS+(ix[j]/GW*P+y)*W+ix[j]%GW*P+x]=t.values()[j*OUT+c*P*P+y*P+x];
         return result;
     }
-    private Tensor embedding(String name,float[] input,int channels,int[] ids)throws Exception{
-        try(Session s=backend.open(name)){
-            Tensor[] t=s.run(Map.of("input",tensor(input,1,channels,H,W)));
-            if(t.length!=1)throw new IllegalArgumentException("Embedding output count");
-            return select(t[0],ids);
-        }
+    // Identical graph and inputs, but both guidance paths reuse one session.
+    // Avoid reloading and initializing the same embedding twice.
+    private Tensor embedding(Session s,float[] input,int channels,int[] ids)throws Exception{
+        Tensor[] t=s.run(Map.of("input",tensor(input,1,channels,H,W)));
+        if(t.length!=1)throw new IllegalArgumentException("Embedding output count");
+        return select(t[0],ids);
     }
     static float[] makePersonInput(float[] x,Input in,boolean cond){
         float[] a=new float[7*PIXELS];System.arraycopy(x,0,a,0,3*PIXELS);
@@ -140,7 +146,15 @@ public final class FashnSamplingCore {
         for(int i=0;i<noise.length;i++)noise[i]=(float)rnd.nextGaussian();
         return renderWithNoise(in,noise,stopped,progress);
     }
+    public float[] renderDetailed(Input in,long seed,BooleanSupplier stopped,BlockProgress blocks)throws Exception{
+        Random rnd=new Random(seed);float[] noise=new float[3*PIXELS];
+        for(int i=0;i<noise.length;i++)noise[i]=(float)rnd.nextGaussian();
+        return renderWithNoise(in,noise,stopped,step->{},blocks);
+    }
     public float[] renderWithNoise(Input in,float[] noise,BooleanSupplier stopped,IntConsumer progress)throws Exception{
+        return renderWithNoise(in,noise,stopped,progress,(step,done)->{});
+    }
+    private float[] renderWithNoise(Input in,float[] noise,BooleanSupplier stopped,IntConsumer progress,BlockProgress blocks)throws Exception{
         if(noise.length!=3*PIXELS)throw new IllegalArgumentException("Noise shape");
         for(float v:noise)if(!Float.isFinite(v))throw new IllegalArgumentException("Invalid noise");
         cancel(stopped);
@@ -148,36 +162,44 @@ public final class FashnSamplingCore {
         int nx=ix.length,ng=ig.length;
         Tensor xp=rotary(ix),pe=rotary(join(ig,ix));
         Tensor[] g=new Tensor[2];
-        g[0]=embedding("embed_garment",makeGarmentInput(in,true),4,ig);
-        cancel(stopped);
-        g[1]=embedding("embed_garment",makeGarmentInput(in,false),4,ig);
+        try(Session s=backend.open("embed_garment")){
+            g[0]=embedding(s,makeGarmentInput(in,true),4,ig);
+            cancel(stopped);
+            g[1]=embedding(s,makeGarmentInput(in,false),4,ig);
+        }
         float[] x=noise.clone();
         for(int step=0;step<STEPS;step++){
             cancel(stopped);int paths=step<GUIDED?2:1;
             float t0=schedule(step,STEPS),t1=schedule(step+1,STEPS);
             State[] state=new State[paths];
+            Tensor[] vx=new Tensor[paths];
+            try(Session s=backend.open("embed_person")){
+                for(int j=0;j<paths;j++){
+                    cancel(stopped);
+                    vx[j]=embedding(s,makePersonInput(x,in,j==0),7,ix);
+                }
+            }
             for(int j=0;j<paths;j++){
                 cancel(stopped);
-                Tensor vx=embedding("embed_person",makePersonInput(x,in,j==0),7,ix);
                 Tensor vec=checked(backend.category(t0,j==0?in.category():0),1,D);
-                state[j]=new State(vx,g[j],vec);
+                state[j]=new State(vx[j],g[j],vec);
             }
             for(int i=0;i<4;i++){cancel(stopped);try(Session s=backend.open("patch"+i)){
                 for(int j=0;j<paths;j++){State a=state[j];Tensor[] r=s.run(Map.of("x",a.x(),"vec",a.vec(),"pe",xp));
                     if(r.length!=1)throw new IllegalArgumentException("Patch output count");
                     state[j]=new State(checked(r[0],1,nx,D),a.g(),a.vec());}
-            }}
+            }blocks.completed(step+1,completedUnits(step,i+1));}
             for(int i=0;i<8;i++){cancel(stopped);try(Session s=backend.open("double"+i)){
                 for(int j=0;j<paths;j++){State a=state[j];Tensor[] r=s.run(Map.of("img",a.x(),"txt",a.g(),"vec",a.vec(),"pe",pe));
                     if(r.length!=2)throw new IllegalArgumentException("Double output count");
                     state[j]=new State(checked(r[0],1,nx,D),checked(r[1],1,ng,D),a.vec());}
-            }}
+            }blocks.completed(step+1,completedUnits(step,4+i+1));}
             for(int j=0;j<paths;j++){State a=state[j];state[j]=new State(concat(a.g(),a.x(),ng,nx),null,a.vec());}
             for(int i=0;i<16;i++){cancel(stopped);try(Session s=backend.open("single"+i)){
                 for(int j=0;j<paths;j++){State a=state[j];Tensor[] r=s.run(Map.of("x",a.x(),"vec",a.vec(),"pe",pe));
                     if(r.length!=1)throw new IllegalArgumentException("Single output count");
                     state[j]=new State(checked(r[0],1,ng+nx,D),null,a.vec());}
-            }}
+            }blocks.completed(step+1,completedUnits(step,12+i+1));}
             float[][] v=new float[paths][];
             cancel(stopped);try(Session s=backend.open("final")){
                 for(int j=0;j<paths;j++){State a=state[j];Tensor[] r=s.run(Map.of("x",personPart(a.x(),ng,nx),"vec",a.vec()));
@@ -188,6 +210,7 @@ public final class FashnSamplingCore {
                 float m=in.editMask()[k%PIXELS],flow=paths==1?v[0][k]:v[1][k]+1.5f*(v[0][k]-v[1][k]);
                 x[k]=(x[k]+(t1-t0)*flow)*m+((1-t1)*noise[k]+t1*in.original()[k])*(1-m);
             }
+            blocks.completed(step+1,completedUnits(step,BLOCKS));
             progress.accept(step+1);
         }
         // Hard guarantee: cells completely outside the edit mask retain the
