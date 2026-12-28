@@ -8,8 +8,8 @@ import java.util.*;
 /** Internal MIRROR neural top renderer. No network, Android UI, or persistent photos. */
 public final class MirrorTryOn implements AutoCloseable {
     static final int W=192,H=256,N=W*H;
-    private static OrtEnvironment localEnvironment(){OrtEnvironment e=OrtEnvironment.getEnvironment();e.setTelemetry(false);return e;}
-    private final OrtEnvironment env=localEnvironment();
+    private static OrtEnvironment localEnvironment() throws OrtException {OrtEnvironment e=OrtEnvironment.getEnvironment();e.setTelemetry(false);return e;}
+    private final OrtEnvironment env;
     private OrtSession parser,warp,gen;
     private final HumanLabels semantic;
     public interface HumanLabels {int[] labels(Image image) throws Exception;}
@@ -26,6 +26,7 @@ public final class MirrorTryOn implements AutoCloseable {
     static final class Fit {final int x,y,w,h;Fit(int sw,int sh,int tw,int th){double s=Math.min((double)tw/sw,(double)th/sh);w=Math.max(1,(int)Math.round(sw*s));h=Math.max(1,(int)Math.round(sh*s));x=(tw-w)/2;y=(th-h)/2;}}
     public MirrorTryOn(File parserFile,File warpFile,File generatorFile,HumanLabels semantic)throws Exception{
         this.semantic=Objects.requireNonNull(semantic);
+        this.env=localEnvironment();
         try{parser=open(parserFile,Set.of("input"));warp=open(warpFile,Set.of("input1","input2","input3","input4"));gen=open(generatorFile,Set.of("input"));}catch(Exception e){close();throw e;}
     }
     private OrtSession open(File f,Set<String> inputs)throws Exception{
