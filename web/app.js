@@ -1,5 +1,5 @@
 "use strict";
-const APP_VERSION="1.16.0";let swRegistration=null, updateRequested=false, updateAvailable=false;
+const APP_VERSION="1.17.0";let swRegistration=null, updateRequested=false, updateAvailable=false;
 const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
 const icons={studio:'<path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/>',closet:'<path d="M9 3 3 6l2 5 3-1v11h8V10l3 1 2-5-6-3a3 3 0 0 1-6 0Z"/>',outfits:'<path d="M20.8 8.6c0 3.3-4.6 7.5-8.8 11.1C7.8 16.1 3.2 11.9 3.2 8.6A5 5 0 0 1 12 5.3a5 5 0 0 1 8.8 3.3Z"/>',profile:'<circle cx="12" cy="8" r="3.5"/><path d="M4.5 21v-2a7.5 7.5 0 0 1 15 0v2"/>',plus:'<path d="M12 5v14M5 12h14"/>',minus:'<path d="M5 12h14"/>',shuffle:'<path d="M3 7h3c5 0 7 10 12 10h3m-4-4 4 4-4 4M3 17h3c1.7 0 3-1.1 4.2-2.7M14 9.8C15.2 8 16.6 7 18 7h3m-4-4 4 4-4 4"/>',left:'<path d="m14 6-6 6 6 6"/>',right:'<path d="m10 6 6 6-6 6"/>',close:'<path d="m6 6 12 12M18 6 6 18"/>',search:'<circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4 4"/>',camera:'<path d="M4 7h4l2-3h4l2 3h4a1 1 0 0 1 1 1v11H3V8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.5"/>',image:'<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="2"/><path d="m3 17 6-5 4 4 4-6 4 5"/>',trash:'<path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/>',edit:'<path d="m14 5 5 5M4 20l5-1 12-12-5-5L4 14Z"/>',check:'<path d="m5 12 4 4L19 6"/>',download:'<path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/>',upload:'<path d="M12 16V4m-5 5 5-5 5 5M4 17v4h16v-4"/>',lock:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',hanger:'<path d="M9 6a3 3 0 1 1 3 3v3L3 17a1.5 1.5 0 0 0 1 3h16a1.5 1.5 0 0 0 1-3l-9-5"/>',more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'};
 const ico=(name)=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(icons[name]||icons.closet)+'</svg>';
@@ -161,11 +161,12 @@ function refreshAvatar(){const host=$("#avatar-host");if(host){ensureFits();Clos
 
 function render(scrollPosition){
   ownDrawToken++;clearTimeout(ownTimer);ownLastFrame=null;ownSessionFrame=null;
-  if(view!=="studio"||!ownMode()||studioBoard())neuralStudio.cancel(view!=="studio"||!ownMode());
+  // A tab or board change is only a presentation change, not a new inference.
+  reconcileOwnSession();
   const c=$("#content"),top=scrollPosition===undefined?c.scrollTop:scrollPosition;
   renderNav();c.innerHTML=({studio:renderStudio,closet:renderCloset,outfits:renderOutfits,profile:renderProfile}[view])();
-  c.scrollTop=top;
-  if(view==="studio"){if(!studioBoard()&&!ownMode())ensureFits();const host=$("#avatar-host");if(host){ClosetteAvatar.mount(host,avatarSettings(),angle);updateRotationDisplay();}else{ClosetteAvatar.unmount();if(!studioBoard())requestAnimationFrame(updateOwnLayers)}bindStudioGestures();}
+  c.scrollTop=top;updateNavigationInference();
+  if(view==="studio"){if(!studioBoard()&&!ownMode())ensureFits();const host=$("#avatar-host");if(host){ClosetteAvatar.mount(host,avatarSettings(),angle);updateRotationDisplay();}else{ClosetteAvatar.unmount();if(!studioBoard())requestAnimationFrame(()=>updateOwnLayers())}bindStudioGestures();}
   else ClosetteAvatar.unmount();
 
 }
@@ -260,7 +261,7 @@ function placeOwnBox(frame,result,source){
  Object.assign(canvas.style,{left:l+"px",top:t+"px",width:w+"px",height:h+"px"});
  const box=frame.querySelector(".photo-fit-handle");if(box){const q=result.boxes[box.dataset.layerId];box.hidden=!q;if(q)Object.assign(box.style,{left:l+w*q[0]+"px",top:t+h*q[1]+"px",width:w*q[2]+"px",height:h*q[3]+"px",transform:"none"})}
 }
-let photoPreviewState="loading",neuralState={status:"empty"},neuralEnabled=photoQuality!=="fast",ownSessionFrame=null,hybridJob=null;
+let photoPreviewState="loading",neuralState={status:"empty"},neuralEnabled=photoQuality!=="fast",ownSessionFrame=null;
 try{if(localStorage.getItem("closette-neural-auto")==="off")neuralEnabled=false}catch{}
 function updateFashnClock(){
  const panel=$("#fashn-clock");if(!panel)return;
@@ -290,32 +291,64 @@ function showOwnStatus(){
  let fit=photoPreviewState==="ready"?(baseLabel==="Hinten"&&pieces().some(i=>!i.garmentViews?.back)?"Rückseite geschätzt · Schnitt, Nähte und Taschen können abweichen.":"Anprobe-Test · Passform ist eine Annäherung."):photoPreviewState==="partial"?"Einige Teile konnten nicht sicher angepasst werden. Prüfe die Fotos.":photoPreviewState==="empty"?"Wähle deine Kleidungsstücke.":photoPreviewState==="source"?"Keines der ausgewählten Kleidungsfotos konnte sicher freigestellt werden. Die Originalfotos wurden nicht verändert.":photoPreviewState==="failed"?"Körperpunkte nicht sicher erkannt. Nutze ein aufrechtes Ganzkörperfoto mit sichtbaren Schultern, Hüfte, Knien und Füßen; die Arme etwas vom Körper entfernt.":"Körperpunkte werden bestimmt …";
  if(ownLastFrame?.result.assets&&["partial","source"].includes(photoPreviewState)){const ids=Object.keys(ownLastFrame.result.assets).filter(id=>ownLastFrame.result.assets[id]==="unusable"),names=ids.map(id=>getItem(id)?.name).filter(Boolean);if(names.length)fit="Foto prüfen: "+names.join(", ")+". Die übrigen Teile werden angezeigt; gespeicherte Bilder bleiben erhalten.";}
  if(photoPreviewState==="partial"&&ownLastFrame?.result.remaining?.length)fit="Ein Teil der Kleidung vom Körperfoto bleibt sichtbar. Nutze ein neutrales, körpernahes Referenzoutfit; die Vorschau kann verdeckte Haut oder Stoff nicht sicher rekonstruieren.";
- if(working)fit=window.NativeUpdate?.backgroundFashnSupported?.()?"Die KI berechnet dein Outfit lokal. Du kannst die App minimieren oder abbrechen.":"Die KI berechnet dein Outfit lokal. Du kannst währenddessen abbrechen.";
+ if(working)fit=window.NativeUpdate?.backgroundFashnSupported?.()?"Die KI berechnet dein Outfit lokal. Du kannst die App minimieren oder zu Schrank, Outfits und Profil wechseln.":"Die KI berechnet dein Outfit lokal. Du kannst währenddessen abbrechen.";
  else if(neural.status==="error")fit+=" "+neural.why;
  else if(["setup","base","garment"].includes(neural.status))fit+=" "+neural.why;
  else if(neural.status==="unsupported")fit+=" "+neural.why;
  note.textContent=fit;
 }
+// The calculation belongs to the outfit, not to the current DOM or tab.
+const ownSessions=ClosetteFashnStudio.session(()=>neuralStudio.cancel());
+function ownContext(){
+ if(!ownMode())return null;
+ const [key]=currentView(),items=pieces().sort((a,b)=>layerOrder(a)-layerOrder(b));
+ return [key,baseNeuralPhoto(key),key==="back"?state.profile.photos.front:null,
+  neuralEnabled,photoQuality,fabricFinish,fitId,modelCount(),JSON.stringify(ownAdjustments(key)),...items];
+}
+function reconcileOwnSession(){
+ ownSessions.reconcile(ownContext());
+ if(!ownSessions.value()){neuralState={status:"empty"};photoPreviewState="loading"}
+}
+function paintOwnSession(session=ownSessions.value()){
+ if(!session||!ownSessions.current(session))return;
+ neuralState=session.status;photoPreviewState=session.preview;
+ if(view!=="studio"||!ownMode()||studioBoard()){updateNavigationInference();return}
+ const frame=$("#model-frame"),canvas=frame?.querySelector("#photo-fit-canvas"),im=frame?.querySelector(".model-image.own");
+ if(!canvas||!im)return;
+ ownSessionFrame=frame;
+ if(im.getAttribute("src")!==session.source)im.src=session.source;
+ const result=session.result;
+ if(result?.canvas){
+  if(ownLastFrame?.frame!==frame||ownLastFrame.result!==result){canvas.width=result.canvas.width;canvas.height=result.canvas.height;canvas.getContext("2d").drawImage(result.canvas,0,0);}
+  ownLastFrame={frame,result,source:session.source};placeOwnBox(frame,result,session.source);
+  canvas.hidden=false;im.style.opacity=result.studio?"0":"1";
+  if(!im.naturalWidth)im.addEventListener("load",()=>{if(frame===$("#model-frame")&&ownSessions.current(session))placeOwnBox(frame,result,session.source)},{once:true});
+ }else{canvas.getContext("2d").clearRect(0,0,canvas.width,canvas.height);im.style.opacity=session.preview==="loading"?"0":"1";}
+ im.dataset.neural=session.status.status==="done"?"ready":session.status.status==="working"?"pending":"original";
+ if(session.status.status==="done"){const box=$(".photo-fit-handle");if(box)box.hidden=true}
+ showOwnStatus();updateNavigationInference();
+}
+function updateNavigationInference(){
+ const status=ownSessions.value()?.status.status;
+ for(const el of $$('[data-nav="studio"]')){
+  const running=status==="working";
+  el.classList.toggle("inference-running",running);
+  el.setAttribute("aria-label",running?"Studio – KI berechnet":status==="done"?"Studio – Anprobe fertig":"Studio");
+ }
+}
 const neuralStudio=ClosetteFashnStudio.create(window.NativeUpdate,info=>{
- const im=$("#model-frame .model-image.own"),canvas=$("#photo-fit-canvas");
- if(view!=="studio"||!ownMode()||studioBoard()||!im||ownSessionFrame!==$("#model-frame"))return;
+ const session=ownSessions.value();if(!session)return;
  if(info.status==="done"){
-  const token=ownDrawToken,frame=ownSessionFrame,job=hybridJob,source=job?.source;if(!job)return;
-  const pending={status:"working",compositing:true,startedAt:neuralState.startedAt,message:"Ergebnis wird angezeigt"};neuralState=pending;
-  // Keep the already visible preview while the completed native image is
-  // registered. The original, preview and neural result use the same frame.
-  const current=()=>token===ownDrawToken&&neuralState===pending&&frame===$( "#model-frame")&&canvas===$( "#photo-fit-canvas");
+  const job=session.job;if(!job)return;
+  session.status={status:"working",compositing:true,startedAt:session.status.startedAt,message:"Ergebnis wird angezeigt"};
+  paintOwnSession(session);
   ClosettePhotoFit.fashnResult(job,info.image).then(r=>{
-   if(!current())return;
+   if(!ownSessions.current(session))return;
    if(!r?.studio)throw Error("KI-Bild nicht sicher registriert.");
-   canvas.width=r.canvas.width;canvas.height=r.canvas.height;canvas.getContext("2d").drawImage(r.canvas,0,0);
-   ownLastFrame={frame,result:r,source};placeOwnBox(frame,r,source);
-   canvas.hidden=false;im.style.opacity="0";im.dataset.neural="ready";const box=$(".photo-fit-handle");if(box)box.hidden=true;
-   neuralState=info;showOwnStatus();
-  }).catch(()=>{if(!current())return;neuralState={status:"error",why:"KI-Ergebnis nicht sicher genug. Das Original bleibt sichtbar."};showOwnStatus()});
- }else{neuralState=info;im.dataset.neural=info.status==="working"?"pending":"original";if(canvas)canvas.hidden=false;}
-
- showOwnStatus();
+   session.result=r;session.status={...info,image:undefined};session.preview="ready";session.job=null;
+   paintOwnSession(session);
+  }).catch(()=>{if(!ownSessions.current(session))return;session.status={status:"error",why:"KI-Ergebnis nicht sicher genug. Das Original bleibt sichtbar."};session.job=null;paintOwnSession(session)});
+ }else{session.status=info;if(info.status!=="working")session.job=null;paintOwnSession(session)}
 });
 window.closetteStudioResult=(token,message,image,cached,elapsed)=>neuralStudio.result(token,message,image,cached,elapsed);
 window.closetteFashnProgress=(token,message,done,total)=>neuralStudio.progress(token,message,done,total);
@@ -324,66 +357,54 @@ function modelCount(){return ClosetteFashnStudio.ready(window.NativeUpdate)?1:0}
 window.closetteNativeResume=()=>{const n=modelCount(),r=!!window.ClosetteInstanceScan?.available();if(n!==lastModelCount||r!==lastInstancesReady){lastModelCount=n;lastInstancesReady=r;if(view==="studio"||view==="profile")render()}};
 
 function baseNeuralPhoto(key="front"){return key==="front"?(neuralEnabled&&state.profile.neuralPhoto||state.profile.photos.front):state.profile.photos[key]}
-function displayOwnResult(frame,result,source,kind){
- const canvas=frame.querySelector("#photo-fit-canvas"),im=frame.querySelector(".model-image.own");
- if(!canvas||!im||neuralState.status==="done")return;
- canvas.width=result.canvas.width;canvas.height=result.canvas.height;canvas.getContext("2d").drawImage(result.canvas,0,0);
- im.style.opacity=result.studio?"0":"1";canvas.hidden=false;ownLastFrame={frame,result,source};photoPreviewState=kind;placeOwnBox(frame,result,source);
- if(!im.naturalWidth)im.addEventListener("load",()=>{if(frame===$("#model-frame")&&neuralState.status!=="done")placeOwnBox(frame,result,source)},{once:true});
- showOwnStatus();
-}
 async function updateOwnLayers(retry=false){
- const frame=$("#model-frame"),canvas=frame?.querySelector("#photo-fit-canvas"),im=frame?.querySelector(".model-image.own");
- if(view!=="studio"||!ownMode()||studioBoard()||!canvas||!im)return;
- const [key]=currentView(),items=pieces().sort((a,b)=>layerOrder(a)-layerOrder(b)),source=baseNeuralPhoto(key),token=++ownDrawToken,adjustments={...ownAdjustments(key)};
- ownSessionFrame=frame;
- const current=()=>token===ownDrawToken&&frame===$("#model-frame")&&view==="studio"&&ownMode()&&!studioBoard();
- // Do not flash the original room or the previous outfit between selections.
- // The canonical neutral studio is displayed first, using the same cached
- // person analysis and geometry as the final fitted result.
- im.style.opacity="0";im.src=source;im.dataset.neural="original";canvas.hidden=false;canvas.getContext("2d").clearRect(0,0,canvas.width,canvas.height);photoPreviewState=items.length?"loading":"empty";neuralState={status:"empty"};
- hybridJob=null;neuralStudio.detach();showOwnStatus();
- if(neuralState.status==="done")return;
- // The local preview is only drawn when body landmarks or a validated
- // silhouette were found. Never paste cutouts at fixed image positions.
+ const frame=$("#model-frame"),canvas=frame?.querySelector("#photo-fit-canvas");
+ if(view!=="studio"||!ownMode()||studioBoard()||!canvas)return;
+ const context=ownContext(),existing=ownSessions.value();
+ const session=ownSessions.select(context,retry===true);
+ if(existing===session){paintOwnSession(session);return}
+ const [key,source,reference]=context,items=pieces().sort((a,b)=>layerOrder(a)-layerOrder(b)),adjustments={...ownAdjustments(key)};
+ Object.assign(session,{source,preview:items.length?"loading":"empty",status:{status:"empty"},result:null,job:null});
+ const current=()=>ownSessions.current(session);
+ const display=(result,kind)=>{if(current()){session.result=result;session.preview=kind;paintOwnSession(session)}};
+ const ai=neuralEnabled&&photoQuality!=="fast"&&!fitId,refine=photoQuality==="mobile"&&typeof window.NativeUpdate?.renderFashnRefined==="function";
+ if(ai&&items.length&&ClosetteFashnStudio.eligible(key,items)&&modelCount())
+  session.status={status:"working",message:"Körper und Kleidungsfotos werden vorbereitet",startedAt:Date.now()};
+ paintOwnSession(session);
  try{
-  const reference=key==="back"?state.profile.photos.front:null;
   const blank=document.createElement("canvas");blank.width=blank.height=2;
   const base=await ClosettePhotoFit.studio(source,key,{canvas:blank,boxes:{}},reference);
-  if(!current()||neuralState.status==="done")return;
-  if(base?.studio){displayOwnResult(frame,base,source,items.length?"loading":"empty");if(!items.length){neuralStudio.cancel();return}}
-  else im.style.opacity="1";
-  if(!items.length){neuralStudio.cancel();return}
-  if(neuralEnabled&&photoQuality!=="fast"&&!fitId){
-   photoPreviewState="empty";
-   if(!ClosetteFashnStudio.eligible(key,items)){neuralStudio.cancel();neuralState={status:"unsupported",why:"Die FASHN-Beta unterstützt T-Shirts, Pullover und lange Hosen, einzeln oder als Kombination. Andere Teile: Schnell wählen."};showOwnStatus();return}
-   if(!modelCount()){neuralStudio.cancel();neuralState={status:"setup",why:"Bitte einmalig die KI-Modelle einrichten."};showOwnStatus();return}
-   neuralState={status:"working",message:"Körper und Kleidungsfotos werden vorbereitet",startedAt:Date.now()};showOwnStatus();
-   const refine=photoQuality==="mobile"&&typeof window.NativeUpdate?.renderFashnRefined==="function";
-   const job=await ClosettePhotoFit.fashnInput(source,key,items,current,refine,reference);
-   if(!current())return;if(!job){neuralStudio.cancel();throw Error("Fotos konnten nicht sicher vorbereitet werden.")}
-   hybridJob=job;job.startedAt=neuralState.startedAt;job.profile=refine?"refine":photoQuality==="mobile"?"mobile":"hd";neuralStudio.begin(job);return;
+  if(!current())return;
+  if(base?.studio)display(base,items.length?"loading":"empty");else{session.preview="empty";paintOwnSession(session)}
+  if(!items.length)return;
+  if(ai){
+   if(!ClosetteFashnStudio.eligible(key,items)){
+    session.status={status:"unsupported",why:"KI unterstützt derzeit T-Shirts, Pullover und lange Hosen. Für andere Teile steht die 2D-Vorschau bereit."};
+   }else if(!modelCount()){
+    session.status={status:"setup",why:"KI optional einrichten – Kleiderschrank und Outfit-Speicherung sind bereits nutzbar."};
+   }else{
+    const job=await ClosettePhotoFit.fashnInput(source,key,items,current,refine,reference);
+    if(!current())return;if(!job)throw Error("Fotos konnten nicht sicher vorbereitet werden.");
+    session.job=job;job.startedAt=session.status.startedAt;job.profile=refine?"refine":photoQuality==="mobile"?"mobile":"hd";neuralStudio.begin(job);return;
+   }
   }
-  neuralStudio.cancel();
+  // With no installed models, the starter app still offers a local 2D preview.
   let result=await ClosettePhotoFit.render(source,key,items,adjustments,reference,{isCurrent:current});
-  if(!current()||neuralState.status==="done")return;
-  const raw=result;
+  if(!current())return;
   try{result=await ClosettePhotoFit.studio(source,key,result,reference)}catch(e){console.warn("Studio",e)}
-  if(!current()||neuralState.status==="done")return;
-  if(!items.length||result.studio&&result.untracked){
-   displayOwnResult(frame,result,source,items.length?"failed":"empty");return
-  }
-  if(!current()||neuralState.status==="done")return;
-  if(!result.untracked&&Object.keys(result.boxes).length)displayOwnResult(frame,result,source,result.missing.length||result.remaining?.length?"partial":"ready");
-  else if(!result.untracked&&result.assets&&Object.values(result.assets).includes("unusable")){displayOwnResult(frame,result,source,"source")}
-  else{photoPreviewState="failed";showOwnStatus()}
- }catch(e){if(current()&&neuralState.status!=="done"){neuralStudio.cancel();if(ownLastFrame?.frame!==frame||!ownLastFrame.result.studio)im.style.opacity="1";neuralState={status:"error",why:String(e?.message||"KI-Anprobe nicht verfügbar")};showOwnStatus()}}
+  if(!current())return;
+  if(result.studio&&result.untracked){display(result,"failed");return}
+  if(!result.untracked&&Object.keys(result.boxes).length)display(result,result.missing.length||result.remaining?.length?"partial":"ready");
+  else if(!result.untracked&&result.assets&&Object.values(result.assets).includes("unusable"))display(result,"source");
+  else{session.preview="failed";paintOwnSession(session)}
+ }catch(e){if(current()){session.preview=session.result?"ready":"failed";session.status={status:"error",why:String(e?.message||"KI-Anprobe nicht verfügbar")};session.job=null;paintOwnSession(session)}}
 }
-function clearStoredTryOns(){neuralStudio.cancel(true);try{window.NativeUpdate?.clearStoredTryOns?.()}catch{}}
+function cancelOwnSession(forget=false){ownSessions.invalidate();if(forget)neuralStudio.cancel(true);neuralState={status:"empty"};photoPreviewState="loading";updateNavigationInference()}
+function clearStoredTryOns(){cancelOwnSession(true);try{window.NativeUpdate?.clearStoredTryOns?.()}catch{}}
 function neuralControls(){
  if(!ownMode()||studioBoard())return "";
  const count=modelCount();lastModelCount=count;
- return '<div class="neural-tools"><div class="neural-tools-head"><strong>FASHN · Offline KI-Test</strong><span class="muted">'+(count?'Modelle bereit':'Einrichtung nötig')+'</span></div><div class="row-wrap">'+(!count?'<button class="btn primary small" data-action="setup-neural">'+ico("download")+' KI einrichten</button>':'')+'<button class="btn secondary small" data-action="neural-base">'+ico("camera")+' '+(state.profile.neuralPhoto?'KI-Foto ändern':'KI-Referenzfoto')+'</button>'+(state.profile.neuralPhoto?button("trash","delete-neural-base","KI-Referenzfoto löschen","","mini-icon"):"")+'</div><div class="row-wrap"><button class="btn small secondary" data-action="toggle-neural" aria-pressed="'+neuralEnabled+'">'+(neuralEnabled?'KI: An':'KI: Aus')+'</button><button class="btn small secondary" data-action="cancel-neural">Abbrechen</button><button class="btn small secondary" data-action="retry-neural" hidden>KI erneut versuchen</button></div><p class="muted">KI Mobil · Form: 2 KI-Verfeinerungsschritte mit Stoff- und Kragenkorrektur (empfohlen). KI HD: 10 Schritte, experimentell. Beide ohne Internet. 2D-Vorschau ist keine KI-Anprobe. Ergebnisse bleiben lokal gespeichert.</p><input id="neural-base-file" class="hidden" type="file" accept="image/*"></div>';
+ return '<div class="neural-tools"><div class="neural-tools-head"><strong>KI-Anprobe · Beta</strong><span class="muted">'+(count?'Modelle bereit':'Optional einrichten')+'</span></div><div class="row-wrap">'+(!count?'<button class="btn primary small" data-action="setup-neural">'+ico("download")+' KI einrichten</button>':'')+'<button class="btn secondary small" data-action="neural-base">'+ico("camera")+' '+(state.profile.neuralPhoto?'KI-Foto ändern':'KI-Referenzfoto')+'</button>'+(state.profile.neuralPhoto?button("trash","delete-neural-base","KI-Referenzfoto löschen","","mini-icon"):"")+'</div><div class="row-wrap"><button class="btn small secondary" data-action="toggle-neural" aria-pressed="'+neuralEnabled+'">'+(neuralEnabled?'KI: An':'KI: Aus')+'</button><button class="btn small secondary" data-action="cancel-neural">Abbrechen</button><button class="btn small secondary" data-action="retry-neural" hidden>KI erneut versuchen</button></div><p class="muted">KI Mobil · Form: 2 KI-Verfeinerungsschritte mit Stoff- und Kragenkorrektur (empfohlen). KI HD: 10 Schritte, experimentell. Beide ohne Internet. 2D-Vorschau ist keine KI-Anprobe. Ergebnisse bleiben lokal gespeichert.</p><input id="neural-base-file" class="hidden" type="file" accept="image/*"></div>';
 }
 
 function queueOwnFit(){clearTimeout(ownTimer);ownTimer=setTimeout(updateOwnLayers,90)}
@@ -531,7 +552,7 @@ function learningCard(){
 }
 function renderProfile(){
  const p=state.profile,photo=p.photos.front;
- return '<div class="page-heading"><div><h1>Mein Profil</h1><p class="muted">Alles bleibt auf deinem Gerät.</p></div></div><section class="settings-card person-card"><div class="profile-heading">'+(photo?'<img class="profile-avatar" src="'+esc(photo)+'" alt="Profilfoto">':'<div class="profile-avatar">'+ico("profile")+'</div>')+'<div><h2>'+esc(p.name||"Dein Profil")+'</h2><p class="muted">'+(p.height?p.height+' cm':'Körpergröße optional')+(p.weight?' · '+p.weight+' kg':'')+'</p></div></div><div class="form-grid"><label class="field wide"><span>Name</span><input id="profile-name" data-profile="name" maxlength="40" value="'+esc(p.name)+'" placeholder="Dein Name"></label><label class="field"><span>Körpergröße (cm)</span><input id="profile-height" data-profile="height" type="number" inputmode="decimal" min="50" max="260" step="0.1" value="'+esc(p.height)+'" placeholder="170"></label><label class="field"><span>Gewicht (kg)</span><input id="profile-weight" data-profile="weight" type="number" inputmode="decimal" min="1" max="500" step="0.1" value="'+esc(p.weight)+'" placeholder="65"></label><label class="field wide"><span>Konfektionsgröße (optional)</span><input id="profile-size" data-profile="size" maxlength="20" value="'+esc(p.size)+'" placeholder="z. B. M / 38"></label></div>'+measureFields()+'<button class="btn primary" data-action="save-profile">'+ico("check")+' Profil speichern</button></section><section class="settings-card"><div class="section-head"><h2>Mein Avatar</h2></div><div class="person-mode"><button class="mode-card '+(p.mode==="reference"?'active':'')+'" data-action="use-reference"><img class="avatar-profile-preview" src="'+avatarPreview()+'" alt="3D-Figur"><span>3D-Avatar</span></button><button class="mode-card '+(p.mode==="own"?'active':'')+'" data-action="use-own">'+(photo?'<img src="'+esc(photo)+'" alt="Mein Foto">':'<div class="mode-placeholder">'+ico("camera")+'</div>')+'<span>Eigene Fotos</span></button></div>'+avatarForm()+'<button class="btn secondary" data-action="show-avatar">'+ico("rotate")+' Avatar im Studio ansehen</button></section><section class="settings-card"><div class="section-head"><h2>Meine Körperfotos</h2><span class="photo-progress">'+photoStudioViews.filter(([k])=>p.photos[k]).length+' / 2</span></div><p class="muted">Vorne und hinten sind die Ansichten für die Foto-Anprobe. Links und rechts sind nur für die optionale Avatar-Konturanpassung nötig. Bereits gespeicherte Fotos bleiben erhalten.</p><div class="body-photo-grid">'+views.map(([key,label])=>'<div class="body-photo-card"><button class="body-photo" aria-label="'+label+' fotografieren" data-action="body-photo" data-view="'+key+'" style="'+(p.photos[key]?'background-image:url('+esc(p.photos[key])+')':'')+'">'+(!p.photos[key]?ico("camera"):'')+'</button><div class="body-photo-label"><span>'+label+'</span>'+(p.photos[key]?button("trash","delete-body-photo",label+" löschen",'data-view="'+key+'"','mini-icon'):'')+'</div></div>').join("")+'</div><p class="subtle-text">Immer dieselbe Wand, Kameraentfernung und Beleuchtung. Für die KI-Anprobe möglichst ein schlichtes, körpernahes T-Shirt und eine neutrale Hose tragen. Beide Arme etwas vom Körper abspreizen.</p>'+photoShapeCard()+'</section>'+learningCard()+'<section class="settings-card"><h2>App-Updates</h2><p id="update-status" class="muted">Version '+APP_VERSION+' · Anprobe-Test'+(window.NativeUpdate?.getNativeVersion?' · Android '+esc(window.NativeUpdate.getNativeVersion()):'')+(updateAvailable?' · Update verfügbar':'')+'</p><button class="btn primary" data-action="check-update">'+ico("download")+' Nach Updates suchen</button></section><section class="settings-card"><h2>Datenschutz & Sicherung</h2><p class="muted">Deine Bilder, Körperdaten und Outfits werden ausschließlich lokal auf diesem Gerät gespeichert. Fertige KI-Anproben werden begrenzt auf dem Gerät zwischengespeichert.</p><button class="btn secondary" data-action="clear-tryon-results">KI-Ergebnisse löschen</button><div class="row-wrap"><button class="btn secondary" data-action="export">'+ico("download")+' Exportieren</button><button class="btn secondary" data-action="import">'+ico("upload")+' Importieren</button></div><input id="import-file" class="hidden" type="file" accept=".json,application/json"></section>';
+ return '<div class="page-heading"><div><h1>Mein Profil</h1><p class="muted">Alles bleibt auf deinem Gerät.</p></div></div><section class="settings-card person-card"><div class="profile-heading">'+(photo?'<img class="profile-avatar" src="'+esc(photo)+'" alt="Profilfoto">':'<div class="profile-avatar">'+ico("profile")+'</div>')+'<div><h2>'+esc(p.name||"Dein Profil")+'</h2><p class="muted">'+(p.height?p.height+' cm':'Körpergröße optional')+(p.weight?' · '+p.weight+' kg':'')+'</p></div></div><div class="form-grid"><label class="field wide"><span>Name</span><input id="profile-name" data-profile="name" maxlength="40" value="'+esc(p.name)+'" placeholder="Dein Name"></label><label class="field"><span>Körpergröße (cm)</span><input id="profile-height" data-profile="height" type="number" inputmode="decimal" min="50" max="260" step="0.1" value="'+esc(p.height)+'" placeholder="170"></label><label class="field"><span>Gewicht (kg)</span><input id="profile-weight" data-profile="weight" type="number" inputmode="decimal" min="1" max="500" step="0.1" value="'+esc(p.weight)+'" placeholder="65"></label><label class="field wide"><span>Konfektionsgröße (optional)</span><input id="profile-size" data-profile="size" maxlength="20" value="'+esc(p.size)+'" placeholder="z. B. M / 38"></label></div>'+measureFields()+'<button class="btn primary" data-action="save-profile">'+ico("check")+' Profil speichern</button></section><section class="settings-card"><div class="section-head"><h2>Mein Avatar</h2></div><div class="person-mode"><button class="mode-card '+(p.mode==="reference"?'active':'')+'" data-action="use-reference"><img class="avatar-profile-preview" src="'+avatarPreview()+'" alt="3D-Figur"><span>3D-Avatar</span></button><button class="mode-card '+(p.mode==="own"?'active':'')+'" data-action="use-own">'+(photo?'<img src="'+esc(photo)+'" alt="Mein Foto">':'<div class="mode-placeholder">'+ico("camera")+'</div>')+'<span>Eigene Fotos</span></button></div>'+avatarForm()+'<button class="btn secondary" data-action="show-avatar">'+ico("rotate")+' Avatar im Studio ansehen</button></section><section class="settings-card"><div class="section-head"><h2>Meine Körperfotos</h2><span class="photo-progress">'+photoStudioViews.filter(([k])=>p.photos[k]).length+' / 2</span></div><p class="muted">Vorne und hinten sind die Ansichten für die Foto-Anprobe. Links und rechts sind nur für die optionale Avatar-Konturanpassung nötig. Bereits gespeicherte Fotos bleiben erhalten.</p><div class="body-photo-grid">'+views.map(([key,label])=>'<div class="body-photo-card"><button class="body-photo" aria-label="'+label+' fotografieren" data-action="body-photo" data-view="'+key+'" style="'+(p.photos[key]?'background-image:url('+esc(p.photos[key])+')':'')+'">'+(!p.photos[key]?ico("camera"):'')+'</button><div class="body-photo-label"><span>'+label+'</span>'+(p.photos[key]?button("trash","delete-body-photo",label+" löschen",'data-view="'+key+'"','mini-icon'):'')+'</div></div>').join("")+'</div><p class="subtle-text">Immer dieselbe Wand, Kameraentfernung und Beleuchtung. Für die KI-Anprobe möglichst ein schlichtes, körpernahes T-Shirt und eine neutrale Hose tragen. Beide Arme etwas vom Körper abspreizen.</p>'+photoShapeCard()+'</section>'+learningCard()+'<section class="settings-card"><h2>App-Updates</h2><p id="update-status" class="muted">Version '+APP_VERSION+' · Anprobe-Beta'+(window.NativeUpdate?.getNativeVersion?' · Android '+esc(window.NativeUpdate.getNativeVersion()):'')+(updateAvailable?' · Update verfügbar':'')+'</p><button class="btn primary" data-action="check-update">'+ico("download")+' Nach Updates suchen</button><p class="subtle-text">Android bestätigt die Installation. Kleiderschrank, Outfits und installierte KI-Modelle bleiben bei einem signierten Update erhalten. Nicht vorher deinstallieren.</p></section><section class="settings-card"><h2>Datenschutz & Sicherung</h2><p class="muted">Deine Bilder, Körperdaten und Outfits werden ausschließlich lokal auf diesem Gerät gespeichert. Fertige KI-Anproben werden begrenzt auf dem Gerät zwischengespeichert.</p><button class="btn secondary" data-action="clear-tryon-results">KI-Ergebnisse löschen</button><div class="row-wrap"><button class="btn secondary" data-action="export">'+ico("download")+' Exportieren</button><button class="btn secondary" data-action="import">'+ico("upload")+' Importieren</button></div><input id="import-file" class="hidden" type="file" accept=".json,application/json"></section>';
 }
 function personSettings(){
  showModal('<div class="modal-inner"><div class="modal-head"><h2>Person wählen</h2>'+button("close","close-modal","Schließen")+'</div><button class="person-option" data-action="person-reference"><img class="avatar-profile-preview" src="'+avatarPreview()+'" alt=""><span><strong>3D-Avatar</strong><small>Frei um 360° drehen</small></span>'+ico("right")+'</button><button class="person-option" data-action="person-own">'+(state.profile.photos.front?'<img src="'+esc(state.profile.photos.front)+'" alt="">':'<span class="mode-placeholder">'+ico("camera")+'</span>')+'<span><strong>Meine Fotos</strong><small>Vorne und hinten für die Anprobe</small></span>'+ico("right")+'</button>'+avatarForm()+'<button class="btn secondary" data-action="go-profile">'+ico("profile")+' Profil & Körperfotos</button></div>');
@@ -974,20 +995,19 @@ document.addEventListener("click",async e=>{
   state.activeCats=cs;safeSelection();fitId=null;wheelPage=0;closeModal();persist();render();break;
  }
  case "wheel-page":wheelPage=clamp(wheelPage+Number(d.dir),0,Math.max(0,Math.ceil(state.activeCats.length/4)-1));render();break;
- case "setup-neural":if(window.NativeUpdate?.openAiLab){neuralStudio.cancel(true);window.NativeUpdate.openAiLab()}else toast("Für die KI ist die Android-App nötig.");break;
+ case "setup-neural":if(window.NativeUpdate?.openAiLab){cancelOwnSession(true);window.NativeUpdate.openAiLab()}else toast("Für die KI ist die Android-App nötig.");break;
  case "fabric-finish":
   if(["natural","raw","soft"].includes(d.value)){
    fabricFinish=d.value;ClosettePhotoFit.setFinish(fabricFinish);
    try{localStorage.setItem("closette-finish",fabricFinish)}catch{}
-   neuralStudio.cancel();
    render()
   }break;
  case "photo-quality":
-  if(["high","mobile","fast"].includes(d.value)){photoQuality=d.value;ClosettePhotoFit.setQuality(photoQuality==="fast"?"fast":"high");try{localStorage.setItem("closette-photo-quality",photoQuality)}catch{}neuralEnabled=photoQuality!=="fast";try{localStorage.setItem("closette-neural-auto",neuralEnabled?"on":"off")}catch{}neuralStudio.cancel();render()}break;
- case "toggle-neural":neuralEnabled=!neuralEnabled;if(neuralEnabled){if(photoQuality==="fast")photoQuality="mobile";ClosettePhotoFit.setQuality("high");try{localStorage.setItem("closette-photo-quality",photoQuality)}catch{}}try{localStorage.setItem("closette-neural-auto",neuralEnabled?"on":"off")}catch{}neuralStudio.cancel();render();break;
+  if(["high","mobile","fast"].includes(d.value)){photoQuality=d.value;ClosettePhotoFit.setQuality(photoQuality==="fast"?"fast":"high");try{localStorage.setItem("closette-photo-quality",photoQuality)}catch{}neuralEnabled=photoQuality!=="fast";try{localStorage.setItem("closette-neural-auto",neuralEnabled?"on":"off")}catch{}render()}break;
+ case "toggle-neural":neuralEnabled=!neuralEnabled;if(neuralEnabled){if(photoQuality==="fast")photoQuality="mobile";ClosettePhotoFit.setQuality("high");try{localStorage.setItem("closette-photo-quality",photoQuality)}catch{}}try{localStorage.setItem("closette-neural-auto",neuralEnabled?"on":"off")}catch{}render();break;
  case "retry-neural":neuralEnabled=true;if(photoQuality==="fast")photoQuality="mobile";updateOwnLayers(true);break;
  case "clear-tryon-results":if(confirm("Gespeicherte KI-Ergebnisse löschen? Deine Fotos und Outfits bleiben erhalten.")){clearStoredTryOns();toast("KI-Ergebnisse gelöscht")}break;
- case "cancel-neural":ownDrawToken++;neuralStudio.cancel();neuralState={status:"error",why:"Berechnung abgebrochen."};showOwnStatus();break;
+ case "cancel-neural":{const session=ownSessions.value();cancelOwnSession();if(session){const stopped=ownSessions.select(ownContext());Object.assign(stopped,{source:session.source,result:session.result,preview:session.preview,status:{status:"error",why:"Berechnung abgebrochen."}});paintOwnSession(stopped)}break;}
  case "neural-base":$("#neural-base-file")?.click();break;
  case "delete-neural-base":if(confirm("Separates KI-Referenzfoto löschen?")){state.profile.neuralPhoto="";clearStoredTryOns();persist();render()}break;
  case "studio-display":state.studioDisplay=d.display==="board"?"board":"fit";fitId=null;persist();render();break;
@@ -1015,7 +1035,7 @@ document.addEventListener("click",async e=>{
  case "body-photo":bodyPhotoDialog(d.view);break;
  case "body-camera":$("#body-camera")?.click();break;
  case "body-gallery":$("#body-gallery")?.click();break;
- case "delete-body-photo":neuralStudio.cancel(true);if(confirm("Diese Körperansicht löschen?")){clearStoredTryOns();delete state.profile.photos[d.view];state.profile.photoShape=null;if(d.view==="front")state.profile.mode="reference";angle=0;persist();render();toast("Foto entfernt")}break;
+ case "delete-body-photo":if(confirm("Diese Körperansicht löschen?")){clearStoredTryOns();delete state.profile.photos[d.view];state.profile.photoShape=null;if(d.view==="front")state.profile.mode="reference";angle=0;persist();render();toast("Foto entfernt")}break;
  case "catalog":showCatalog(query);break;
  case "catalog-add":closeModal();editModal(d.category,"",d.type);break;
  case "catalog-pick":if(modalData){const previousType=modalData.type;updateModalFields();modalData.category=d.category;modalData.type=d.type;modalData.categoryChosen=true;modalData.learnConfirmed=true;modalData.fit3d=null;modalData.texture4=null;if(modalData.frontDraft)modalData.frontDraft.fit3d=null;for(const v of Object.values(modalData.garmentViews||{}))v.fit3d=null;if(!modalData.name.trim()||modalData.name.trim()===previousType)modalData.name=d.type;drawEditModal()}break;
@@ -1124,7 +1144,7 @@ $("#profile-shortcut").addEventListener("click",()=>changeView("profile"));
 $("#modal").addEventListener("click",e=>{if(e.target===$("#modal"))closeModal()});
 $("#modal").addEventListener("cancel",()=>{globalThis.ClosetteSemanticScan?.clear();modalData=null;outfitDraft=null;outfitDetailState=null;outfitToken++;scanToken++});
 window.addEventListener("hashchange",()=>{const v=location.hash.slice(1);if(v!==view)changeView(v)});
-window.addEventListener("pagehide",()=>{neuralStudio.cancel(true);clearTimeout(profileTimer);persist()});
+window.addEventListener("pagehide",()=>{neuralStudio.detach();clearTimeout(profileTimer);persist()});
 (async()=>{
  for(const el of $$("[data-icon]"))el.innerHTML=ico(el.dataset.icon);
  $("#content").innerHTML='<div class="loading-state">Kleiderschrank wird geöffnet …</div>';

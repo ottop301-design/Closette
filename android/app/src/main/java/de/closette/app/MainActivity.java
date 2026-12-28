@@ -30,8 +30,8 @@ import java.util.zip.ZipEntry;
 
 public final class MainActivity extends Activity {
     private static final String HOME="https://closette.local/index.html";
-    private static final String BASE="https://raw.githubusercontent.com/ottop301-design/Closette/main/updates/";
-    private static final String BUNDLED="1.16.0";
+    private static final String RELEASES="https://github.com/ottop301-design/Closette/releases/latest";
+    private static final String BUNDLED="1.17.0";
     private static final int CAPTURE=120, PICK=121, EXPORT=122;
     private static final int LIMIT=24*1024*1024;
     private WebView web;
@@ -56,7 +56,7 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
-        // No OTA in the separate offline test package.
+        // Keep photo processing offline. Updates open the fixed public release page in an external browser.
         try{fashnRuntime=de.closette.app.lab.FashnRuntime.get(this);studioTryOn=fashnRuntime.worker;fashnRuntime.attach(fashnUi);}catch(IOException ignored){}
         web=new WebView(this);
         web.setBackgroundColor(0xfff6f5f2);
@@ -219,7 +219,18 @@ public final class MainActivity extends Activity {
                 }catch(Exception e){pendingBackup=null;status("Sicherung konnte nicht geöffnet werden",false);}
             });
         }
-        @JavascriptInterface public void check(){status("Offline KI-Test · neue APK separat installieren",false);}
+        @JavascriptInterface public void check(){
+            runOnUiThread(()->{
+                try{
+                    // No URL supplied by the WebView, no photo or device data
+                    // in the request, no internet permission in Closette.
+                    Intent intent=new Intent(Intent.ACTION_VIEW,Uri.parse(RELEASES));
+                    intent.addCategory(Intent.CATEGORY_BROWSABLE);
+                    startActivity(intent);
+                    status("Vergleiche die Version auf der Update-Seite. Android bestätigt die Installation.",false);
+                }catch(Exception e){status("Update-Seite konnte nicht geöffnet werden. Öffne github.com/ottop301-design/Closette/releases im Browser.",false);}
+            });
+        }
     }
     @Override public void onBackPressed(){if(web!=null&&web.canGoBack())web.goBack();else super.onBackPressed();}
     @Override protected void onResume(){super.onResume();if(fashnRuntime!=null)fashnRuntime.replay();if(web!=null)web.evaluateJavascript("window.closetteNativeResume&&window.closetteNativeResume()",null);}

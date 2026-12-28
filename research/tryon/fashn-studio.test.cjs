@@ -67,3 +67,28 @@ test('refinement sends registered transparent layers separately from original an
  assert(co.begin(job));assert.equal(calls[0][1],pic);assert.equal(calls[0][2],pic);assert.equal(calls[0][8],seed);assert.equal(calls[0][9],seed);
  assert(!co.begin({...job,parts:[job.parts[0],{kind:1,photo:pic}]}));assert.equal(calls.length,1);assert.equal(events.at(-1).status,'error');
 });
+test('tab navigation preserves the same preparing/running/finished outfit and accepts late native results',()=>{
+ let cancel=0,starts=0,token;
+ const manager=api.session(()=>co.cancel());
+ const bridge={fashnReady:()=>true,backgroundFashnSupported:()=>true,renderFashn(t){token=t;starts++;return true},cancelTryOn(){cancel++}};
+ const co=api.create(bridge,e=>{const s=manager.value();if(s)s.status=e;});
+ const ctx=['front',pic,top,pants,'mobile'];
+ const job={view:'front',items:[top],base:pic,parts:[{kind:1,photo:pic}],pose:Array.from({length:33},()=>[.5,.5,1])};
+ const active=manager.select(ctx);active.status={status:'working'};
+ // Navigate before input preparation completed; same outfit remains valid.
+ for(const tab of ['closet','outfits','profile','studio']){assert.equal(manager.reconcile(ctx.slice()),active);assert(manager.current(active))}
+ assert(co.begin(job));
+ co.progress(token,'running out of view',2,10);
+ assert.equal(manager.select(ctx.slice()),active);assert.equal(active.status.done,2);
+ co.result(token,'done',pic,false,1000);
+ assert.equal(manager.select(ctx.slice()).status.status,'done');
+ assert.equal(starts,1);assert.equal(cancel,0);
+ const next=manager.select(['back',pic,top,pants,'mobile']);assert.notEqual(next,active);assert(!manager.current(active));
+ assert.equal(cancel,1);assert(!co.result(token,'stale',pic,false,1));
+});
+test('explicit retry invalidates old preparation but a board switch alone does not',()=>{
+ let cancelled=0;const m=api.session(()=>cancelled++),ctx=['front',pic,top];
+ const a=m.select(ctx);assert.equal(m.reconcile(ctx),a);assert.equal(cancelled,0);
+ const b=m.select(ctx,true);assert.notEqual(a,b);assert.equal(cancelled,1);assert(!m.current(a));
+ m.reconcile(null);assert.equal(m.value(),null);assert.equal(cancelled,2);
+});

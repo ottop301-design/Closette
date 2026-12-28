@@ -17,6 +17,16 @@ function clock(info,now=Date.now()){
  const percent=info.total>0?Math.max(0,Math.min(100,Math.floor(100*info.done/info.total))):null;
  return {elapsed,remaining,percent};
 }
+// Session identity deliberately excludes navigation and DOM state. A session
+// survives hidden tabs; a changed outfit or explicit cancellation invalidates it.
+function session(cancel){
+ let active=null;
+ const same=(a,b)=>Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&a.every((v,i)=>v===b[i]);
+ function invalidate(){if(active){active=null;cancel()}}
+ function reconcile(context){if(active&&!same(active.context,context))invalidate();return active}
+ function select(context,retry=false){reconcile(context);if(retry)invalidate();if(!active&&context)active={context:context.slice(),status:{status:"empty"}};return active}
+ return {value:()=>active,current:s=>!!s&&active===s,invalidate,reconcile,select};
+}
 function create(bridge,notify,{timeout=240000,setTimer=setTimeout,clearTimer=clearTimeout,now=Date.now}={}){
  let active=null,serial=0;
  function detach(){if(active){clearTimer(active.timer);active=null}}
@@ -71,6 +81,6 @@ function create(bridge,notify,{timeout=240000,setTimer=setTimeout,clearTimer=cle
  }
  return {begin,cancel,detach,progress,result};
 }
-const api={kind,order,eligible,ready,create,clock,formatTime};
+const api={kind,order,eligible,ready,create,session,clock,formatTime};
 if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.ClosetteFashnStudio=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

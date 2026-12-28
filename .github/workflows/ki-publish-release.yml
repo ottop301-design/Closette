@@ -1,0 +1,62 @@
+name: Publish signed Closette Android update
+on:
+  push:
+    branches: [research/fashn-quality-first]
+    paths: ['release/ki-release.json']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: closette-publish-signed-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Read signed release metadata
+        id: meta
+        run: |
+          python3 - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          m=json.loads(Path('release/ki-release.json').read_text())
+          assert re.fullmatch(r'\d+\.\d+\.\d+',m['version'])
+          assert re.fullmatch(r'[0-9a-f]{40}',m['build_commit'])
+          assert isinstance(m['run_id'],int) and m['run_id']>0
+          assert isinstance(m['version_code'],int) and m['version_code']>0
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              for k in ('version','build_commit','run_id','version_code'):
+                  f.write(f"{k}={m[k]}\n")
+          PY
+      - uses: actions/download-artifact@v4
+        with:
+          name: Closette-FASHN-offline-test-unsigned
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.meta.outputs.run_id }}
+          path: release-build
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Reassemble and verify the locally signed app
+        run: |
+          python3 scripts/ki-release-patch.py apply release-build/Closette-KI-Test-unsigned.apk Closette.apk release/ki-signature-patch.json.gz
+          java -jar release-build/apksigner.jar verify --verbose --print-certs Closette.apk > signed-check.txt
+          grep -Fqi 'certificate SHA-256 digest: e26ea508995306df3f1a47cddc7809d1d54864ea49e2a5ea2108604a33c46829' signed-check.txt
+          grep -Fq 'Number of signers: 1' signed-check.txt
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$sdk/aapt" dump badging Closette.apk > signed-manifest.txt
+          grep -Fq "name='de.closette.app.ki'" signed-manifest.txt
+          grep -Fq "versionCode='${{ steps.meta.outputs.version_code }}'" signed-manifest.txt
+          "$sdk/aapt" dump permissions Closette.apk > signed-permissions.txt
+          ! grep -Fq android.permission.INTERNET signed-permissions.txt
+      - name: Publish new update to the stable release channel
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          TARGET: ${{ steps.meta.outputs.build_commit }}
+        run: |
+          gh release create "ki-v$VERSION" Closette.apk --repo "$GITHUB_REPOSITORY" --target "$TARGET" --title "Closette $VERSION" --latest --notes-file release/ki-release-notes.md

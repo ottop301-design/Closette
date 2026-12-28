@@ -270,7 +270,23 @@ final class FashnPhotoPrepare {
                 // Only the registered top owns the overlap with fitted pants;
                 // leave trousers below the real shirt hem unchanged.
                 if(lowerCloth(l)){
-                    mask[i]=a>=180?1:a>48?a/180f:0;
+                    // A hard, pixel-exact shirt/pants boundary preserves a
+                    // bright strip of the former waistband at the seam.
+                    // Give the generator a narrow blending zone under and to
+                    // either side of the mapped hem, but only on trouser
+                    // pixels adjacent to reliable opaque shirt fabric. The
+                    // shirt seed is unchanged and no fake cloth is painted.
+                    float ownership=a>=180?1:a>48?a/180f:0;
+                    if(ownership<1){
+                        int reach=Math.max(2,Math.min(7,Math.round(sw*.028f)));
+                        for(int d=1;d<=reach;d++){
+                            if(y-d<0||x-d<0||x+d>=w)break;
+                            boolean above=(registeredPixel(prior,w,h,x,y-d)>>>24)>=220;
+                            boolean side=(registeredPixel(prior,w,h,x-d,y)>>>24)>=220||(registeredPixel(prior,w,h,x+d,y)>>>24)>=220;
+                            if(above||side){ownership=Math.max(ownership,.88f*(1-(d-1)/(float)reach));break;}
+                        }
+                    }
+                    mask[i]=ownership;
                 }else if(a>=180&&(l==16||l==3||l==0))mask[i]=1;
                 else if(a>48&&(l==16||l==3||l==0))mask[i]=Math.max(mask[i],a/180f);
             }

@@ -175,4 +175,19 @@ public class FashnPhotoPrepareTest {
         assertEquals(0,m[70*w+75],0); // face identity
         assertEquals(0,m[55*w+82],0); // above bounded shoulder band
     }
+    @Test public void slightHemOverlapAllowsNaturalTransitionButPreservesHandsAndRealCrop() {
+        int w=200,h=400,n=w*h;int[] l=new int[n],px=new int[n],prior=new int[n];float[] m=new float[n];
+        for(int y=160;y<265;y++)for(int x=60;x<140;x++)l[y*w+x]=6;
+        for(int y=150;y<214;y++)for(int x=65;x<135;x++)prior[y*w+x]=0xff333333;
+        l[214*w+100]=13; // a hand overlaps the seam
+        l[214*w+101]=16; // deliberately exposed skin, not trousers
+        FashnPhotoPrepare.resolveRegisteredWaist(new MirrorTryOn.Image(w,h,px),new MirrorTryOn.Image(w,h,prior),l,m,upperPose(),1);
+        assertEquals(1,m[213*w+90],0);
+        assertTrue(m[214*w+90]>.5f);
+        assertTrue(m[215*w+90]>0);
+        assertTrue(m[200*w+64]>.5f);
+        assertEquals(0,m[224*w+90],0);
+        assertEquals(0,m[214*w+100],0);
+        assertEquals(0,m[214*w+101],0);
+    }
 }
