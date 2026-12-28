@@ -190,4 +190,20 @@ public class FashnPhotoPrepareTest {
         assertEquals(0,m[214*w+100],0);
         assertEquals(0,m[214*w+101],0);
     }
+
+    @Test public void visibleOldSleevesRequireFullGenerationAndRejectUnchangedFabric(){
+        int w=200,h=400,n=w*h;int[] labels=new int[n],source=new int[n],prior=new int[n],after=new int[n];
+        for(int y=74;y<210;y++)for(int x=65;x<135;x++){labels[y*w+x]=3;source[y*w+x]=0xffcc2222;prior[y*w+x]=0xff222222;}
+        for(int y=115;y<220;y++)for(int x=45;x<64;x++){labels[y*w+x]=3;source[y*w+x]=0xffcc2222;}
+        java.util.Arrays.fill(after,0xff222222);
+        var base=new MirrorTryOn.Image(w,h,source);var seed=new MirrorTryOn.Image(w,h,prior);
+        assertTrue(FashnPhotoPrepare.requiresFullUpper(base,seed,labels,1));
+        assertFalse(FashnPhotoPrepare.requiresFullUpper(base,seed,labels,2));
+        var prep=new FashnPhotoPrepare.Prepared(null,null,new float[n],labels,1,upperPose(),255,seed);
+        FashnPhotoPrepare.reviewOldUpper(base,after,prep,labels);
+        for(int i=0;i<n;i++)if(labels[i]==3&&prior[i]==0)after[i]=source[i];
+        try{FashnPhotoPrepare.reviewOldUpper(base,after,prep,labels);fail("Old sleeves accepted");}catch(IllegalArgumentException expected){assertTrue(expected.getMessage().contains("Altes Oberteil"));}
+        for(int i=0;i<n;i++)if(labels[i]==3&&prior[i]==0){prior[i]=0xff222222;after[i]=0xff222222;}
+        assertFalse(FashnPhotoPrepare.requiresFullUpper(base,new MirrorTryOn.Image(w,h,prior),labels,1));
+    }
 }

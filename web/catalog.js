@@ -66,5 +66,6 @@ function search(q,limit=24){
  }).slice(0,limit);
 }
 const groupFor=c=>groups.find(g=>g[1].includes(c))?.[0]||"";
-globalThis.ClosetteCatalog={groups,entries,search,normalized,matches,groupFor};
+const filterOutfits=(outfits,kind,q)=>outfits.filter(o=>(kind==="all"||(o.kind||"studio")===kind)&&matches(q,o.name));
+globalThis.ClosetteCatalog={groups,entries,search,normalized,matches,groupFor,filterOutfits};
 })();

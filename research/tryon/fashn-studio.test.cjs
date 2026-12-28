@@ -92,3 +92,14 @@ test('explicit retry invalidates old preparation but a board switch alone does n
  const b=m.select(ctx,true);assert.notEqual(a,b);assert.equal(cancelled,1);assert(!m.current(a));
  m.reconcile(null);assert.equal(m.value(),null);assert.equal(cancelled,2);
 });
+
+test('outfit names filter locally, case/accent insensitive with both outfit types',()=>{
+ require('../../web/catalog.js');
+ const search=globalThis.ClosetteCatalog.filterOutfits;
+ const records=[{name:'Grüner Sommer-Look',kind:'photo'},{name:'Sommer Büro',kind:'studio'},{name:'Winter'}];
+ assert.deepEqual(search(records,'all','SOMMER'),records.slice(0,2));
+ assert.deepEqual(search(records,'photo','gruner look'),[records[0]]);
+ assert.deepEqual(search(records,'studio','sommer'),[records[1]]);
+ assert.deepEqual(search(records,'all','unknown'),[]);
+ assert.deepEqual(search(records,'all',''),records);
+});

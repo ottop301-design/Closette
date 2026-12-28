@@ -149,6 +149,9 @@ final class FashnPhotoPrepare {
         return prepare(original,garment,labels,mp,kind,null);
     }
     static Prepared prepare(MirrorTryOn.Image original,MirrorTryOn.Image garment,int[] labels,float[][] mp,int kind,MirrorTryOn.Image prior){
+        return prepare(original,garment,labels,mp,kind,prior,true);
+    }
+    static Prepared prepare(MirrorTryOn.Image original,MirrorTryOn.Image garment,int[] labels,float[][] mp,int kind,MirrorTryOn.Image prior,boolean useSeed){
         int w=original.w,h=original.h;if(kind<1||kind>3)throw new IllegalArgumentException("Nicht unterstützte Kleidung");
         float[][] pose=points(mp,w,h,kind==2);float[] mask=mask(w,h,labels,pose,kind);Frame f=focus(w,h,labels,pose,kind);
         // The registered garment is a local initial state, never the displayed
@@ -174,7 +177,7 @@ final class FashnPhotoPrepare {
         }
         int p90=0,count=0;while(p90<255&&(count+=lightHist[p90])<n*.90)p90++;
         float[] b=new float[3*PIXELS],cond=new float[3*PIXELS],m=new float[PIXELS],g=new float[3*PIXELS],ga=new float[PIXELS];
-        float[] seed=prior==null?null:new float[3*PIXELS];
+        float[] seed=prior==null||!useSeed?null:new float[3*PIXELS];
         int pad=Math.max(2,Math.round(Math.max(gr-gl+1,gb-gt+1)*.06f));
         // Tight framing preserves product detail even in older wardrobe
         // photos with large transparent borders. White product backdrop.
@@ -207,6 +210,21 @@ final class FashnPhotoPrepare {
             }else rgb(g,i,0xff000000);
         }
         return new Prepared(new Input(b,cond,poseRaster(pose,f),g,ga,m,kind==2?2:1,seed),f,mask,labels,kind,pose,p90<105?p90+75:255,prior);
+    }
+    /** The fast refinement starts with a registered fabric layer. If old
+     * upper clothing protrudes into its transparent collar/sleeve regions,
+     * the initial state retains those old pixels. Switch to cold generation
+     * before running the expensive refinement, retaining the registered mask
+     * for the quality review but not using it as a seed. */
+    static boolean requiresFullUpper(MirrorTryOn.Image original,MirrorTryOn.Image prior,int[] labels,int kind){
+        if(kind==2||prior==null)return false;
+        int w=original.w,h=original.h;
+        if(labels.length!=w*h)return false;
+        int old=0,outside=0;
+        for(int y=0;y<h;y+=2)for(int x=0;x<w;x+=2)if(labels[y*w+x]==3){
+            old++;if((registeredPixel(prior,w,h,x,y)>>>24)<64)outside++;
+        }
+        return old>=100&&outside>=Math.max(24,Math.round(old*.018f));
     }
     static int registeredPixel(MirrorTryOn.Image prior,int w,int h,double x,double y){
         return MirrorTryOn.sample(prior.pixels,prior.w,prior.h,(x+.5)*prior.w/w-.5,(y+.5)*prior.h/h-.5);
@@ -354,8 +372,32 @@ final class FashnPhotoPrepare {
         if(visible<Math.max(200,body*.06)||core>250&&covered<core*.60)throw new IllegalArgumentException("KI-Ergebnis deckt die Kleidungsregion nicht sicher ab.");
         for(int r=0;r<3;r++)if(region[r]>150&&(good[r]<region[r]*(r==0?.83:.74)||tooLight[r]>region[r]*.20))
             throw new IllegalArgumentException(r==0?"KI-Ergebnis: Brust, Kragen oder Stofffarbe nicht zuverlässig.":"KI-Ergebnis: Hosenbein nicht vollständig angezogen.");
-        if(p.prior()!=null)reviewRegisteredWaist(original,pixels,p,revised);
+        if(p.prior()!=null){reviewRegisteredWaist(original,pixels,p,revised);if(!lower)reviewOldUpper(original,pixels,p,revised);}
         return new MirrorTryOn.Image(original.w,original.h,pixels);
+    }
+    /** Check old textile separately from global chest coverage. Only count
+     * unchanged, visibly conflicting prior fabric or old cloth well outside
+     * the registered silhouette. Do not compare identity pixels or require
+     * skin to appear where the model legitimately draws a new sleeve. */
+    static void reviewOldUpper(MirrorTryOn.Image original,int[] pixels,Prepared p,int[] revised){
+        int w=original.w,h=original.h,inside=0,insideLeak=0,outside=0,outsideLeak=0;
+        int inset=Math.max(2,Math.round(dist(p.pose()[2],p.pose()[5])*.025f));
+        for(int y=inset;y<h-inset;y+=2)for(int x=inset;x<w-inset;x+=2){
+            int i=y*w+x;if(p.oldLabels()[i]!=3)continue;
+            int seed=registeredPixel(p.prior(),w,h,x,y);
+            boolean unchanged=rgbDistance(original.pixels[i],pixels[i])<12;
+            if((seed>>>24)>=220&&rgbDistance(original.pixels[i],seed)>45){
+                inside++;if(unchanged)insideLeak++;
+            }else if((seed>>>24)<32&&
+                (registeredPixel(p.prior(),w,h,x-inset,y)>>>24)<32&&
+                (registeredPixel(p.prior(),w,h,x+inset,y)>>>24)<32&&
+                (registeredPixel(p.prior(),w,h,x,y-inset)>>>24)<32&&
+                (registeredPixel(p.prior(),w,h,x,y+inset)>>>24)<32){
+                outside++;if(unchanged&&revised[i]==3)outsideLeak++;
+            }
+        }
+        if(insideLeak>=24&&insideLeak>inside*.14f||outsideLeak>=24&&outsideLeak>outside*.26f)
+            throw new IllegalArgumentException("KI-Ergebnis: Altes Oberteil am Ärmel, Kragen oder Saum noch sichtbar.");
     }
     static int rgbDistance(int a,int b){
         return Math.max(Math.abs((a&255)-(b&255)),Math.max(Math.abs(((a>>>8)&255)-((b>>>8)&255)),Math.abs(((a>>>16)&255)-((b>>>16)&255))));
