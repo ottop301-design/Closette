@@ -117,4 +117,48 @@ public class FashnPhotoPrepareTest {
         assertEquals(0,m[351*w+78],0);
         assertEquals(0,m[370*w+78],0);
     }
+
+    @Test public void actualShirtHemOwnsOldWaistbandEvenAboveAnatomicalHip(){
+        int w=200,h=400,n=w*h;
+        int[] labels=new int[n],source=new int[n],prior=new int[n],product=new int[80*100];
+        java.util.Arrays.fill(source,0xffbb9574);
+        for(int y=30;y<65;y++)for(int x=80;x<120;x++)labels[y*w+x]=1;
+        for(int y=74;y<180;y++)for(int x=65;x<135;x++)labels[y*w+x]=16;
+        for(int y=180;y<350;y++)for(int x=65;x<135;x++){
+            labels[y*w+x]=6;source[y*w+x]=y<192?0xffbbbbbb:0xff666666;
+        }
+        for(int y=74;y<225;y++)for(int x=65;x<135;x++)prior[y*w+x]=0xff202020;
+        for(int y=10;y<90;y++)for(int x=10;x<70;x++)product[y*80+x]=0xff202020;
+        float[][] joints=new float[33][3],p=upperPose();
+        for(int i=0;i<18;i++)if(FashnPhotoPrepare.DW[i]>=0&&p[i]!=null)joints[FashnPhotoPrepare.DW[i]]=new float[]{p[i][0]/w,p[i][1]/h,1};
+        var base=new MirrorTryOn.Image(w,h,source);
+        var g=new MirrorTryOn.Image(80,100,product);
+        var seed=new MirrorTryOn.Image(w,h,prior);
+        float[] oldMask=FashnPhotoPrepare.mask(w,h,labels,p,1);
+        assertEquals(0,oldMask[185*w+100],0); // reproduced v1.14 bug
+        var prep=FashnPhotoPrepare.prepare(base,g,labels,joints,1,seed);
+        assertEquals(1,prep.mask()[185*w+100],0);
+        assertEquals(1,prep.mask()[218*w+100],0);
+        assertEquals(0,prep.mask()[235*w+100],0);
+        assertEquals(0,prep.mask()[50*w+100],0);
+        int[] pixels=source.clone(),next=labels.clone();
+        for(int i=0;i<n;i++)if((prior[i]>>>24)>220){pixels[i]=prior[i];next[i]=3;}
+        FashnPhotoPrepare.review(base,new MirrorTryOn.Image(w,h,pixels),prep,next);
+        // A whole horizontal strip left by the old protection mask must fail
+        // even when a semantic parser incorrectly labels the strip as shirt.
+        for(int y=181;y<191;y++)for(int x=65;x<135;x++)pixels[y*w+x]=source[y*w+x];
+        try{FashnPhotoPrepare.review(base,new MirrorTryOn.Image(w,h,pixels),prep,next);fail("Old waistband accepted");}catch(IllegalArgumentException expected){assertTrue(expected.getMessage().contains("Hosenbund")||expected.getMessage().contains("Saum"));}
+    }
+
+    @Test public void registeredHighWaistCanCoverTorsoWithoutChangingHands(){
+        int w=200,h=400,n=w*h;int[] l=new int[n],px=new int[n],prior=new int[n];float[] m=new float[n];
+        for(int y=166;y<240;y++)for(int x=65;x<135;x++){l[y*w+x]=y<190?16:6;prior[y*w+x]=0xff444444;}
+        l[175*w+100]=13; // hand in front of waistband
+        l[175*w+101]=3; // other upper garment
+        FashnPhotoPrepare.resolveRegisteredWaist(new MirrorTryOn.Image(w,h,px),new MirrorTryOn.Image(w,h,prior),l,m,upperPose(),2);
+        assertEquals(1,m[175*w+95],0);
+        assertEquals(0,m[175*w+100],0);
+        assertEquals(0,m[175*w+101],0);
+        assertEquals(0,m[150*w+100],0);
+    }
 }

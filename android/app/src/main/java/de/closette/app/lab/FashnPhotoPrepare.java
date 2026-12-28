@@ -10,7 +10,7 @@ final class FashnPhotoPrepare {
     static final int[] DW={0,-1,12,14,16,11,13,15,24,26,28,23,25,27,5,2,8,7};
     static final int[][] LIMBS={{1,2},{1,5},{2,3},{3,4},{5,6},{6,7},{1,8},{8,9},{9,10},{1,11},{11,12},{12,13},{1,0},{0,14},{14,16},{0,15},{15,17}};
     record Frame(int left,int top,int width,int height,int dx,int dy,int dw,int dh){}
-    record Prepared(FashnSamplingCore.Input input,Frame frame,float[] mask,int[] oldLabels,int kind,float[][] pose,int darkLimit){}
+    record Prepared(FashnSamplingCore.Input input,Frame frame,float[] mask,int[] oldLabels,int kind,float[][] pose,int darkLimit,MirrorTryOn.Image prior){}
     static float clamp(float a,float lo,float hi){return Math.max(lo,Math.min(hi,a));}
     static boolean visible(float[] p){return p!=null&&p.length>=3&&Float.isFinite(p[0])&&Float.isFinite(p[1])&&Float.isFinite(p[2])&&p[2]>=.45f&&p[0]>=0&&p[0]<=1&&p[1]>=0&&p[1]<=1;}
     static float[][] points(float[][] mp,int w,int h,boolean lower){
@@ -155,8 +155,12 @@ final class FashnPhotoPrepare {
         // result or the model conditioning. Validate that sufficiently much
         // of the chest/legs is covered before any expensive model work.
         if(prior!=null){
-            validatePrior(original,prior,mask,pose,kind);
+            if(Math.abs((double)prior.w*h/(prior.h*(double)w)-1)>.012)throw new IllegalArgumentException("Stoffform nicht zum Körperfoto registriert");
+            // Resolve ownership of the waist using the actual mapped garment,
+            // not an arbitrary horizontal hip cutoff. Keep limbs immutable.
+            resolveRegisteredWaist(original,prior,labels,mask,pose,kind);
             if(kind==2)extendLowerPrior(original,prior,labels,mask,pose);
+            validatePrior(original,prior,mask,pose,kind);
         }
         int transparent=0;for(int px:garment.pixels)if((px>>>24)<64)transparent++;if(transparent<garment.pixels.length/100)throw new IllegalArgumentException("Bitte ein freigestelltes Kleidungsfoto verwenden");
         // FASHN's released segmentation-free conditioning is the original
@@ -186,7 +190,13 @@ final class FashnPhotoPrepare {
                 if(seed!=null){
                     double ox=f.left()+(x-f.dx()+.5)*f.width()/f.dw()-.5,oy=f.top()+(y-f.dy()+.5)*f.height()/f.dh()-.5;
                     int c=registeredPixel(prior,w,h,ox,oy);
-                    rgb(seed,i,m[i]==0?raw:MirrorTryOn.blend(raw,c,(c>>>24)/255f));
+                    int seeded=m[i]==0?raw:MirrorTryOn.blend(raw,c,(c>>>24)/255f);
+                    rgb(seed,i,seeded);
+                    // In the overlap, avoid conditioning diffusion on the very
+                    // old waistband/belt it is explicitly replacing. Keep the
+                    // untouched person as the condition anywhere else.
+                    if(m[i]>0&&seamPixel(sx,sy,pose,kind)&&lowerCloth(labels[j])&&(c>>>24)>=180)
+                        rgb(cond,i,seeded);
                 }
             }
             if(in(gf,x,y)){
@@ -195,7 +205,7 @@ final class FashnPhotoPrepare {
                 ga[i]=(px>>>24)/255f;rgb(g,i,alphaOnWhite(px));
             }else rgb(g,i,0xff000000);
         }
-        return new Prepared(new Input(b,cond,poseRaster(pose,f),g,ga,m,kind==2?2:1,seed),f,mask,labels,kind,pose,p90<105?p90+75:255);
+        return new Prepared(new Input(b,cond,poseRaster(pose,f),g,ga,m,kind==2?2:1,seed),f,mask,labels,kind,pose,p90<105?p90+75:255,prior);
     }
     static int registeredPixel(MirrorTryOn.Image prior,int w,int h,double x,double y){
         return MirrorTryOn.sample(prior.pixels,prior.w,prior.h,(x+.5)*prior.w/w-.5,(y+.5)*prior.h/h-.5);
@@ -221,6 +231,35 @@ final class FashnPhotoPrepare {
         if(solid<250||clipped>solid*.22)throw new IllegalArgumentException("Stoffform reicht über sichere Körperkonturen hinaus");
         for(int r=lower?1:0;r<=(lower?2:0);r++)
             if(count[r]<40||covered[r]<count[r]*.83)throw new IllegalArgumentException("Stoffform deckt die Kleidungsregion nicht sicher ab");
+    }
+    static boolean seamPixel(int x,int y,float[][] p,int kind){
+        float sw=kind==2?dist(p[8],p[11])*1.5f:dist(p[2],p[5]);
+        float waist=Math.max(p[8][1],p[11][1]);
+        return y>=waist-sw*.70f&&y<=waist+sw*.46f
+            &&x>=Math.min(p[8][0],p[11][0])-sw*.42f&&x<=Math.max(p[8][0],p[11][0])+sw*.42f;
+    }
+    static void resolveRegisteredWaist(MirrorTryOn.Image original,MirrorTryOn.Image prior,int[] labels,float[] mask,float[][] p,int kind){
+        int w=original.w,h=original.h;
+        float sw=kind==2?dist(p[8],p[11])*1.5f:dist(p[2],p[5]),waist=Math.max(p[8][1],p[11][1]);
+        for(int y=Math.max(0,(int)(waist-sw*.70f));y<Math.min(h,waist+sw*.46f);y++)for(int x=0;x<w;x++){
+            int i=y*w+x,l=labels[i];
+            if(!seamPixel(x,y,p,kind)||identity(l)||l==12||l==10)continue;
+            int a=registeredPixel(prior,w,h,x,y)>>>24;
+            if(kind==2){
+                if(l==3)continue;
+                // The old shorts waistband may be labelled torso, belt or
+                // pants. If occupied by the intended trousers, it is editable.
+                if(a>=180&&(l==16||lowerCloth(l)||l==0))mask[i]=1;
+                else if(a>48&&(l==16||lowerCloth(l)||l==0))mask[i]=Math.max(mask[i],a/180f);
+            }else{
+                // Only the registered top owns the overlap with fitted pants;
+                // leave trousers below the real shirt hem unchanged.
+                if(lowerCloth(l)){
+                    mask[i]=a>=180?1:a>48?a/180f:0;
+                }else if(a>=180&&(l==16||l==3||l==0))mask[i]=1;
+                else if(a>48&&(l==16||l==3||l==0))mask[i]=Math.max(mask[i],a/180f);
+            }
+        }
     }
     /** A validated registered trouser silhouette can continue smoothly
      * across the original shorts hem. Only background pixels are added,
@@ -284,7 +323,43 @@ final class FashnPhotoPrepare {
         if(visible<Math.max(200,body*.06)||core>250&&covered<core*.60)throw new IllegalArgumentException("KI-Ergebnis deckt die Kleidungsregion nicht sicher ab.");
         for(int r=0;r<3;r++)if(region[r]>150&&(good[r]<region[r]*(r==0?.83:.74)||tooLight[r]>region[r]*.20))
             throw new IllegalArgumentException(r==0?"KI-Ergebnis: Brust, Kragen oder Stofffarbe nicht zuverlässig.":"KI-Ergebnis: Hosenbein nicht vollständig angezogen.");
+        if(p.prior()!=null)reviewRegisteredWaist(original,pixels,p,revised);
         return new MirrorTryOn.Image(original.w,original.h,pixels);
+    }
+    static int rgbDistance(int a,int b){
+        return Math.max(Math.abs((a&255)-(b&255)),Math.max(Math.abs(((a>>>8)&255)-((b>>>8)&255)),Math.abs(((a>>>16)&255)-((b>>>16)&255))));
+    }
+    /** A correct chest alone is not sufficient. In the inward, opaque part
+     * of the garment at the waist, reject a surviving horizontal strip of
+     * source clothing or skin, even if the whole-image parser calls it a top.
+     * A genuinely cropped top has no registered fabric in that region and
+     * is not required to cover bare skin or the trousers beneath its hem. */
+    static void reviewRegisteredWaist(MirrorTryOn.Image original,int[] pixels,Prepared p,int[] revised){
+        int w=original.w,h=original.h,kind=p.kind(),target=kind==2?6:3;
+        float[][] joints=p.pose();float sw=kind==2?dist(joints[8],joints[11])*1.5f:dist(joints[2],joints[5]);
+        float waist=Math.max(joints[8][1],joints[11][1]),cx=(joints[8][0]+joints[11][0])*.5f;
+        int inset=Math.max(2,Math.round(sw*.025f)),left=Math.max(inset,(int)(cx-sw*.24f)),right=Math.min(w-inset,(int)(cx+sw*.24f));
+        int run=0,total=0,bad=0;
+        for(int y=Math.max(inset,(int)(waist-sw*.70f));y<Math.min(h-inset,waist+sw*.46f);y++){
+            int row=0,leak=0;
+            for(int x=left;x<right;x++){
+                int i=y*w+x,old=p.oldLabels()[i];
+                if(identity(old)||old==12||old==0||kind==2&&old==3)continue;
+                int seed=registeredPixel(p.prior(),w,h,x,y);
+                if((seed>>>24)<220||(registeredPixel(p.prior(),w,h,x-inset,y)>>>24)<220||
+                    (registeredPixel(p.prior(),w,h,x+inset,y)>>>24)<220||
+                    (registeredPixel(p.prior(),w,h,x,y-inset)>>>24)<220||
+                    (registeredPixel(p.prior(),w,h,x,y+inset)>>>24)<220)continue;
+                row++;
+                boolean unchanged=rgbDistance(original.pixels[i],seed)>45&&rgbDistance(original.pixels[i],pixels[i])<12;
+                boolean missing=(revised[i]==16||revised[i]==14||revised[i]==0)&&revised[i]!=target;
+                if(unchanged||missing||p.mask()[i]<.95f)leak++;
+            }
+            total+=row;bad+=leak;
+            if(row>=Math.max(8,(right-left)*.55f)&&leak>row*.25f)run++;else run=0;
+            if(run>=Math.max(3,Math.round(sw*.018f)))throw new IllegalArgumentException("KI-Ergebnis: Übergang am Hosenbund nicht vollständig.");
+        }
+        if(total>80&&bad>total*.14f)throw new IllegalArgumentException("KI-Ergebnis: Alte Kleidung oder Haut am Saum sichtbar.");
     }
     static MirrorTryOn.Image cutout(MirrorTryOn.Image image,int[] labels,int[] originalLabels){
         int w=image.w,h=image.h;int[] pixels=image.pixels.clone();if(labels.length!=pixels.length||originalLabels.length!=pixels.length)throw new IllegalArgumentException("Ungültige Ausgabemaske");
