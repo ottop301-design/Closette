@@ -61,6 +61,29 @@ public final class FashnPackStore {
         if(!validated||!names.contains(name))throw new IOException("Nicht geprüftes Modell");
         return new File(root,name+".onnx");
     }
+    // Identical verified graph nodes/weights, just variable input height.
+    // Install a tiny derived graph alongside the original external weights.
+    // The installed 1.94 GB pack is not replaced.
+    public synchronized File compactGraph(String name)throws Exception{
+        if(!validated)throw new IOException("Nicht geprüftes Modell");
+        String expected=switch(name){
+            case "embed_person"->"97f033c031eb8245b28dec0180d5ac94535cd2d69fad1a705698a81ee2e1a4ce";
+            case "embed_garment"->"2a60cdd54d929bc5d054856c5171e483ca640d373bf9b6d66cfaf5f76c2b9d57";
+            default->throw new IOException("Kein kompaktes Modell");
+        };
+        File target=new File(root,name+".compact.onnx");
+        if(target.isFile()&&sha(target).equals(expected))return target;
+        File temp=File.createTempFile("compact-", ".onnx",root);
+        try{
+            try(InputStream in=assets.open("fashn/"+name+".compact.onnx");OutputStream out=new FileOutputStream(temp)){
+                byte[] b=new byte[8192];int total=0;
+                for(int n;(n=in.read(b))!=-1;){cancel();total+=n;if(total>100000)throw new IOException("Graph zu groß");out.write(b,0,n);}
+            }
+            if(!sha(temp).equals(expected))throw new IOException("Kompakter Graph beschädigt");
+            Files.move(temp.toPath(),target.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+            return target;
+        }finally{temp.delete();}
+    }
     private static void remove(File f){if(f.isDirectory()){File[] a=f.listFiles();if(a!=null)for(File c:a)remove(c);}f.delete();}
     private static int[] dims(JSONArray a)throws JSONException{int[] d=new int[a.length()];for(int i=0;i<d.length;i++){d[i]=a.getInt(i);if(d[i]<1)throw new IllegalArgumentException("Ungültige Dimension");}return d;}
     private static long size(int[] dims){long n=2;for(int x:dims)n=Math.multiplyExact(n,x);return n;}

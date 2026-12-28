@@ -14,7 +14,7 @@ final class FashnRender {
     void clearCache(){cache.clear();prefix.clear();}
     interface Progress{void update(String msg,int done,int total);}
     record Part(MirrorTryOn.Image photo,int kind){}
-    record Result(MirrorTryOn.Image image,boolean cached,long peakPssKb){}
+    record Result(MirrorTryOn.Image image,boolean cached,long peakPssKb,String diagnostics){}
     FashnRender(Context c,File parserDir)throws Exception{
         context=c.getApplicationContext();FashnOrtBackend.requireOffline(context);
         store=new FashnPackStore(context);parserStore=new VerifiedModelStore(parserDir);
@@ -38,10 +38,11 @@ final class FashnRender {
             Part part=parts[i];key.append(':').append(part.kind()).append(':').append(PreviewCache.fingerprint(part.photo()));
             if(i==0&&part.kind()==2)pantsKey=key.toString();
         }
-        MirrorTryOn.Image stored=cache.get(key.toString());if(stored!=null)return new Result(stored,true,0);
+        MirrorTryOn.Image stored=cache.get(key.toString());if(stored!=null)return new Result(stored,true,0,"");
         store.verify((msg,done,total)->{if(!stopped.getAsBoolean())progress.update(msg+(total>0?" · "+Math.round(100.0*done/total)+" %":""),0,0);});
         cancel(stopped);File parser=parserStore.require(VerifiedModelStore.Model.FASHN_PARSER);
         FashnOrtBackend backend=new FashnOrtBackend(context,store);backend.memoryGuard();
+        backend.prepareCompact(stopped,message->progress.update(message,0,0));
         // The intermediate is identical to performing the first garment pass
         // again (same model, seed, original, pose, category and product photo).
         FashnPrefixCache.Entry hit=pantsKey==null?null:prefix.get(pantsKey);
@@ -74,6 +75,6 @@ final class FashnRender {
             if(i==0&&pantsKey!=null){cancel(stopped);prefix.put(pantsKey,current,labels,originalLabels);}
         }
         cancel(stopped);progress.update("Bild wird fertiggestellt",0,0);MirrorTryOn.Image result=FashnPhotoPrepare.cutout(current,labels,originalLabels);
-        cache.put(key.toString(),result);return new Result(result,false,backend.peakPssKb());
+        cache.put(key.toString(),result);return new Result(result,false,backend.peakPssKb(),backend.diagnostics());
     }
 }

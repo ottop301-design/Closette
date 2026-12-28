@@ -77,7 +77,7 @@ public final class StudioTryOn implements AutoCloseable {
                     FashnRender.Part first=new FashnRender.Part(cloth,j.kind);
                     FashnRender.Part[] parts=j.second==null||j.second.isEmpty()?new FashnRender.Part[]{first}:new FashnRender.Part[]{first,new FashnRender.Part(decode(j.second),j.kind2)};
                     FashnRender.Result r=fashn.render(base,parts,j.view,j.pose,()->stopped(j),(message,done,total)->report(j,message,done,total));
-                    cached=r.cached();result=encodePng(r.image());msg="FASHN v1.5 · "+(r.peakPssKb()/1024)+" MiB PSS gemessen";
+                    cached=r.cached();result=encodePng(r.image());msg="FASHN v1.5 · "+(r.peakPssKb()/1024)+" MiB PSS gemessen · "+r.diagnostics();
                 }else{
                 if(count()!=4)throw new IOException("KI-Modelle fehlen. Bitte zuerst einrichten.");
                 ensure();MirrorTryOn.Image base=decode(j.person),garment=decode(j.garment);String ph=PreviewCache.fingerprint(base),gh=PreviewCache.fingerprint(garment);

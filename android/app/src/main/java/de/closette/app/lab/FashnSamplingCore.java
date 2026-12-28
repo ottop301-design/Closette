@@ -39,6 +39,15 @@ public final class FashnSamplingCore {
     public interface Backend {
         Session open(String name)throws Exception;
         Tensor category(float timestep,int category)throws Exception;
+        default boolean compactEmbeddings(){return false;}
+        default Tensor[][] categorySchedule(int category,BooleanSupplier stopped)throws Exception{
+            Tensor[][] result=new Tensor[STEPS][];
+            for(int step=0;step<STEPS;step++){
+                int paths=step<GUIDED?2:1;result[step]=new Tensor[paths];
+                for(int j=0;j<paths;j++){cancel(stopped);result[step][j]=category(schedule(step,STEPS),j==0?category:0);}
+            }
+            return result;
+        }
     }
     public record Input(float[] original,float[] condition,float[] pose,float[] garment,float[] garmentAlpha,float[] editMask,int category){
         public Input {
@@ -123,12 +132,34 @@ public final class FashnSamplingCore {
             result[c*PIXELS+(ix[j]/GW*P+y)*W+ix[j]%GW*P+x]=t.values()[j*OUT+c*P*P+y*P+x];
         return result;
     }
-    // Identical graph and inputs, but both guidance paths reuse one session.
-    // Avoid reloading and initializing the same embedding twice.
+    // The original patch convolution has kernel=stride=12 and no padding.
+    // Place the *same* selected patches in a smaller raster, leaving rotary
+    // coordinates untouched. Only the unused output rows are omitted.
+    static Tensor packEmbedding(float[] input,int channels,int[] ids){
+        if(channels<1||input.length!=channels*PIXELS||ids.length<1||ids.length>TOKENS)
+            throw new IllegalArgumentException("Embedding input shape");
+        int rows=(ids.length+GW-1)/GW,h=rows*P,plane=h*W;
+        float[] packed=new float[channels*plane];int previous=-1;
+        for(int i=0;i<ids.length;i++){
+            int id=ids[i];if(id<=previous||id>=TOKENS)throw new IllegalArgumentException("Token indices");
+            previous=id;
+            int y=(id/GW)*P,x=(id%GW)*P,dy=(i/GW)*P,dx=(i%GW)*P;
+            for(int c=0;c<channels;c++)for(int k=0;k<P;k++)
+                System.arraycopy(input,c*PIXELS+(y+k)*W+x,packed,c*plane+(dy+k)*W+dx,P);
+        }
+        return tensor(packed,1,channels,h,W);
+    }
+    static Tensor compactOutput(Tensor full,int count){
+        int packed=((count+GW-1)/GW)*GW;
+        checked(full,1,packed,D);
+        return packed==count?full:tensor(Arrays.copyOf(full.values(),count*D),1,count,D);
+    }
+    // Both guidance paths reuse one session. Full fallback stays unchanged.
     private Tensor embedding(Session s,float[] input,int channels,int[] ids)throws Exception{
-        Tensor[] t=s.run(Map.of("input",tensor(input,1,channels,H,W)));
+        boolean compact=backend.compactEmbeddings();
+        Tensor[] t=s.run(Map.of("input",compact?packEmbedding(input,channels,ids):tensor(input,1,channels,H,W)));
         if(t.length!=1)throw new IllegalArgumentException("Embedding output count");
-        return select(t[0],ids);
+        return compact?compactOutput(t[0],ids.length):select(t[0],ids);
     }
     static float[] makePersonInput(float[] x,Input in,boolean cond){
         float[] a=new float[7*PIXELS];System.arraycopy(x,0,a,0,3*PIXELS);
@@ -167,6 +198,9 @@ public final class FashnSamplingCore {
             cancel(stopped);
             g[1]=embedding(s,makeGarmentInput(in,false),4,ig);
         }
+        cancel(stopped);
+        Tensor[][] vectors=backend.categorySchedule(in.category(),stopped);
+        if(vectors.length!=STEPS)throw new IllegalArgumentException("Category schedule");
         float[] x=noise.clone();
         for(int step=0;step<STEPS;step++){
             cancel(stopped);int paths=step<GUIDED?2:1;
@@ -179,9 +213,10 @@ public final class FashnSamplingCore {
                     vx[j]=embedding(s,makePersonInput(x,in,j==0),7,ix);
                 }
             }
+            if(vectors[step].length!=paths)throw new IllegalArgumentException("Category paths");
             for(int j=0;j<paths;j++){
                 cancel(stopped);
-                Tensor vec=checked(backend.category(t0,j==0?in.category():0),1,D);
+                Tensor vec=checked(vectors[step][j],1,D);
                 state[j]=new State(vx[j],g[j],vec);
             }
             for(int i=0;i<4;i++){cancel(stopped);try(Session s=backend.open("patch"+i)){

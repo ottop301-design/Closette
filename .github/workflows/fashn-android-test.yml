@@ -60,6 +60,12 @@ jobs:
           with zipfile.ZipFile("Closette-KI-Test-unsigned.apk") as z:
               m=json.loads(z.read("assets/fashn/verified-pack.json"))
               assert len(m["graphs"])==32
+              compact={
+                  "embed_person.compact.onnx":"97f033c031eb8245b28dec0180d5ac94535cd2d69fad1a705698a81ee2e1a4ce",
+                  "embed_garment.compact.onnx":"2a60cdd54d929bc5d054856c5171e483ca640d373bf9b6d66cfaf5f76c2b9d57"
+              }
+              for name,digest in compact.items():
+                  assert hashlib.sha256(z.read("assets/fashn/"+name)).hexdigest()==digest,name
               for name,g in m["graphs"].items():
                   assert hashlib.sha256(z.read("assets/fashn/"+name+".onnx")).hexdigest()==g["graph_sha256"],name
               assert not any(n.endswith(".safetensors") or n.endswith(".bin") and n.startswith("assets/fashn/") for n in z.namelist())

@@ -36,6 +36,30 @@ public class FashnSamplingCoreTest {
         try{core.renderDetailed(input,42,()->runs[0]>=2,(step,done)->fail("Should stop before model blocks"));fail("Expected cancellation");}
         catch(InterruptedException expected){assertEquals(1,opens[0]);assertEquals(2,runs[0]);assertEquals(1,closes[0]);}
     }
+    @Test public void compactEmbeddingsPreserveSelectedPixelsAndOriginalOrder(){
+        int channels=2;float[] input=new float[channels*PIXELS];for(int i=0;i<input.length;i++)input[i]=i+1;
+        int[] ids=new int[50];for(int i=0;i<ids.length;i++)ids[i]=i*17;
+        Tensor packed=packEmbedding(input,channels,ids);assertArrayEquals(new long[]{1,2,24,576},packed.shape());
+        int plane=24*W;
+        for(int i=0;i<ids.length;i++)for(int c=0;c<channels;c++)for(int y=0;y<P;y++)for(int x=0;x<P;x++)
+            assertEquals(input[c*PIXELS+(ids[i]/GW*P+y)*W+ids[i]%GW*P+x],packed.values()[c*plane+(i/GW*P+y)*W+i%GW*P+x],0);
+        // Padding is ignored, never used as a model token.
+        assertEquals(0,packed.values()[P*W+2*P],0);
+        float[] rows=new float[96*D];for(int i=0;i<rows.length;i++)rows[i]=i;
+        Tensor selected=compactOutput(tensor(rows,1,96,D),ids.length);
+        assertArrayEquals(new long[]{1,50,D},selected.shape());
+        assertEquals(rows[50*D-1],selected.values()[selected.values().length-1],0);
+    }
+    @Test public void timeCategoryScheduleRetainsEachGuidedPath()throws Exception{
+        int[] calls={0};
+        Backend b=new Backend(){
+            public Session open(String n){throw new AssertionError();}
+            public Tensor category(float t,int c){int call=calls[0]++;int step=call<10?call/2:call-5;assertEquals(schedule(step,STEPS),t,0);assertEquals(call<10&&call%2==1?0:3,c);return tensor(new float[D],1,D);}
+        };
+        Tensor[][] output=b.categorySchedule(3,()->false);
+        assertEquals(15,calls[0]);assertEquals(STEPS,output.length);
+        for(int i=0;i<STEPS;i++)assertEquals(i<GUIDED?2:1,output[i].length);
+    }
     @Test public void scheduleIsMonotonicAndExactAtEndpoints(){
         assertEquals(0,schedule(0,10),0);assertEquals(1,schedule(10,10),0);
         for(int i=1;i<=10;i++)assertTrue(schedule(i,10)>schedule(i-1,10));

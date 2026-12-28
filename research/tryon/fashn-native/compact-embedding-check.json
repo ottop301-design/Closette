@@ -1,0 +1,90 @@
+{
+  "scope": "synthetic numpy patch-equivalence, original verified weights; no ONNX runtime, no device performance claim",
+  "graphs": {
+    "embed_person": {
+      "graph_sha256": "97f033c031eb8245b28dec0180d5ac94535cd2d69fad1a705698a81ee2e1a4ce",
+      "original_graph_sha256": "7397c52b3221999b869c26b6c4a00a326e1975d72fc985303ba532e44098dd4f",
+      "unchanged_external_sha256": "69617b122dbe341e0a046b2b5e38aae2d1254595b86c8bb4bdffd611093533cb",
+      "full_numpy_seconds": 0.11975273500002004,
+      "cases": [
+        {
+          "selected": 17,
+          "packed": 48,
+          "relative_rmse": 0.0,
+          "maximum_abs_error": 0.0,
+          "embedding_rows_saved": 3408,
+          "numpy_seconds": 0.0023389150001094094
+        },
+        {
+          "selected": 896,
+          "packed": 912,
+          "relative_rmse": 0.0,
+          "maximum_abs_error": 0.0,
+          "embedding_rows_saved": 2544,
+          "numpy_seconds": 0.017669817000069088
+        },
+        {
+          "selected": 2049,
+          "packed": 2064,
+          "relative_rmse": 0.0,
+          "maximum_abs_error": 0.0,
+          "embedding_rows_saved": 1392,
+          "numpy_seconds": 0.033191776999956346
+        },
+        {
+          "selected": 3456,
+          "packed": 3456,
+          "relative_rmse": 0.0,
+          "maximum_abs_error": 0.0,
+          "embedding_rows_saved": 0,
+          "numpy_seconds": 0.06743219800000588
+        }
+      ]
+    },
+    "embed_garment": {
+      "graph_sha256": "2a60cdd54d929bc5d054856c5171e483ca640d373bf9b6d66cfaf5f76c2b9d57",
+      "original_graph_sha256": "c22f3155a87aa9b3d2eb65f7c21aa74d85789e60bcf1213a5b6ef535b90b2489",
+      "unchanged_external_sha256": "1fd8c622b99c178c561a9c1a10f0df15e34e5d301ee1baea1f4159f9ad17d70f",
+      "full_numpy_seconds": 0.032489260999909675,
+      "cases": [
+        {
+          "selected": 17,
+          "packed": 48,
+          "relative_rmse": 0.0,
+          "maximum_abs_error": 0.0,
+          "embedding_rows_saved": 3408,
+          "numpy_seconds": 0.0007646689998637157
+        },
+        {
+          "selected": 1074,
+          "packed": 1104,
+          "relative_rmse": 0.0,
+          "maximum_abs_error": 0.0,
+          "embedding_rows_saved": 2352,
+          "numpy_seconds": 0.012462301000141451
+        },
+        {
+          "selected": 2049,
+          "packed": 2064,
+          "relative_rmse": 0.0,
+          "maximum_abs_error": 0.0,
+          "embedding_rows_saved": 1392,
+          "numpy_seconds": 0.0227714449999894
+        },
+        {
+          "selected": 3456,
+          "packed": 3456,
+          "relative_rmse": 0.0,
+          "maximum_abs_error": 0.0,
+          "embedding_rows_saved": 0,
+          "numpy_seconds": 0.03043471299997691
+        }
+      ]
+    }
+  },
+  "example": {
+    "previous_rows": 58752,
+    "compact_rows": 15888,
+    "note": "Only embedding convolutions, not the transformer or total time."
+  }
+}
