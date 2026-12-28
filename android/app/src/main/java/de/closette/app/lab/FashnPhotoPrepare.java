@@ -10,7 +10,7 @@ final class FashnPhotoPrepare {
     static final int[] DW={0,-1,12,14,16,11,13,15,24,26,28,23,25,27,5,2,8,7};
     static final int[][] LIMBS={{1,2},{1,5},{2,3},{3,4},{5,6},{6,7},{1,8},{8,9},{9,10},{1,11},{11,12},{12,13},{1,0},{0,14},{14,16},{0,15},{15,17}};
     record Frame(int left,int top,int width,int height,int dx,int dy,int dw,int dh){}
-    record Prepared(FashnSamplingCore.Input input,Frame frame,float[] mask,int[] oldLabels,int kind){}
+    record Prepared(FashnSamplingCore.Input input,Frame frame,float[] mask,int[] oldLabels,int kind,float[][] pose,int darkLimit){}
     static float clamp(float a,float lo,float hi){return Math.max(lo,Math.min(hi,a));}
     static boolean visible(float[] p){return p!=null&&p.length>=3&&Float.isFinite(p[0])&&Float.isFinite(p[1])&&Float.isFinite(p[2])&&p[2]>=.45f&&p[0]>=0&&p[0]<=1&&p[1]>=0&&p[1]<=1;}
     static float[][] points(float[][] mp,int w,int h,boolean lower){
@@ -22,7 +22,25 @@ final class FashnPhotoPrepare {
         if(p[2]!=null&&p[5]!=null)p[1]=new float[]{(p[2][0]+p[5][0])*.5f,(p[2][1]+p[5][1])*.5f};
         return p;
     }
-    static boolean fixed(int label,int kind){return label==1||label==2||label==9||label==11||label==13||label==15||label==17||label==8||kind==2&&(label==3||label==12||label==16||label==10)||kind!=2&&(label==6||label==14||label==5||label==7);}
+    // Identity regions are immutable. Clothing-to-clothing overlap is decided
+    // anatomically by the envelope, not by a blanket semantic exclusion.
+    static boolean identity(int label){return label==1||label==2||label==9||label==11||label==13||label==15||label==17||label==8;}
+    static boolean lowerCloth(int label){return label==6||label==14||label==5||label==7;}
+    static float shoulderBoundary(float[][] p,float sw,int x){
+        float t=clamp((x-p[2][0])/(p[5][0]-p[2][0]),0,1);
+        return (1-t)*p[2][1]+t*p[5][1]-sw*(.12f+.16f*Math.abs(2*t-1));
+    }
+    static boolean armBeyondSleeve(int x,int y,float[][] p,float sw){
+        for(int j:new int[]{2,5})if(projection(x,y,p[j],p[j+1])>.72f&&
+            distance(x,y,p[j],p[j+1])<sw*.28f&&
+            distance(x,y,p[j+1],p[j+2])<sw*.27f)return true;
+        return false;
+    }
+    static float legX(float[][] p,int j,int y){
+        float[] a=p[j],b=p[j+1];if(y>b[1]){a=b;b=p[j+2];}
+        float t=clamp((y-a[1])/Math.max(1,b[1]-a[1]),0,1);
+        return a[0]+t*(b[0]-a[0]);
+    }
     static float dist(float[] a,float[] b){return (float)Math.hypot(a[0]-b[0],a[1]-b[1]);}
     static float projection(int x,int y,float[] a,float[] b){float dx=b[0]-a[0],dy=b[1]-a[1];return ((x-a[0])*dx+(y-a[1])*dy)/Math.max(1,dx*dx+dy*dy);}
     static float distance(int x,int y,float[] a,float[] b){float t=clamp(projection(x,y,a,b),0,1);return (float)Math.hypot(x-a[0]-t*(b[0]-a[0]),y-a[1]-t*(b[1]-a[1]));}
@@ -33,21 +51,25 @@ final class FashnPhotoPrepare {
         if(sw<28)throw new IllegalArgumentException("Körperfoto zu klein");
         if(!lower&&(Math.abs(p[2][1]-p[5][1])>sw*.30f||p[3][1]<p[2][1]+sw*.18||p[6][1]<p[5][1]+sw*.18))throw new IllegalArgumentException("Schultern und Arme bitte locker und sichtbar halten");
         int[] d=new int[w*h];Arrays.fill(d,1000000);int core=0,body=0;
-        float waist=Math.max(p[8][1],p[11][1]),shoulder=lower?0:Math.min(p[2][1],p[5][1]);
+        float waist=Math.max(p[8][1],p[11][1]);
+        float hipL=Math.min(p[8][0],p[11][0])-sw*.27f,hipR=Math.max(p[8][0],p[11][0])+sw*.27f;
+        float hem=waist+sw*.115f;
         for(int y=0;y<h;y++)for(int x=0;x<w;x++){
             int i=y*w+x,l=labels[i];if(l>0)body++;
-            if(fixed(l,kind))continue;
+            if(identity(l))continue;
             boolean target;
-            if(lower){target=(l==6||l==14||l==5||l==7)&&y>=waist-sw*.45f;}
-            else{
-                // Torso skin belongs to the garment region, but preserve upper neck.
-                boolean torso=l==16&&y>=shoulder-sw*.025f&&y<=waist+sw*.12f;
+            if(lower){
+                boolean waistband=l==16&&x>=hipL&&x<=hipR&&y>=waist-sw*.40f&&y<=waist;
+                target=waistband||lowerCloth(l)&&y>=waist-sw*.45f;
+            }else{
+                boolean torso=l==16&&y>=shoulderBoundary(p,sw,x)&&y<=hem;
                 boolean upperArm=false;
                 if(l==12)for(int j:new int[]{2,5}){
                     float t=projection(x,y,p[j],p[j+1]);
-                    if(longSleeve||t>=-.17f&&t<=.62f&&distance(x,y,p[j],p[j+1])<sw*.28f)upperArm=true;
+                    if(longSleeve||t>=-.23f&&t<=.62f&&distance(x,y,p[j],p[j+1])<sw*.30f)upperArm=true;
                 }
-                target=l==3||torso||upperArm;
+                boolean waistband=lowerCloth(l)&&x>=hipL&&x<=hipR&&y<=hem&&y>=waist-sw*.20f;
+                target=l==3||torso||upperArm||waistband;
             }
             if(target){d[i]=0;core++;}
         }
@@ -57,8 +79,22 @@ final class FashnPhotoPrepare {
         float margin=Math.max(5,sw*(lower?.10f:longSleeve?.12f:.095f)),feather=Math.max(2,sw*.025f);
         float[] m=new float[d.length];
         for(int i=0;i<d.length;i++){
-            int l=labels[i],y=i/w;
-            if(fixed(l,kind)||!lower&&l==16&&y<shoulder-sw*.025f||!lower&&y>waist+sw*.17f&&l==0)continue;
+            int l=labels[i],y=i/w,x=i%w;
+            if(identity(l))continue;
+            if(lower){
+                if(l==3||l==12||l==10||l==16&&(x<hipL||x>hipR||y<waist-sw*.40f||y>waist))continue;
+                int leg=Math.abs(x-legX(p,8,y))<Math.abs(x-legX(p,11,y))?8:11;
+                if(y>p[leg+2][1]+sw*.035f)continue;
+                // Keep the deep original gap between separated legs. Allow
+                // cloth to extend toward it, without fusing the two legs.
+                float lx=legX(p,8,y),rx=legX(p,11,y);
+                if(l==0&&y>(waist+(p[9][1]+p[12][1])*.5f)*.5f&&Math.abs(x-(lx+rx)*.5f)<Math.abs(lx-rx)*.15f&&d[i]>margin*.3f)continue;
+            }else{
+                if(lowerCloth(l)&&(y>hem||x<hipL||x>hipR||y<waist-sw*.20f))continue;
+                if((l==16||l==0)&&y<shoulderBoundary(p,sw,x))continue;
+                if(l==0&&y>hem)continue;
+                if(!longSleeve&&l==12&&armBeyondSleeve(x,y,p,sw))continue;
+            }
             m[i]=clamp((margin+feather-d[i])/feather,0,1);
         }
         return m;
@@ -113,29 +149,37 @@ final class FashnPhotoPrepare {
         int w=original.w,h=original.h;if(kind<1||kind>3)throw new IllegalArgumentException("Nicht unterstützte Kleidung");
         float[][] pose=points(mp,w,h,kind==2);float[] mask=mask(w,h,labels,pose,kind);Frame f=focus(w,h,labels,pose,kind);
         int transparent=0;for(int px:garment.pixels)if((px>>>24)<64)transparent++;if(transparent<garment.pixels.length/100)throw new IllegalArgumentException("Bitte ein freigestelltes Kleidungsfoto verwenden");
-        int[] tone=garmentTone(garment.pixels);
-        int[] hist=new int[256];int num=0,target=kind==2?6:3;
-        for(int i=0;i<labels.length;i++)if(labels[i]==target){hist[value(original.pixels[i])]++;num++;}
-        int center=num>200?median(hist,num):127;
+        // FASHN's released segmentation-free conditioning is the original
+        // photograph. Do not recolor the person or paint a gray torso.
+        garmentTone(garment.pixels);
+        int[] lightHist=new int[256];int n=0,gl=garment.w,gt=garment.h,gr=-1,gb=-1;
+        for(int j=0;j<garment.pixels.length;j++)if((garment.pixels[j]>>>24)>64){
+            int x=j%garment.w,y=j/garment.w;gl=Math.min(gl,x);gr=Math.max(gr,x);gt=Math.min(gt,y);gb=Math.max(gb,y);
+            if((garment.pixels[j]>>>24)>220){lightHist[value(garment.pixels[j])]++;n++;}
+        }
+        int p90=0,count=0;while(p90<255&&(count+=lightHist[p90])<n*.90)p90++;
         float[] b=new float[3*PIXELS],cond=new float[3*PIXELS],m=new float[PIXELS],g=new float[3*PIXELS],ga=new float[PIXELS];
-        Frame gf=fit(0,0,garment.w,garment.h);
+        int pad=Math.max(2,Math.round(Math.max(gr-gl+1,gb-gt+1)*.06f));
+        // Tight framing preserves product detail even in older wardrobe
+        // photos with large transparent borders. White product backdrop.
+        Frame gf=fit(gl-pad,gt-pad,gr-gl+1+2*pad,gb-gt+1+2*pad);
         for(int y=0;y<H;y++)for(int x=0;x<W;x++){
             int i=y*W+x;
             if(!in(f,x,y)){rgb(b,i,0xff000000);rgb(cond,i,0xff000000);}
             else{
-                int sx=srcX(f,x),sy=srcY(f,y),j=sy*w+sx,raw=MirrorTryOn.sample(original.pixels,w,h,f.left()+(x-f.dx()+.5)*f.width()/f.dw()-.5,f.top()+(y-f.dy()+.5)*f.height()/f.dh()-.5),label=labels[j];m[i]=mask[j];
-                rgb(b,i,raw);
-                // Keep the actual old-garment volume/folds in conditioning, but
-                // remove its color/print and never seed with the new cutout.
-                int cue=raw;
-                if(label==target&&num>200){int delta=Math.round(clamp((value(raw)-center)*.65f,-40,40));cue=0xff000000;for(int k=0;k<3;k++)cue|=((int)clamp(tone[k]+delta,0,255))<<(16-8*k);}
-                else if(m[i]>.02f)cue=0xff7f7f7f;
-                rgb(cond,i,cue);
+                int sx=srcX(f,x),sy=srcY(f,y),j=sy*w+sx,raw=MirrorTryOn.sample(original.pixels,w,h,f.left()+(x-f.dx()+.5)*f.width()/f.dw()-.5,f.top()+(y-f.dy()+.5)*f.height()/f.dh()-.5);
+                // The solver must not reintroduce original skin or clothes on
+                // every step at feathered boundaries. Feather only at restore.
+                m[i]=mask[j]>.02f?1f:0f;
+                rgb(b,i,raw);rgb(cond,i,raw);
             }
-            if(in(gf,x,y)){int p=MirrorTryOn.sample(garment.pixels,garment.w,garment.h,(x-gf.dx()+.5)*gf.width()/gf.dw()-.5,(y-gf.dy()+.5)*gf.height()/gf.dh()-.5);ga[i]=(p>>>24)/255f;rgb(g,i,alphaOnWhite(p));}
-            else rgb(g,i,0xff000000);
+            if(in(gf,x,y)){
+                double sx=gf.left()+(x-gf.dx()+.5)*gf.width()/gf.dw()-.5,sy=gf.top()+(y-gf.dy()+.5)*gf.height()/gf.dh()-.5;
+                int px=sx<0||sy<0||sx>=garment.w||sy>=garment.h?0:MirrorTryOn.sample(garment.pixels,garment.w,garment.h,sx,sy);
+                ga[i]=(px>>>24)/255f;rgb(g,i,alphaOnWhite(px));
+            }else rgb(g,i,0xff000000);
         }
-        return new Prepared(new Input(b,cond,poseRaster(pose,f),g,ga,m,kind==2?2:1),f,mask,labels,kind);
+        return new Prepared(new Input(b,cond,poseRaster(pose,f),g,ga,m,kind==2?2:1),f,mask,labels,kind,pose,p90<105?p90+75:255);
     }
     static int channel(float v){return Math.max(0,Math.min(255,Math.round((v+1)*127.5f)));}
     static MirrorTryOn.Image restore(MirrorTryOn.Image original,Prepared p,float[] out){
@@ -143,7 +187,7 @@ final class FashnPhotoPrepare {
         for(int i=0;i<PIXELS;i++)nativePixels[i]=0xff000000|channel(out[i])<<16|channel(out[PIXELS+i])<<8|channel(out[2*PIXELS+i]);
         int[] result=original.pixels.clone();
         for(int y=f.top();y<f.top()+f.height();y++)for(int x=f.left();x<f.left()+f.width();x++){
-            int j=y*original.w+x;float alpha=p.mask()[j];if(alpha==0||fixed(p.oldLabels()[j],p.kind()))continue;
+            int j=y*original.w+x;float alpha=p.mask()[j];if(alpha==0)continue;
             double xx=f.dx()+(x-f.left()+.5)*f.dw()/f.width()-.5,yy=f.dy()+(y-f.top()+.5)*f.dh()/f.height()-.5;
             int c=MirrorTryOn.sample(nativePixels,W,H,xx,yy);result[j]=MirrorTryOn.blend(original.pixels[j],c,alpha);
         }
@@ -154,14 +198,27 @@ final class FashnPhotoPrepare {
     static MirrorTryOn.Image review(MirrorTryOn.Image original,MirrorTryOn.Image output,Prepared p,int[] revised){
         int n=original.pixels.length;if(revised.length!=n)throw new IllegalArgumentException("Ausgabemaske");
         int target=p.kind()==2?6:3,core=0,covered=0,visible=0,body=0;
-        int[] pixels=output.pixels.clone();
+        int[] pixels=output.pixels.clone();int[] region=new int[3],good=new int[3],tooLight=new int[3];
+        float[][] joints=p.pose();boolean lower=p.kind()==2;
+        float waist=(joints[8][1]+joints[11][1])*.5f;
+        float sw=lower?dist(joints[8],joints[11])*1.5f:dist(joints[2],joints[5]);
+        float center=lower?0:(joints[2][0]+joints[5][0])*.5f,shoulder=lower?0:(joints[2][1]+joints[5][1])*.5f;
         for(int i=0;i<n;i++){
-            int old=p.oldLabels()[i],next=revised[i];if(old>0)body++;
+            int old=p.oldLabels()[i],next=revised[i],x=i%original.w,y=i/original.w;if(old>0)body++;
             if(next==target)visible++;
-            if(p.mask()[i]>.95f&&(old==target||p.kind()!=2&&old==16||p.kind()==2&&old==14)){core++;if(next==target)covered++;}
-            if(p.mask()[i]==0||fixed(old,p.kind())||old==0&&next==0)pixels[i]=original.pixels[i];
+            if(p.mask()[i]>.95f&&(old==target||!lower&&old==16||lower&&old==14)){
+                core++;if(next==target)covered++;
+            }
+            if(p.mask()[i]==0||old==0&&next==0)pixels[i]=original.pixels[i];
+            if(p.mask()[i]<.95f||old==0)continue;
+            int r=-1;
+            if(!lower&&Math.abs(x-center)<sw*.24f&&y>=shoulder+(waist-shoulder)*.13f&&y<=shoulder+(waist-shoulder)*.79f)r=0;
+            if(lower)for(int j:new int[]{8,11})if(y>=waist+sw*.14f&&y<=joints[j+2][1]-sw*.12f&&Math.abs(x-legX(joints,j,y))<sw*.13f)r=j==8?1:2;
+            if(r>=0){region[r]++;if(next==target)good[r]++;if(value(pixels[i])>p.darkLimit())tooLight[r]++;}
         }
-        if(visible<Math.max(200,body*.06)||core>250&&covered<core*.60)throw new IllegalArgumentException("KI-Ergebnis deckt die Kleidungsregion nicht sicher ab. Bitte ein anderes Foto versuchen.");
+        if(visible<Math.max(200,body*.06)||core>250&&covered<core*.60)throw new IllegalArgumentException("KI-Ergebnis deckt die Kleidungsregion nicht sicher ab.");
+        for(int r=0;r<3;r++)if(region[r]>150&&(good[r]<region[r]*(r==0?.83:.74)||tooLight[r]>region[r]*.20))
+            throw new IllegalArgumentException(r==0?"KI-Ergebnis: Brust, Kragen oder Stofffarbe nicht zuverlässig.":"KI-Ergebnis: Hosenbein nicht vollständig angezogen.");
         return new MirrorTryOn.Image(original.w,original.h,pixels);
     }
     static MirrorTryOn.Image cutout(MirrorTryOn.Image image,int[] labels,int[] originalLabels){

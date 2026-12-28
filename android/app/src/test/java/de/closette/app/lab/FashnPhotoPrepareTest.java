@@ -23,4 +23,61 @@ public class FashnPhotoPrepareTest {
         float[] shortMask=FashnPhotoPrepare.mask(w,h,labels,p,1),longMask=FashnPhotoPrepare.mask(w,h,labels,p,3);
         assertEquals(0,shortMask[190*w+50],0);assertEquals(1,longMask[190*w+50],0);
     }
+
+    @Test public void collarAndWaistCanBeGeneratedWithoutChangingFaceOrLegs(){
+        int w=200,h=400;int[] l=new int[w*h];
+        for(int y=30;y<65;y++)for(int x=80;x<120;x++)l[y*w+x]=1;
+        for(int y=74;y<210;y++)for(int x=65;x<135;x++)l[y*w+x]=16;
+        for(int y=210;y<350;y++)for(int x=65;x<135;x++)l[y*w+x]=6;
+        float[][] p=upperPose();
+        float[] m=FashnPhotoPrepare.mask(w,h,l,p,1);
+        assertEquals(1,m[79*w+67],0); // collar/shoulder above shoulder joint
+        assertEquals(1,m[214*w+100],0); // real shirt can cover waistband
+        assertEquals(0,m[225*w+100],0);
+        assertEquals(0,m[50*w+100],0);
+    }
+    private static float[][] upperPose(){
+        float[][] p=new float[18][];
+        p[2]=new float[]{65,90};p[3]=new float[]{52,160};p[4]=new float[]{52,230};
+        p[5]=new float[]{135,90};p[6]=new float[]{148,160};p[7]=new float[]{148,230};
+        p[8]=new float[]{80,210};p[11]=new float[]{120,210};
+        p[9]=new float[]{78,285};p[10]=new float[]{76,350};
+        p[12]=new float[]{122,285};p[13]=new float[]{124,350};return p;
+    }
+    @Test public void lowerMaskCoversWaistAndPreservesGapAndFeet(){
+        int w=200,h=400;int[] l=new int[w*h];
+        for(int y=80;y<200;y++)for(int x=65;x<135;x++)l[y*w+x]=16;
+        for(int y=200;y<235;y++)for(int x=65;x<135;x++)l[y*w+x]=14;
+        for(int y=235;y<360;y++)for(int x=64;x<92;x++)l[y*w+x]=14;
+        for(int y=235;y<360;y++)for(int x=108;x<136;x++)l[y*w+x]=14;
+        for(int y=360;y<375;y++)for(int x=60;x<140;x++)l[y*w+x]=15;
+        float[] m=FashnPhotoPrepare.mask(w,h,l,upperPose(),2);
+        assertEquals(1,m[195*w+100],0);
+        assertEquals(0,m[175*w+100],0);
+        assertEquals(0,m[300*w+100],0);
+        assertEquals(1,m[300*w+78],0);
+        assertEquals(0,m[356*w+78],0);
+        assertEquals(0,m[365*w+78],0);
+    }
+    @Test public void modelGetsOriginalColorsAndBinaryEditMaskAndReviewRejectsChestLeak(){
+        int w=200,h=400;int[] l=new int[w*h],px=new int[w*h];
+        java.util.Arrays.fill(px,0xffa77e63);
+        for(int y=30;y<65;y++)for(int x=80;x<120;x++)l[y*w+x]=1;
+        for(int y=74;y<210;y++)for(int x=65;x<135;x++)l[y*w+x]=16;
+        for(int y=210;y<350;y++)for(int x=65;x<135;x++)l[y*w+x]=6;
+        float[][] joints=new float[33][3],p=upperPose();
+        for(int i=0;i<18;i++)if(FashnPhotoPrepare.DW[i]>=0&&p[i]!=null)joints[FashnPhotoPrepare.DW[i]]=new float[]{p[i][0]/w,p[i][1]/h,1};
+        int[] product=new int[80*100];for(int y=10;y<90;y++)for(int x=10;x<70;x++)product[y*80+x]=0xff202020;
+        var source=new MirrorTryOn.Image(w,h,px);var g=new MirrorTryOn.Image(80,100,product);
+        var prep=FashnPhotoPrepare.prepare(source,g,l,joints,1);
+        assertArrayEquals(prep.input().original(),prep.input().condition(),0f);
+        for(float m:prep.input().editMask())assertTrue(m==0||m==1);
+        int[] next=l.clone(),candidate=px.clone();
+        for(int y=74;y<210;y++)for(int x=65;x<135;x++){next[y*w+x]=3;candidate[y*w+x]=0xff202020;}
+        // Good dark central panel passes, despite original source being skin.
+        var out=new MirrorTryOn.Image(w,h,candidate);
+        FashnPhotoPrepare.review(source,out,prep,next);
+        for(int y=108;y<140;y++)for(int x=65;x<135;x++)candidate[y*w+x]=0xffc69065;
+        try{FashnPhotoPrepare.review(source,new MirrorTryOn.Image(w,h,candidate),prep,next);fail("Chest leakage accepted");}catch(IllegalArgumentException expected){}
+    }
 }

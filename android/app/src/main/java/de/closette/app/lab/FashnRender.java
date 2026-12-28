@@ -19,7 +19,9 @@ final class FashnRender {
     record Result(MirrorTryOn.Image image,boolean cached,long peakPssKb,String diagnostics){}
     FashnRender(Context c,File parserDir)throws Exception{
         context=c.getApplicationContext();FashnOrtBackend.requireOffline(context);
-        store=new FashnPackStore(context);parserStore=new VerifiedModelStore(parserDir);disk=new FashnDiskCache(new File(context.getNoBackupFilesDir(),"closette-tryon-results-v1"));
+        store=new FashnPackStore(context);parserStore=new VerifiedModelStore(parserDir);
+        new FashnDiskCache(new File(context.getNoBackupFilesDir(),"closette-tryon-results-v1")).clear();
+        disk=new FashnDiskCache(new File(context.getNoBackupFilesDir(),"closette-tryon-results-v2"));
     }
     boolean ready(){return store.present()&&parserStore.present(VerifiedModelStore.Model.FASHN_PARSER);}
     private static void cancel(BooleanSupplier stopped)throws Exception{if(stopped.getAsBoolean()||Thread.currentThread().isInterrupted())throw new InterruptedException("Abgebrochen");}
@@ -34,7 +36,7 @@ final class FashnRender {
         if(!ready()||parts.length<1||parts.length>2||!view.equals("front")&&!view.equals("back"))throw new IllegalArgumentException("KI-Modelle oder Fotos fehlen");
         if(parts.length==2&&(parts[0].kind()!=2||parts[1].kind()==2))throw new IllegalArgumentException("Kleidungsreihenfolge ungültig");
         float[][] pose=parsePose(poseJson);
-        StringBuilder key=new StringBuilder("fashn-v1:").append(profile.name()).append(':').append(PreviewCache.fingerprint(original)).append(':').append(view).append(':').append(poseJson);
+        StringBuilder key=new StringBuilder("fashn-v2:").append(profile.name()).append(':').append(PreviewCache.fingerprint(original)).append(':').append(view).append(':').append(poseJson);
         String pantsKey=null;
         for(int i=0;i<parts.length;i++){
             Part part=parts[i];key.append(':').append(part.kind()).append(':').append(PreviewCache.fingerprint(part.photo()));
@@ -73,7 +75,7 @@ final class FashnRender {
             current=FashnPhotoPrepare.review(current,candidate,input,revised);
             // Use registered original label values where the review restored
             // pixels; the generated parser otherwise describes the new volume.
-            for(int j=0;j<revised.length;j++)if(input.mask()[j]==0||FashnPhotoPrepare.fixed(labels[j],part.kind()))revised[j]=labels[j];
+            for(int j=0;j<revised.length;j++)if(input.mask()[j]==0)revised[j]=labels[j];
             labels=revised;
             if(i==0&&pantsKey!=null){cancel(stopped);prefix.put(pantsKey,current,labels,originalLabels);}
         }
