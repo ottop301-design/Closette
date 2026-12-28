@@ -49,11 +49,11 @@ public final class SamplerSmoke {
         FakeBackend warm=new FakeBackend();FashnSamplingCore refined=new FashnSamplingCore(warm,Profile.REFINE);int[] wp={0};
         float[] wr=refined.renderWithNoise(seeded,new float[3*PIXELS],()->false,i->{require(i==wp[0]+1,"refine progress");wp[0]=i;});
         require(warm.maximum==1&&warm.active==0&&warm.opened==warm.completed,"refine session budget");
-        require(wp[0]==3&&warm.opened==91&&warm.runs==91,"three real passes, no unconditional run");
-        for(int i=0;i<wr.length;i++)require(wr[i]==(mask[i%PIXELS]==0?.37f:-.3f),"refine seed and mask projection");
+        require(wp[0]==2&&warm.opened==61&&warm.runs==61,"two real passes, no unconditional run");
+        for(int i=0;i<wr.length;i++)require(wr[i]==(mask[i%PIXELS]==0?.37f:-.325f),"refine seed and mask projection");
         int before=b.opened;
         try{core.renderWithNoise(in,new float[3*PIXELS],()->true,i->{});throw new AssertionError("not cancelled");}
         catch(InterruptedException expected){require(b.opened==before,"no session opened on cancellation");}
-        System.out.println("PASS: 10/6/3 sampling steps, one active fake session, exact non-edit pixels, cancellation");
+        System.out.println("PASS: 10/6/2 sampling steps, one active fake session, exact non-edit pixels, cancellation");
     }
 }

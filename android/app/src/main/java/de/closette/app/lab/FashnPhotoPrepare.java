@@ -159,6 +159,7 @@ final class FashnPhotoPrepare {
             // Resolve ownership of the waist using the actual mapped garment,
             // not an arbitrary horizontal hip cutoff. Keep limbs immutable.
             resolveRegisteredWaist(original,prior,labels,mask,pose,kind);
+            if(kind!=2)resolveRegisteredCollar(original,prior,labels,mask,pose);
             if(kind==2)extendLowerPrior(original,prior,labels,mask,pose);
             validatePrior(original,prior,mask,pose,kind);
         }
@@ -231,6 +232,20 @@ final class FashnPhotoPrepare {
         if(solid<250||clipped>solid*.22)throw new IllegalArgumentException("Stoffform reicht über sichere Körperkonturen hinaus");
         for(int r=lower?1:0;r<=(lower?2:0);r++)
             if(count[r]<40||covered[r]<count[r]*.83)throw new IllegalArgumentException("Stoffform deckt die Kleidungsregion nicht sicher ab");
+    }
+    /** A correct product neckline can lie above the shoulder-to-hip
+     * envelope. Let opaque registered fabric own that narrow shoulder band;
+     * never include face/hair/neck beyond the mapped cloth opening. */
+    static void resolveRegisteredCollar(MirrorTryOn.Image original,MirrorTryOn.Image prior,int[] labels,float[] mask,float[][] p){
+        int w=original.w,h=original.h;
+        float sw=dist(p[2],p[5]),sy=(p[2][1]+p[5][1])*.5f,cx=(p[2][0]+p[5][0])*.5f;
+        int left=Math.max(0,(int)(cx-sw*.68f)),right=Math.min(w,(int)(cx+sw*.68f)+1);
+        for(int y=Math.max(0,(int)(sy-sw*.38f));y<Math.min(h,sy+sw*.13f);y++)for(int x=left;x<right;x++){
+            int i=y*w+x,l=labels[i];if(identity(l)||l!=16&&l!=0&&l!=3)continue;
+            int a=registeredPixel(prior,w,h,x,y)>>>24;
+            if(a>=180)mask[i]=1;
+            else if(a>48)mask[i]=Math.max(mask[i],a/180f);
+        }
     }
     static boolean seamPixel(int x,int y,float[][] p,int kind){
         float sw=kind==2?dist(p[8],p[11])*1.5f:dist(p[2],p[5]);

@@ -161,4 +161,18 @@ public class FashnPhotoPrepareTest {
         assertEquals(0,m[175*w+101],0);
         assertEquals(0,m[150*w+100],0);
     }
+
+    @Test public void registeredCollarOwnsShoulderFabricButNotNeckOpeningOrIdentity(){
+        int w=200,h=400,n=w*h;int[] l=new int[n],px=new int[n],prior=new int[n];float[] m=new float[n];
+        for(int y=64;y<95;y++)for(int x=70;x<130;x++)l[y*w+x]=16;
+        for(int y=68;y<94;y++)for(int x=70;x<90;x++)prior[y*w+x]=0xff333333;
+        for(int y=68;y<94;y++)for(int x=110;x<130;x++)prior[y*w+x]=0xff333333;
+        l[70*w+75]=1;
+        FashnPhotoPrepare.resolveRegisteredCollar(new MirrorTryOn.Image(w,h,px),new MirrorTryOn.Image(w,h,prior),l,m,upperPose());
+        assertEquals(1,m[72*w+82],0);
+        assertEquals(1,m[72*w+118],0);
+        assertEquals(0,m[72*w+100],0); // transparent neckline
+        assertEquals(0,m[70*w+75],0); // face identity
+        assertEquals(0,m[55*w+82],0); // above bounded shoulder band
+    }
 }

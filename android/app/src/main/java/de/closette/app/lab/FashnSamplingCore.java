@@ -23,7 +23,7 @@ public final class FashnSamplingCore {
     /** Native resolution, identical original weights and mask projection in both modes.
      * Mobile is a deliberately different, opt-in sampling schedule, not an HD-equivalent claim. */
     public enum Profile {
-        HD(10,5,0f), MOBILE(6,3,0f), REFINE(3,0,.60f);
+        HD(10,5,0f), MOBILE(6,3,0f), REFINE(2,0,.65f);
         final int steps,guided;final float start;
         Profile(int steps,int guided,float start){this.steps=steps;this.guided=guided;this.start=start;}
         float time(int step){if(step<0||step>steps)throw new IllegalArgumentException("Invalid step");return start==0?schedule(step,steps):start+(1-start)*step/steps;}

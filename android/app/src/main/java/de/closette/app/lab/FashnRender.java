@@ -38,7 +38,7 @@ final class FashnRender {
         if(!ready()||parts.length<1||parts.length>2||!view.equals("front")&&!view.equals("back"))throw new IllegalArgumentException("KI-Modelle oder Fotos fehlen");
         if(parts.length==2&&(parts[0].kind()!=2||parts[1].kind()==2))throw new IllegalArgumentException("Kleidungsreihenfolge ungültig");
         float[][] pose=parsePose(poseJson);
-        StringBuilder key=new StringBuilder("fashn-v4:").append(profile.name()).append(':').append(PreviewCache.fingerprint(original)).append(':').append(view).append(':').append(poseJson);
+        StringBuilder key=new StringBuilder("fashn-v5:").append(profile.name()).append(':').append(PreviewCache.fingerprint(original)).append(':').append(view).append(':').append(poseJson);
         String pantsKey=null;
         for(int i=0;i<parts.length;i++){
             Part part=parts[i];key.append(':').append(part.kind()).append(':').append(PreviewCache.fingerprint(part.photo()));
@@ -75,7 +75,11 @@ final class FashnRender {
             progress.update("Bild wird auf Passform und Konturen geprüft",0,0);
             cancel(stopped);MirrorTryOn.Image candidate=FashnPhotoPrepare.restore(current,input,output);
             backend.memoryGuard();int[] revised=parse(parser,candidate);
-            current=FashnPhotoPrepare.review(current,candidate,input,revised);
+            MirrorTryOn.Image accepted=FashnPhotoPrepare.review(current,candidate,input,revised);
+            // Recover only small in-fabric detail from the registered garment.
+            // Geometry, occlusions and lighting remain the generative output.
+            MirrorTryOn.Image detailed=FashnFabricDetail.finish(accepted,input,revised);
+            current=detailed==accepted?accepted:FashnPhotoPrepare.review(current,detailed,input,revised);
             // Use registered original label values where the review restored
             // pixels; the generated parser otherwise describes the new volume.
             for(int j=0;j<revised.length;j++)if(input.mask()[j]==0)revised[j]=labels[j];
