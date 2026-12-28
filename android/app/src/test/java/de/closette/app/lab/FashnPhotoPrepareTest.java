@@ -80,4 +80,25 @@ public class FashnPhotoPrepareTest {
         for(int y=108;y<140;y++)for(int x=65;x<135;x++)candidate[y*w+x]=0xffc69065;
         try{FashnPhotoPrepare.review(source,new MirrorTryOn.Image(w,h,candidate),prep,next);fail("Chest leakage accepted");}catch(IllegalArgumentException expected){}
     }
+
+    @Test public void registeredPriorIsOnlyInitialStateAndMustCoverChest(){
+        int w=200,h=400;int[] l=new int[w*h],px=new int[w*h],seed=new int[w*h];
+        java.util.Arrays.fill(px,0xffbb9574);
+        for(int y=30;y<65;y++)for(int x=80;x<120;x++)l[y*w+x]=1;
+        for(int y=74;y<210;y++)for(int x=65;x<135;x++){l[y*w+x]=16;seed[y*w+x]=0xff202020;}
+        for(int y=210;y<350;y++)for(int x=65;x<135;x++)l[y*w+x]=6;
+        float[][] joints=new float[33][3],p=upperPose();
+        for(int i=0;i<18;i++)if(FashnPhotoPrepare.DW[i]>=0&&p[i]!=null)joints[FashnPhotoPrepare.DW[i]]=new float[]{p[i][0]/w,p[i][1]/h,1};
+        int[] product=new int[80*100];for(int y=10;y<90;y++)for(int x=10;x<70;x++)product[y*80+x]=0xff202020;
+        var source=new MirrorTryOn.Image(w,h,px);var g=new MirrorTryOn.Image(80,100,product);
+        var prep=FashnPhotoPrepare.prepare(source,g,l,joints,1,new MirrorTryOn.Image(w,h,seed));
+        assertArrayEquals(prep.input().original(),prep.input().condition(),0f);
+        assertNotNull(prep.input().registeredSeed());
+        boolean changed=false;for(int k=0;k<prep.input().registeredSeed().length;k++){
+            if(prep.input().editMask()[k%FashnSamplingCore.PIXELS]==0)assertEquals(prep.input().original()[k],prep.input().registeredSeed()[k],0);
+            else changed|=prep.input().original()[k]!=prep.input().registeredSeed()[k];
+        }assertTrue(changed);
+        int[] bad=seed.clone();for(int y=100;y<170;y++)for(int x=65;x<135;x++)bad[y*w+x]=0;
+        try{FashnPhotoPrepare.prepare(source,g,l,joints,1,new MirrorTryOn.Image(w,h,bad));fail("Incomplete prior accepted");}catch(IllegalArgumentException expected){}
+    }
 }

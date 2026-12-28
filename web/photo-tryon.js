@@ -1329,8 +1329,8 @@ async function studioNeural(source,key,generated){
  return {canvas,boxes:{},studio:true,scale,scaleX,scaleY};
 }
 // Generative FASHN takes the untouched body photo and real garment photos.
-async function fashnInput(source,key,items,current){
- const b=await analyze(source,key);
+async function fashnInput(source,key,items,current,refine=false,reference=null){
+ const b=refine?await detailedBody(source,key,reference):await analyze(source,key);
  if(!current())return null;
  if(!b.pose||b.quality<.64||!["pose","crop","mirror"].includes(b.method))throw Error("Körperpunkte nicht zuverlässig erkannt. Bitte ein neues gerade aufgenommenes Foto wählen.");
  const pose=b.pose.map(q=>{const x=q[0]/b.w,y=q[1]/b.h,v=q[2];return [x,y,v].every(Number.isFinite)&&x>=0&&x<=1&&y>=0&&y<=1?[x,y,clamp(v,0,1)]:[0,0,0]});
@@ -1338,10 +1338,21 @@ async function fashnInput(source,key,items,current){
  for(const item of ClosetteFashnStudio.order(items)){
   const rec=key==="front"?item:item.garmentViews?.[key];
   if(!rec)throw Error("Für die KI-Rückansicht fehlt das echte Rückseitenfoto von "+item.name+".");
-  const source=await resolveSource(rec,item);if(!current())return null;
-  if(!source?.im||source.kind==="aligned")throw Error("Bitte "+item.name+" erneut freistellen.");
-  const im=source.im,scale=Math.min(1,1200/Math.max(im.w,im.h)),c=make(im.w*scale,im.h*scale);c.getContext("2d").drawImage(im.c,0,0,c.width,c.height);
-  parts.push({photo:c.toDataURL("image/png"),kind:ClosetteFashnStudio.kind(item)});
+  const clothSource=await resolveSource(rec,item);if(!current())return null;
+  if(!clothSource?.im||clothSource.kind==="aligned")throw Error("Bitte "+item.name+" erneut freistellen.");
+  const im=clothSource.im,scale=Math.min(1,1200/Math.max(im.w,im.h)),c=make(im.w*scale,im.h*scale);c.getContext("2d").drawImage(im.c,0,0,c.width,c.height);
+  const part={photo:c.toDataURL("image/png"),kind:ClosetteFashnStudio.kind(item)};
+  if(refine){
+   // A registered transparent fabric layer is used ONLY to initialise the
+   // diffusion state. It is never shown as the final result or conditioning.
+   const fit=await render(source,key,[item],{},reference,{isCurrent:current});
+   if(!current())return null;
+   if(fit.untracked||fit.cancelled||!fit.boxes[item.id]||fit.canvas.width!==b.w||fit.canvas.height!==b.h)throw Error("Stoffform für "+item.name+" nicht sicher erkannt. Bitte KI HD versuchen.");
+   const scale=Math.min(1,1200/Math.max(b.w,b.h)),seed=make(b.w*scale,b.h*scale);
+   seed.getContext("2d").drawImage(fit.canvas,0,0,seed.width,seed.height);
+   part.prior=seed.toDataURL("image/png");
+  }
+  parts.push(part);
  }
  return {base:source,source,view:key,items,parts,pose};
 }

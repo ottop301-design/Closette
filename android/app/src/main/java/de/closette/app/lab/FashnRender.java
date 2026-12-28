@@ -6,7 +6,8 @@ import java.util.function.BooleanSupplier;
 import org.json.JSONArray;
 
 /** Actual offline FASHN execution. Re-parse after each piece; parser model is
- * released before the generator. No MIRROR or 2D overlay is ever used. */
+ * released before the generator. Registered garment data is only the initial
+ * state of refinement; no 2D image can be published as a neural result. */
 final class FashnRender {
     final Context context;final FashnPackStore store;final VerifiedModelStore parserStore;
     final PreviewCache cache=new PreviewCache();
@@ -15,13 +16,14 @@ final class FashnRender {
     void clearCache(){cache.clear();prefix.clear();}
     void clearStoredCache(){clearCache();disk.clear();}
     interface Progress{void update(String msg,int done,int total);}
-    record Part(MirrorTryOn.Image photo,int kind){}
+    record Part(MirrorTryOn.Image photo,int kind,MirrorTryOn.Image prior){Part(MirrorTryOn.Image photo,int kind){this(photo,kind,null);}}
     record Result(MirrorTryOn.Image image,boolean cached,long peakPssKb,String diagnostics){}
     FashnRender(Context c,File parserDir)throws Exception{
         context=c.getApplicationContext();FashnOrtBackend.requireOffline(context);
         store=new FashnPackStore(context);parserStore=new VerifiedModelStore(parserDir);
         new FashnDiskCache(new File(context.getNoBackupFilesDir(),"closette-tryon-results-v1")).clear();
-        disk=new FashnDiskCache(new File(context.getNoBackupFilesDir(),"closette-tryon-results-v2"));
+        new FashnDiskCache(new File(context.getNoBackupFilesDir(),"closette-tryon-results-v2")).clear();
+        disk=new FashnDiskCache(new File(context.getNoBackupFilesDir(),"closette-tryon-results-v3"));
     }
     boolean ready(){return store.present()&&parserStore.present(VerifiedModelStore.Model.FASHN_PARSER);}
     private static void cancel(BooleanSupplier stopped)throws Exception{if(stopped.getAsBoolean()||Thread.currentThread().isInterrupted())throw new InterruptedException("Abgebrochen");}
@@ -36,10 +38,11 @@ final class FashnRender {
         if(!ready()||parts.length<1||parts.length>2||!view.equals("front")&&!view.equals("back"))throw new IllegalArgumentException("KI-Modelle oder Fotos fehlen");
         if(parts.length==2&&(parts[0].kind()!=2||parts[1].kind()==2))throw new IllegalArgumentException("Kleidungsreihenfolge ungültig");
         float[][] pose=parsePose(poseJson);
-        StringBuilder key=new StringBuilder("fashn-v2:").append(profile.name()).append(':').append(PreviewCache.fingerprint(original)).append(':').append(view).append(':').append(poseJson);
+        StringBuilder key=new StringBuilder("fashn-v3:").append(profile.name()).append(':').append(PreviewCache.fingerprint(original)).append(':').append(view).append(':').append(poseJson);
         String pantsKey=null;
         for(int i=0;i<parts.length;i++){
             Part part=parts[i];key.append(':').append(part.kind()).append(':').append(PreviewCache.fingerprint(part.photo()));
+            if(profile==FashnSamplingCore.Profile.REFINE){if(part.prior()==null)throw new IllegalArgumentException("Stoffform fehlt");key.append(':').append(PreviewCache.fingerprint(part.prior()));}
             if(i==0&&part.kind()==2)pantsKey=key.toString();
         }
         MirrorTryOn.Image stored=cache.get(key.toString());if(stored==null)stored=disk.get(key.toString());
@@ -62,10 +65,10 @@ final class FashnRender {
         for(int i=first;i<parts.length;i++){
             cancel(stopped);final int index=i;
             Part part=parts[i];progress.update("Bereite Kleidungsstück "+(i+1)+"/"+parts.length+" vor",0,0);
-            FashnPhotoPrepare.Prepared input=FashnPhotoPrepare.prepare(current,part.photo(),labels,pose,part.kind());
+            FashnPhotoPrepare.Prepared input=FashnPhotoPrepare.prepare(current,part.photo(),labels,pose,part.kind(),profile==FashnSamplingCore.Profile.REFINE?part.prior():null);
             FashnSamplingCore core=new FashnSamplingCore(backend,profile);
             int units=profile.workUnits(),total=parts.length*units;
-            String stage="KI berechnet Kleidungsstück "+(index+1)+"/"+parts.length;
+            String stage=(profile==FashnSamplingCore.Profile.REFINE?"KI verfeinert Kleidungsstück ":"KI berechnet Kleidungsstück ")+(index+1)+"/"+parts.length;
             progress.update(stage+" · Schritt 1/"+profile.steps,index*units,total);
             float[] output=core.renderDetailed(input.input(),42,stopped,(step,done)->
                 progress.update(stage+" · Schritt "+step+"/"+profile.steps,index*units+done,total));

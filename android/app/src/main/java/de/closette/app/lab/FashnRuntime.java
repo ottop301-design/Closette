@@ -26,7 +26,7 @@ public final class FashnRuntime {
     private final Handler main=new Handler(Looper.getMainLooper());
     private volatile Ui ui;
     private final java.util.concurrent.atomic.AtomicReference<Snapshot> last=new java.util.concurrent.atomic.AtomicReference<>();
-    private record Request(String token,String base,String garment,int kind,String second,int kind2,String pose,String view,FashnSamplingCore.Profile profile){}
+    private record Request(String token,String base,String garment,int kind,String second,int kind2,String pose,String view,FashnSamplingCore.Profile profile,String prior,String prior2){}
     private Request pending;
     private FashnRuntime(Context c)throws IOException{
         app=c;
@@ -56,12 +56,15 @@ public final class FashnRuntime {
     /** Called on Activity resume as well as from foreground work. */
     public void replay(){main.post(()->deliver(last.get()));}
     public synchronized boolean submit(String token,String base,String garment,int kind,String second,int kind2,String pose,String view,FashnSamplingCore.Profile profile){
-        if(!worker.canSubmitFashn(token,base,garment,kind,second,kind2,pose,view,profile))return false;
+        return submit(token,base,garment,kind,second,kind2,pose,view,profile,null,null);
+    }
+    public synchronized boolean submit(String token,String base,String garment,int kind,String second,int kind2,String pose,String view,FashnSamplingCore.Profile profile,String prior,String prior2){
+        if(!worker.canSubmitFashn(token,base,garment,kind,second,kind2,pose,view,profile,prior,prior2))return false;
         // User initiated while Activity visible. Never start automatically from a
         // background receiver. The Intent carries no personal data. Work is only
         // submitted after the service has successfully entered the foreground.
         last.set(new Snapshot(token,"Lokale KI wird gestartet",0,0,false,null,false,0,SystemClock.elapsedRealtime()));
-        pending=new Request(token,base,garment,kind,second,kind2,pose,view,profile);
+        pending=new Request(token,base,garment,kind,second,kind2,pose,view,profile,prior,prior2);
         try{app.startForegroundService(new Intent(app,FashnForegroundService.class));}
         catch(RuntimeException e){pending=null;last.set(null);worker.cancel(false);return false;}
         return true;
@@ -69,7 +72,7 @@ public final class FashnRuntime {
     synchronized void launchPending(){
         Request r=pending;pending=null;
         Snapshot s=last.get();if(r==null||s==null||!r.token().equals(s.token())||s.terminal())return;
-        if(!worker.submitFashn(r.token(),r.base(),r.garment(),r.kind(),r.second(),r.kind2(),r.pose(),r.view(),r.profile()))
+        if(!worker.submitFashn(r.token(),r.base(),r.garment(),r.kind(),r.second(),r.kind2(),r.pose(),r.view(),r.profile(),r.prior(),r.prior2()))
             publish(new Snapshot(r.token(),"KI-Anprobe konnte nicht gestartet werden.",0,0,true,null,false,0,SystemClock.elapsedRealtime()));
     }
     public synchronized void purgeStoredFashn(){pending=null;last.set(null);worker.purgeStoredFashn();}

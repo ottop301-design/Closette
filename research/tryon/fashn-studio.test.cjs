@@ -57,3 +57,13 @@ test('mobile invokes real native model profile; never silently falls back to HD 
  const old=api.create({fashnReady:()=>true,renderFashn(){throw Error("must not use HD")},cancelTryOn(){}},()=>{},{setTimer:()=>1,clearTimer(){}});
  assert(!old.begin(job));
 });
+
+test('refinement sends registered transparent layers separately from original and product photos',()=>{
+ const events=[],calls=[];
+ const bridge={fashnReady:()=>true,renderFashn(){throw Error("legacy")},renderFashnProfile(){throw Error("no cold fallback")},renderFashnRefined(...a){calls.push(a);return true},cancelTryOn(){}};
+ const co=api.create(bridge,e=>events.push(e),{setTimer:()=>1,clearTimer(){}});
+ const seed='data:image/png;base64,BBBB';
+ const job={view:'front',items:[top,pants],base:pic,parts:[{kind:2,photo:pic,prior:seed},{kind:1,photo:pic,prior:seed}],pose:Array.from({length:33},()=>[.5,.5,1]),profile:"refine"};
+ assert(co.begin(job));assert.equal(calls[0][1],pic);assert.equal(calls[0][2],pic);assert.equal(calls[0][8],seed);assert.equal(calls[0][9],seed);
+ assert(!co.begin({...job,parts:[job.parts[0],{kind:1,photo:pic}]}));assert.equal(calls.length,1);assert.equal(events.at(-1).status,'error');
+});

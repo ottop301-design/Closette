@@ -28,29 +28,33 @@ public final class StudioTryOn implements AutoCloseable {
     public interface Listener {void result(String token,String message,String image,boolean cached,long elapsed);}
     public interface ProgressListener {void progress(String token,String message,int done,int total);}
     private static final class Job {
-        volatile String token;final String person,garment;final long epoch;String pose,view,second;
+        volatile String token;final String person,garment;final long epoch;String pose,view,second,prior,prior2;
         FashnSamplingCore.Profile profile=FashnSamplingCore.Profile.HD;
         int kind,kind2,done,total;String message="Lokale KI wird gestartet";
         Job(String t,String p,String g,long e){token=t;person=p;garment=g;epoch=e;}
-        boolean same(String p,String g,int k,String s,int k2,String po,String v,FashnSamplingCore.Profile pf){
+        boolean same(String p,String g,int k,String s,int k2,String po,String v,FashnSamplingCore.Profile pf,String pr,String pr2){
             return pose!=null&&kind==k&&kind2==k2&&person.equals(p)&&garment.equals(g)
-                &&java.util.Objects.equals(second,s)&&pose.equals(po)&&view.equals(v)&&profile==pf;
+                &&java.util.Objects.equals(second,s)&&pose.equals(po)&&view.equals(v)&&profile==pf&&java.util.Objects.equals(prior,pr)&&java.util.Objects.equals(prior2,pr2);
         }
     }
     public StudioTryOn(Context context,File modelDir,Listener listener,ProgressListener progress)throws IOException {store=new VerifiedModelStore(modelDir);this.listener=listener;progressListener=progress;try{fashn=new FashnRender(context,modelDir);}catch(Exception e){android.util.Log.w("ClosetteAI","Offline FASHN initialization unavailable",e);}}
     public boolean fashnReady(){return fashn!=null&&fashn.ready();}
-    public synchronized boolean canSubmitFashn(String token,String base,String garment,int kind,String second,int kind2,String pose,String view,FashnSamplingCore.Profile profile){
+    public synchronized boolean canSubmitFashn(String token,String base,String garment,int kind,String second,int kind2,String pose,String view,FashnSamplingCore.Profile profile,String prior,String prior2){
         if(profile==null||closed||!fashnReady()||token==null||!token.matches("[0-9a-zA-Z_-]{1,80}")||!data(base)||!data(garment)||kind<1||kind>3||pose==null||pose.length()>8192||!("front".equals(view)||"back".equals(view)))return false;
-        return second==null||second.isEmpty()||data(second)&&kind==2&&(kind2==1||kind2==3);
+        boolean two=second!=null&&!second.isEmpty();
+        if(profile==FashnSamplingCore.Profile.REFINE){
+            if(!data(prior)||!prior.startsWith("data:image/png;base64,")||two&&(!data(prior2)||!prior2.startsWith("data:image/png;base64,")))return false;
+        }else if(prior!=null||prior2!=null)return false;
+        return !two||data(second)&&kind==2&&(kind2==1||kind2==3);
     }
-    public synchronized boolean submitFashn(String token,String base,String garment,int kind,String second,int kind2,String pose,String view,FashnSamplingCore.Profile profile){
-        if(!canSubmitFashn(token,base,garment,kind,second,kind2,pose,view,profile))return false;
+    public synchronized boolean submitFashn(String token,String base,String garment,int kind,String second,int kind2,String pose,String view,FashnSamplingCore.Profile profile,String prior,String prior2){
+        if(!canSubmitFashn(token,base,garment,kind,second,kind2,pose,view,profile,prior,prior2))return false;
         // A recreated UI can reattach to exactly the same active request, without
         // restarting the model. No fuzzy matching or reliance on clothing IDs.
-        for(Job old:new Job[]{pending,activeJob})if(old!=null&&old.epoch==epoch&&old.same(base,garment,kind,second,kind2,pose,view,profile)){
+        for(Job old:new Job[]{pending,activeJob})if(old!=null&&old.epoch==epoch&&old.same(base,garment,kind,second,kind2,pose,view,profile,prior,prior2)){
             old.token=token;progressListener.progress(token,old.message,old.done,old.total);return true;
         }
-        Job j=new Job(token,base,garment,++epoch);j.pose=pose;j.kind=kind;j.second=second;j.kind2=kind2;j.view=view;j.profile=profile;pending=j;schedule();return true;
+        Job j=new Job(token,base,garment,++epoch);j.pose=pose;j.kind=kind;j.second=second;j.kind2=kind2;j.view=view;j.profile=profile;j.prior=prior;j.prior2=prior2;pending=j;schedule();return true;
     }
     public synchronized boolean fashnBusy(){return pending!=null&&pending.pose!=null||activeJob!=null&&activeJob.pose!=null;}
     private synchronized void report(Job j,String message,int done,int total){
@@ -76,8 +80,8 @@ public final class StudioTryOn implements AutoCloseable {
                 if(j.pose!=null){
                     release(); // never keep MIRROR/parser sessions resident during FASHN
                     MirrorTryOn.Image base=decode(j.person),cloth=decode(j.garment);
-                    FashnRender.Part first=new FashnRender.Part(cloth,j.kind);
-                    FashnRender.Part[] parts=j.second==null||j.second.isEmpty()?new FashnRender.Part[]{first}:new FashnRender.Part[]{first,new FashnRender.Part(decode(j.second),j.kind2)};
+                    FashnRender.Part first=new FashnRender.Part(cloth,j.kind,j.prior==null?null:decode(j.prior));
+                    FashnRender.Part[] parts=j.second==null||j.second.isEmpty()?new FashnRender.Part[]{first}:new FashnRender.Part[]{first,new FashnRender.Part(decode(j.second),j.kind2,j.prior2==null?null:decode(j.prior2))};
                     FashnRender.Result r=fashn.render(base,parts,j.view,j.pose,j.profile,()->stopped(j),(message,done,total)->report(j,message,done,total));
                     cached=r.cached();result=encodePng(r.image());msg="FASHN v1.5 · "+j.profile.name()+" · "+(r.peakPssKb()/1024)+" MiB PSS gemessen · "+r.diagnostics();
                 }else{

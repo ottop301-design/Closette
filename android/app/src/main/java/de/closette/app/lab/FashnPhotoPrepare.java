@@ -146,8 +146,15 @@ final class FashnPhotoPrepare {
         }return a;
     }
     static Prepared prepare(MirrorTryOn.Image original,MirrorTryOn.Image garment,int[] labels,float[][] mp,int kind){
+        return prepare(original,garment,labels,mp,kind,null);
+    }
+    static Prepared prepare(MirrorTryOn.Image original,MirrorTryOn.Image garment,int[] labels,float[][] mp,int kind,MirrorTryOn.Image prior){
         int w=original.w,h=original.h;if(kind<1||kind>3)throw new IllegalArgumentException("Nicht unterstützte Kleidung");
         float[][] pose=points(mp,w,h,kind==2);float[] mask=mask(w,h,labels,pose,kind);Frame f=focus(w,h,labels,pose,kind);
+        // The registered garment is a local initial state, never the displayed
+        // result or the model conditioning. Validate that sufficiently much
+        // of the chest/legs is covered before any expensive model work.
+        if(prior!=null)validatePrior(original,prior,mask,pose,kind);
         int transparent=0;for(int px:garment.pixels)if((px>>>24)<64)transparent++;if(transparent<garment.pixels.length/100)throw new IllegalArgumentException("Bitte ein freigestelltes Kleidungsfoto verwenden");
         // FASHN's released segmentation-free conditioning is the original
         // photograph. Do not recolor the person or paint a gray torso.
@@ -159,19 +166,25 @@ final class FashnPhotoPrepare {
         }
         int p90=0,count=0;while(p90<255&&(count+=lightHist[p90])<n*.90)p90++;
         float[] b=new float[3*PIXELS],cond=new float[3*PIXELS],m=new float[PIXELS],g=new float[3*PIXELS],ga=new float[PIXELS];
+        float[] seed=prior==null?null:new float[3*PIXELS];
         int pad=Math.max(2,Math.round(Math.max(gr-gl+1,gb-gt+1)*.06f));
         // Tight framing preserves product detail even in older wardrobe
         // photos with large transparent borders. White product backdrop.
         Frame gf=fit(gl-pad,gt-pad,gr-gl+1+2*pad,gb-gt+1+2*pad);
         for(int y=0;y<H;y++)for(int x=0;x<W;x++){
             int i=y*W+x;
-            if(!in(f,x,y)){rgb(b,i,0xff000000);rgb(cond,i,0xff000000);}
+            if(!in(f,x,y)){rgb(b,i,0xff000000);rgb(cond,i,0xff000000);if(seed!=null)rgb(seed,i,0xff000000);}
             else{
                 int sx=srcX(f,x),sy=srcY(f,y),j=sy*w+sx,raw=MirrorTryOn.sample(original.pixels,w,h,f.left()+(x-f.dx()+.5)*f.width()/f.dw()-.5,f.top()+(y-f.dy()+.5)*f.height()/f.dh()-.5);
                 // The solver must not reintroduce original skin or clothes on
                 // every step at feathered boundaries. Feather only at restore.
                 m[i]=mask[j]>.02f?1f:0f;
                 rgb(b,i,raw);rgb(cond,i,raw);
+                if(seed!=null){
+                    double ox=f.left()+(x-f.dx()+.5)*f.width()/f.dw()-.5,oy=f.top()+(y-f.dy()+.5)*f.height()/f.dh()-.5;
+                    int c=registeredPixel(prior,w,h,ox,oy);
+                    rgb(seed,i,m[i]==0?raw:MirrorTryOn.blend(raw,c,(c>>>24)/255f));
+                }
             }
             if(in(gf,x,y)){
                 double sx=gf.left()+(x-gf.dx()+.5)*gf.width()/gf.dw()-.5,sy=gf.top()+(y-gf.dy()+.5)*gf.height()/gf.dh()-.5;
@@ -179,7 +192,32 @@ final class FashnPhotoPrepare {
                 ga[i]=(px>>>24)/255f;rgb(g,i,alphaOnWhite(px));
             }else rgb(g,i,0xff000000);
         }
-        return new Prepared(new Input(b,cond,poseRaster(pose,f),g,ga,m,kind==2?2:1),f,mask,labels,kind,pose,p90<105?p90+75:255);
+        return new Prepared(new Input(b,cond,poseRaster(pose,f),g,ga,m,kind==2?2:1,seed),f,mask,labels,kind,pose,p90<105?p90+75:255);
+    }
+    static int registeredPixel(MirrorTryOn.Image prior,int w,int h,double x,double y){
+        return MirrorTryOn.sample(prior.pixels,prior.w,prior.h,(x+.5)*prior.w/w-.5,(y+.5)*prior.h/h-.5);
+    }
+    static void validatePrior(MirrorTryOn.Image original,MirrorTryOn.Image prior,float[] mask,float[][] p,int kind){
+        int w=original.w,h=original.h;
+        if(Math.abs((double)prior.w*h/(prior.h*(double)w)-1)>.012)throw new IllegalArgumentException("Stoffform nicht zum Körperfoto registriert");
+        boolean lower=kind==2;
+        float sw=lower?dist(p[8],p[11])*1.5f:dist(p[2],p[5]);
+        float waist=(p[8][1]+p[11][1])*.5f,shoulder=lower?0:(p[2][1]+p[5][1])*.5f,center=lower?0:(p[2][0]+p[5][0])*.5f;
+        int solid=0,clipped=0;int[] count=new int[3],covered=new int[3];
+        // Subsample by 2: fast registration gate, not a substitute for the
+        // generated image's later semantic/colour checks.
+        for(int y=0;y<h;y+=2)for(int x=0;x<w;x+=2){
+            int alpha=registeredPixel(prior,w,h,x,y)>>>24,j=y*w+x;
+            if(alpha>=180){solid++;if(mask[j]<.5f)clipped++;}
+            if(mask[j]<.95f)continue;
+            int region=-1;
+            if(!lower&&Math.abs(x-center)<sw*.24f&&y>=shoulder+(waist-shoulder)*.13f&&y<=shoulder+(waist-shoulder)*.79f)region=0;
+            if(lower)for(int k:new int[]{8,11})if(y>=waist+sw*.14f&&y<=p[k+2][1]-sw*.12f&&Math.abs(x-legX(p,k,y))<sw*.13f)region=k==8?1:2;
+            if(region>=0){count[region]++;if(alpha>=180)covered[region]++;}
+        }
+        if(solid<250||clipped>solid*.22)throw new IllegalArgumentException("Stoffform reicht über sichere Körperkonturen hinaus");
+        for(int r=lower?1:0;r<=(lower?2:0);r++)
+            if(count[r]<40||covered[r]<count[r]*.83)throw new IllegalArgumentException("Stoffform deckt die Kleidungsregion nicht sicher ab");
     }
     static int channel(float v){return Math.max(0,Math.min(255,Math.round((v+1)*127.5f)));}
     static MirrorTryOn.Image restore(MirrorTryOn.Image original,Prepared p,float[] out){

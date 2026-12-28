@@ -1,5 +1,5 @@
 "use strict";
-const APP_VERSION="1.13.0";let swRegistration=null, updateRequested=false, updateAvailable=false;
+const APP_VERSION="1.14.0";let swRegistration=null, updateRequested=false, updateAvailable=false;
 const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
 const icons={studio:'<path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/>',closet:'<path d="M9 3 3 6l2 5 3-1v11h8V10l3 1 2-5-6-3a3 3 0 0 1-6 0Z"/>',outfits:'<path d="M20.8 8.6c0 3.3-4.6 7.5-8.8 11.1C7.8 16.1 3.2 11.9 3.2 8.6A5 5 0 0 1 12 5.3a5 5 0 0 1 8.8 3.3Z"/>',profile:'<circle cx="12" cy="8" r="3.5"/><path d="M4.5 21v-2a7.5 7.5 0 0 1 15 0v2"/>',plus:'<path d="M12 5v14M5 12h14"/>',minus:'<path d="M5 12h14"/>',shuffle:'<path d="M3 7h3c5 0 7 10 12 10h3m-4-4 4 4-4 4M3 17h3c1.7 0 3-1.1 4.2-2.7M14 9.8C15.2 8 16.6 7 18 7h3m-4-4 4 4-4 4"/>',left:'<path d="m14 6-6 6 6 6"/>',right:'<path d="m10 6 6 6-6 6"/>',close:'<path d="m6 6 12 12M18 6 6 18"/>',search:'<circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4 4"/>',camera:'<path d="M4 7h4l2-3h4l2 3h4a1 1 0 0 1 1 1v11H3V8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.5"/>',image:'<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="2"/><path d="m3 17 6-5 4 4 4-6 4 5"/>',trash:'<path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/>',edit:'<path d="m14 5 5 5M4 20l5-1 12-12-5-5L4 14Z"/>',check:'<path d="m5 12 4 4L19 6"/>',download:'<path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/>',upload:'<path d="M12 16V4m-5 5 5-5 5 5M4 17v4h16v-4"/>',lock:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',hanger:'<path d="M9 6a3 3 0 1 1 3 3v3L3 17a1.5 1.5 0 0 0 1 3h16a1.5 1.5 0 0 0 1-3l-9-5"/>',more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'};
 const ico=(name)=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(icons[name]||icons.closet)+'</svg>';
@@ -243,12 +243,12 @@ function defaultPos(i){
 const pos=i=>state.positions[i.id]||defaultPos(i);
 function layerOrder(i){const c=i.category,g=groupFor(c);if(["Unterhose","BH","Unterhemd","Socken","Strumpfhose"].includes(c))return 1;if(g==="Unterteile"||c==="Sporthose")return 3;if(g==="Oberteile"||c==="Sportoberteil")return ClosetteGarmentFit.expectedKind(i)==="long"?4.5:4;if(g==="Kleider & Einteiler")return 5;if(g==="Jacken"||c==="Sportjacke")return 6;if(c==="Schuhe")return 7;return 8}
 const ownFitDefault=()=>({x:0,y:0,w:1,h:1});
-let fabricFinish="natural",photoQuality="high";
+let fabricFinish="natural",photoQuality="mobile";
 try{const v=localStorage.getItem("closette-finish");if(["natural","raw","soft"].includes(v))fabricFinish=v}catch{}
 try{const saved=localStorage.getItem("closette-photo-quality");if(["fast","mobile","high"].includes(saved))photoQuality=saved}catch{}
 ClosettePhotoFit.setFinish(fabricFinish);ClosettePhotoFit.setQuality(photoQuality==="fast"?"fast":"high");
 function finishControl(){
- return '<div class="row-wrap" style="justify-content:center;margin:8px 0" role="group" aria-label="Stoff in der Konturvorschau">'+[["raw","Originalstoff"],["natural","Natürlich"],["soft","Glatter"]].map(([v,l])=>'<button class="pill '+(v===fabricFinish?'active':'')+'" data-action="fabric-finish" data-value="'+v+'" aria-pressed="'+(v===fabricFinish)+'">'+l+'</button>').join("")+'</div><div class="row-wrap" style="justify-content:center;margin:4px 0" role="group" aria-label="Bildqualität">'+[["high","KI HD"],["mobile","KI Mobil"],["fast","2D-Vorschau"]].map(([v,l])=>'<button class="pill '+(v===photoQuality?'active':'')+'" data-action="photo-quality" data-value="'+v+'" aria-pressed="'+(v===photoQuality)+'">'+l+'</button>').join("")+'</div>'
+ return '<div class="row-wrap" style="justify-content:center;margin:8px 0" role="group" aria-label="Stoff in der Konturvorschau">'+[["raw","Originalstoff"],["natural","Natürlich"],["soft","Glatter"]].map(([v,l])=>'<button class="pill '+(v===fabricFinish?'active':'')+'" data-action="fabric-finish" data-value="'+v+'" aria-pressed="'+(v===fabricFinish)+'">'+l+'</button>').join("")+'</div><div class="row-wrap" style="justify-content:center;margin:4px 0" role="group" aria-label="Bildqualität">'+[["high","KI HD"],["mobile","KI Mobil · Form"],["fast","2D-Vorschau"]].map(([v,l])=>'<button class="pill '+(v===photoQuality?'active':'')+'" data-action="photo-quality" data-value="'+v+'" aria-pressed="'+(v===photoQuality)+'">'+l+'</button>').join("")+'</div>'
 }
 let ownDrawToken=0,ownLastFrame=null,ownTimer=null;
 const ownAdjustments=(key=currentView()[0])=>key==="back"?state.ownAdjustBack:state.ownAdjust;
@@ -359,9 +359,10 @@ async function updateOwnLayers(retry=false){
    if(!ClosetteFashnStudio.eligible(key,items)){neuralStudio.cancel();neuralState={status:"unsupported",why:"Die FASHN-Beta unterstützt T-Shirts, Pullover und lange Hosen, einzeln oder als Kombination. Andere Teile: Schnell wählen."};showOwnStatus();return}
    if(!modelCount()){neuralStudio.cancel();neuralState={status:"setup",why:"Bitte einmalig die KI-Modelle einrichten."};showOwnStatus();return}
    neuralState={status:"working",message:"Körper und Kleidungsfotos werden vorbereitet",startedAt:Date.now()};showOwnStatus();
-   const job=await ClosettePhotoFit.fashnInput(source,key,items,current);
+   const refine=photoQuality==="mobile"&&typeof window.NativeUpdate?.renderFashnRefined==="function";
+   const job=await ClosettePhotoFit.fashnInput(source,key,items,current,refine,reference);
    if(!current())return;if(!job){neuralStudio.cancel();throw Error("Fotos konnten nicht sicher vorbereitet werden.")}
-   hybridJob=job;job.startedAt=neuralState.startedAt;job.profile=photoQuality==="mobile"?"mobile":"hd";neuralStudio.begin(job);return;
+   hybridJob=job;job.startedAt=neuralState.startedAt;job.profile=refine?"refine":photoQuality==="mobile"?"mobile":"hd";neuralStudio.begin(job);return;
   }
   neuralStudio.cancel();
   let result=await ClosettePhotoFit.render(source,key,items,adjustments,reference,{isCurrent:current});

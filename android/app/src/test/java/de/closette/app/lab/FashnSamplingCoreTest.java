@@ -116,4 +116,28 @@ public class FashnSamplingCoreTest {
         });
         s.renderWithNoise(new Input(new float[3*PIXELS],new float[3*PIXELS],new float[PIXELS],new float[3*PIXELS],new float[PIXELS],new float[PIXELS],1),new float[3*PIXELS],()->true,i->{});
     }
+
+    @Test public void refinementUsesThreeConditionalStepsAndStartsOnRegisteredTrajectory()throws Exception{
+        Profile pr=Profile.REFINE;
+        assertEquals(87,pr.workUnits());assertEquals(.60f,pr.time(0),0);
+        assertEquals(.7333333f,pr.time(1),1e-6);assertEquals(1f,pr.time(3),0);
+        int[] calls={0};
+        Backend b=new Backend(){
+            public Session open(String n){throw new AssertionError();}
+            public Tensor category(float t,int c){assertEquals(pr.time(calls[0]++),t,0);assertEquals(1,c);return tensor(new float[D],1,D);}
+        };
+        assertEquals(3,b.categorySchedule(1,pr,()->false).length);assertEquals(3,calls[0]);
+        float[] original=new float[3*PIXELS],seed=new float[3*PIXELS],noise=new float[3*PIXELS],mask=new float[PIXELS];
+        Arrays.fill(original,.4f);Arrays.fill(seed,-.5f);Arrays.fill(noise,.25f);mask[20]=1;
+        var in=new Input(original,original,new float[PIXELS],original,mask,mask,1,seed);
+        float[] x=initial(in,noise,pr);assertEquals(.34f,x[0],1e-6);assertEquals(-.2f,x[20],1e-6);
+        assertEquals(.25f,initial(in,noise,Profile.MOBILE)[0],0); // legacy start stays noise
+    }
+    @Test(expected=IllegalArgumentException.class) public void refineWithoutSeedNeverStartsModel()throws Exception{
+        FashnSamplingCore core=new FashnSamplingCore(new Backend(){
+            public Session open(String n){throw new AssertionError("Model must not open");}
+            public Tensor category(float t,int c){throw new AssertionError();}
+        },Profile.REFINE);
+        core.renderDetailed(new Input(new float[3*PIXELS],new float[3*PIXELS],new float[PIXELS],new float[3*PIXELS],new float[PIXELS],new float[PIXELS],1),42,()->false,(s,d)->{});
+    }
 }

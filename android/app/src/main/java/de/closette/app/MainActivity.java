@@ -31,7 +31,7 @@ import java.util.zip.ZipEntry;
 public final class MainActivity extends Activity {
     private static final String HOME="https://closette.local/index.html";
     private static final String BASE="https://raw.githubusercontent.com/ottop301-design/Closette/main/updates/";
-    private static final String BUNDLED="1.13.0";
+    private static final String BUNDLED="1.14.0";
     private static final int CAPTURE=120, PICK=121, EXPORT=122;
     private static final int LIMIT=24*1024*1024;
     private WebView web;
@@ -172,7 +172,13 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public boolean renderFashnProfile(String token,String person,String garment,int kind,String second,int kind2,String pose,String view,String profile){
             FashnSamplingCore.Profile selected;
             try{selected=FashnSamplingCore.Profile.parse(profile);}catch(Exception e){return false;}
-            boolean started=fashnRuntime!=null&&fashnRuntime.submit(token,person,garment,kind,second,kind2,pose,view,selected);
+            return renderFashnJob(token,person,garment,kind,second,kind2,pose,view,selected,null,null);
+        }
+        @JavascriptInterface public boolean renderFashnRefined(String token,String person,String garment,int kind,String second,int kind2,String pose,String view,String prior,String prior2){
+            return renderFashnJob(token,person,garment,kind,second,kind2,pose,view,FashnSamplingCore.Profile.REFINE,prior,second==null||second.isEmpty()?null:prior2);
+        }
+        private boolean renderFashnJob(String token,String person,String garment,int kind,String second,int kind2,String pose,String view,FashnSamplingCore.Profile selected,String prior,String prior2){
+            boolean started=fashnRuntime!=null&&fashnRuntime.submit(token,person,garment,kind,second,kind2,pose,view,selected,prior,prior2);
             if(started)runOnUiThread(()->{
                 if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED&&!getPreferences(MODE_PRIVATE).getBoolean("progress-notifications-asked",false)){
                     getPreferences(MODE_PRIVATE).edit().putBoolean("progress-notifications-asked",true).apply();

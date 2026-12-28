@@ -1,4 +1,4 @@
-/* True offline FASHN: one serial native job, no seeded 2D composite. */
+/* Offline FASHN: one serial native job; registered initial state is never displayed as the KI result. */
 (function(root){
 "use strict";
 const photo=s=>typeof s==="string"&&/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s)&&s.length<=8*1024*1024?s:"";
@@ -35,9 +35,14 @@ function create(bridge,notify,{timeout=240000,setTimer=setTimeout,clearTimer=cle
   arm();notify({status:"working",token,message:"Lokale KI wird gestartet",done:0,total:0,startedAt});
   try{
    const profile=job.profile===undefined?"hd":job.profile;
-   if(!["hd","mobile"].includes(profile))throw Error();
+   if(!["hd","mobile","refine"].includes(profile))throw Error();
    const args=[token,job.base,a.photo,a.kind,b?.photo||"",b?.kind||0,JSON.stringify(job.pose),job.view];
-   const accepted=typeof bridge.renderFashnProfile==="function"?bridge.renderFashnProfile(...args,profile):profile==="hd"&&bridge.renderFashn(...args);
+   let accepted;
+   if(profile==="refine"){
+    const seed=p=>photo(p?.prior)&&p.prior.startsWith("data:image/png;base64,");
+    if(!seed(a)||b&&!seed(b)||typeof bridge.renderFashnRefined!=="function")throw Error();
+    accepted=bridge.renderFashnRefined(...args,a.prior,b?.prior||"");
+   }else accepted=typeof bridge.renderFashnProfile==="function"?bridge.renderFashnProfile(...args,profile):profile==="hd"&&bridge.renderFashn(...args);
    if(accepted!==true)throw Error();
   }
   catch{fail(token,"Die lokale FASHN-Anprobe konnte nicht gestartet werden.");return false}return true

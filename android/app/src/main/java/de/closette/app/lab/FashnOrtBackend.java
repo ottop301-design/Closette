@@ -170,7 +170,7 @@ final class FashnOrtBackend implements FashnSamplingCore.Backend {
             Tensor[][] result=new Tensor[profile.steps][];
             for(int step=0;step<profile.steps;step++){
                 int paths=step<profile.guided?2:1;result[step]=new Tensor[paths];
-                for(int j=0;j<paths;j++){cancel(stopped);result[step][j]=runCategory(s,schedule(step,profile.steps),j==0?category:0);}
+                for(int j=0;j<paths;j++){cancel(stopped);result[step][j]=runCategory(s,profile.time(step),j==0?category:0);}
             }
             return result;
         }finally{open=false;}

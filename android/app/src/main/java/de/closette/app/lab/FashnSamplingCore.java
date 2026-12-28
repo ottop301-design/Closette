@@ -8,7 +8,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.IntConsumer;
 
 /**
- * Unwired research sampler for the actual FASHN transformer. No Android UI, IO,
+ * Native local sampler for the actual FASHN transformer. No Android UI, IO,
  * model downloader or network access. The caller must implement an isolated
  * block backend; permits only one open block at a time.
  *
@@ -23,11 +23,12 @@ public final class FashnSamplingCore {
     /** Native resolution, identical original weights and mask projection in both modes.
      * Mobile is a deliberately different, opt-in sampling schedule, not an HD-equivalent claim. */
     public enum Profile {
-        HD(10,5), MOBILE(6,3);
-        final int steps,guided;
-        Profile(int steps,int guided){this.steps=steps;this.guided=guided;}
+        HD(10,5,0f), MOBILE(6,3,0f), REFINE(3,0,.60f);
+        final int steps,guided;final float start;
+        Profile(int steps,int guided,float start){this.steps=steps;this.guided=guided;this.start=start;}
+        float time(int step){if(step<0||step>steps)throw new IllegalArgumentException("Invalid step");return start==0?schedule(step,steps):start+(1-start)*step/steps;}
         int workUnits(){return BLOCKS*(steps+guided);}
-        public static Profile parse(String key){return switch(key){case "hd"->HD;case "mobile"->MOBILE;default->throw new IllegalArgumentException("Unbekannter KI-Modus");};}
+        public static Profile parse(String key){return switch(key){case "hd"->HD;case "mobile"->MOBILE;case "refine"->REFINE;default->throw new IllegalArgumentException("Unbekannter KI-Modus");};}
         int completedUnits(int step,int completedBlocks){
             if(step<0||step>=steps||completedBlocks<0||completedBlocks>BLOCKS)throw new IllegalArgumentException("Invalid progress");
             return BLOCKS*(step+Math.min(step,guided))+completedBlocks*(step<guided?2:1);
@@ -59,15 +60,17 @@ public final class FashnSamplingCore {
             Tensor[][] result=new Tensor[profile.steps][];
             for(int step=0;step<profile.steps;step++){
                 int paths=step<profile.guided?2:1;result[step]=new Tensor[paths];
-                for(int j=0;j<paths;j++){cancel(stopped);result[step][j]=category(schedule(step,profile.steps),j==0?category:0);}
+                for(int j=0;j<paths;j++){cancel(stopped);result[step][j]=category(profile.time(step),j==0?category:0);}
             }
             return result;
         }
     }
-    public record Input(float[] original,float[] condition,float[] pose,float[] garment,float[] garmentAlpha,float[] editMask,int category){
+    public record Input(float[] original,float[] condition,float[] pose,float[] garment,float[] garmentAlpha,float[] editMask,int category,float[] registeredSeed){
+        public Input(float[] original,float[] condition,float[] pose,float[] garment,float[] garmentAlpha,float[] editMask,int category){this(original,condition,pose,garment,garmentAlpha,editMask,category,null);}
         public Input {
             if(original.length!=3*PIXELS||condition.length!=3*PIXELS||garment.length!=3*PIXELS||pose.length!=PIXELS||garmentAlpha.length!=PIXELS||editMask.length!=PIXELS||category<1||category>3)throw new IllegalArgumentException("Input dimensions");
             for(float[] pixels:new float[][]{original,condition,pose,garment})for(float f:pixels)if(!Float.isFinite(f)||f < -1f||f > 1f)throw new IllegalArgumentException("Image range");
+            if(registeredSeed!=null){if(registeredSeed.length!=3*PIXELS)throw new IllegalArgumentException("Seed dimensions");for(float f:registeredSeed)if(!Float.isFinite(f)||f < -1f||f > 1f)throw new IllegalArgumentException("Seed range");}
             for(float[] mask:new float[][]{garmentAlpha,editMask})for(float f:mask)if(!Float.isFinite(f)||f<0||f>1)throw new IllegalArgumentException("Mask range");
         }
     }
@@ -201,10 +204,19 @@ public final class FashnSamplingCore {
     public float[] renderWithNoise(Input in,float[] noise,BooleanSupplier stopped,IntConsumer progress)throws Exception{
         return renderWithNoise(in,noise,stopped,progress,(step,done)->{});
     }
+    static float[] initial(Input in,float[] noise,Profile profile){
+        if(profile.start==0)return noise.clone();
+        if(in.registeredSeed()==null)throw new IllegalArgumentException("Keine sichere Stoffform für die schnelle KI");
+        float[] x=new float[noise.length];
+        for(int k=0;k<x.length;k++){float m=in.editMask()[k%PIXELS],start=profile.start;
+            x[k]=(1-start)*noise[k]+start*(in.registeredSeed()[k]*m+in.original()[k]*(1-m));}
+        return x;
+    }
     private float[] renderWithNoise(Input in,float[] noise,BooleanSupplier stopped,IntConsumer progress,BlockProgress blocks)throws Exception{
         if(noise.length!=3*PIXELS)throw new IllegalArgumentException("Noise shape");
         for(float v:noise)if(!Float.isFinite(v))throw new IllegalArgumentException("Invalid noise");
         cancel(stopped);
+        float[] x=initial(in,noise,profile);
         int[] ix=personTokens(in.editMask()),ig=garmentTokens(in.garmentAlpha());
         int nx=ix.length,ng=ig.length;
         Tensor xp=rotary(ix),pe=rotary(join(ig,ix));
@@ -212,15 +224,14 @@ public final class FashnSamplingCore {
         try(Session s=backend.open("embed_garment")){
             g[0]=embedding(s,makeGarmentInput(in,true),4,ig);
             cancel(stopped);
-            g[1]=embedding(s,makeGarmentInput(in,false),4,ig);
+            if(profile.guided>0)g[1]=embedding(s,makeGarmentInput(in,false),4,ig);
         }
         cancel(stopped);
         Tensor[][] vectors=backend.categorySchedule(in.category(),profile,stopped);
         if(vectors.length!=profile.steps)throw new IllegalArgumentException("Category schedule");
-        float[] x=noise.clone();
         for(int step=0;step<profile.steps;step++){
             cancel(stopped);int paths=step<profile.guided?2:1;
-            float t0=schedule(step,profile.steps),t1=schedule(step+1,profile.steps);
+            float t0=profile.time(step),t1=profile.time(step+1);
             State[] state=new State[paths];
             Tensor[] vx=new Tensor[paths];
             try(Session s=backend.open("embed_person")){
