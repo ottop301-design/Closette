@@ -1,12 +1,10 @@
-# Closette 1.17.0
+# Closette 1.18.0 – KI-Testupdate
 
-- Die lokale KI-Anprobe läuft beim Wechsel zwischen Studio, Schrank, Outfits und Profil weiter. Fertige Anproben werden im Studio wieder angezeigt.
-- Schmaler KI-Übergangsbereich zwischen Oberteil und Hose verbessert die Saumverarbeitung.
-- Die KI-Einrichtung ist optional. Kleiderschrank und Outfit-Speicherung sind bereits ohne KI-Modelle nutzbar.
-- Profil → Nach Updates suchen öffnet diese Release-Seite im Browser.
-- Die App enthält keine persönlichen Körperfotos, Kleidung oder Outfits. Fotos bleiben auf dem Gerät.
+- Outfits lassen sich sofort nach ihrer Beschriftung durchsuchen, auch in den Filtern „Fotografiert“ und „Zusammengestellt“.
+- KI Mobil prüft bei der Anprobe, ob alte Oberteile über die vorgesehene Stoffform hinausragen. Bei erkannten Resten an Ärmel, Kragen oder Saum wird das Oberteil mit sechs KI-Schritten vollständig neu generiert statt nur mit zwei Schritten zu verfeinern. Die übrigen Teile behalten den schnellen Modus.
+- Eine zusätzliche Prüfung verwirft auffällig unveränderte alte Stoffbereiche. Bei unsicherem Ergebnis wird kein verfälschtes KI-Bild als erfolgreich angezeigt.
+- Alle 47 Android-Unit-Tests und 10 JavaScript-Tests bestanden. Die neue Bildqualität und Laufzeit auf dem Galaxy S26 Ultra/S23 sind noch praktisch zu prüfen.
+- Bilder, Kleidungsstücke, Outfits und Körperdaten bleiben ausschließlich auf dem Gerät. Eine frische Installation startet leer.
 
-## Installation und Aktualisierung (Android)
-Unter **Assets** die Datei **Closette.apk** laden und öffnen. Android wird die Installation bestätigen lassen. Bestehende Closette-KI-Installationen **nicht deinstallieren** – die neue Version ist mit demselben Zertifikat signiert und aktualisiert die App einschließlich der vorhandenen lokalen Daten.
-
-Die KI-Anprobe bleibt eine Beta. Ergebnisse und Laufzeit hängen von Foto, Kleidungsstück und Gerät ab. Keine Größen- oder Passformgarantie.
+## Installation
+Profil → **Nach Updates suchen** oder unter Assets **Closette.apk** laden. Bestehende Closette-KI-Installationen nicht deinstallieren. Gleiche App-ID, gleiche geprüfte Signatur, höherer VersionCode. Die KI bleibt offline und eine Beta; vollständige Neuberechnung benötigt mehr Zeit als die schnelle Stoffverfeinerung.
