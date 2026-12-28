@@ -37,3 +37,12 @@ test('elapsed time and ETA are based on measured completed work, not fake countd
  assert.equal(api.formatTime(65000),'1:05');
  assert.equal(api.formatTime(3661000),'1:01:01');
 });
+
+test('native foreground worker replaces or reattaches instead of being cancelled on redraw',()=>{
+ let calls=0,cancels=0,timers=0;
+ const co=api.create({fashnReady:()=>true,backgroundFashnSupported:()=>true,renderFashn(){calls++;return true},cancelTryOn(){cancels++}},()=>{},{setTimer:()=>++timers,clearTimer(){}});
+ const job={view:'front',items:[top],base:pic,parts:[{kind:1,photo:pic}],pose:Array.from({length:33},()=>[.5,.5,1])};
+ assert(co.begin(job));co.detach();assert(co.begin(job));
+ assert.equal(calls,2);assert.equal(cancels,0);assert.equal(timers,0);
+ co.cancel(true);assert.equal(cancels,1);
+});

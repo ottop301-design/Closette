@@ -20,20 +20,40 @@ public final class StudioTryOn implements AutoCloseable {
     private MirrorTryOn mirror;
     private MirrorTryOn.Person person;
     private String personHash;
-    private Job pending;
+    private Job pending,activeJob;
     private FashnRender fashn;
     private final ProgressListener progressListener;
     private boolean running,closed,reset,scanBusy;
     private long epoch;
     public interface Listener {void result(String token,String message,String image,boolean cached,long elapsed);}
     public interface ProgressListener {void progress(String token,String message,int done,int total);}
-    private static final class Job {final String token,person,garment;final long epoch;String pose,view,second;int kind,kind2;Job(String t,String p,String g,long e){token=t;person=p;garment=g;epoch=e;}}
+    private static final class Job {
+        volatile String token;final String person,garment;final long epoch;String pose,view,second;
+        int kind,kind2,done,total;String message="Lokale KI wird gestartet";
+        Job(String t,String p,String g,long e){token=t;person=p;garment=g;epoch=e;}
+        boolean same(String p,String g,int k,String s,int k2,String po,String v){
+            return pose!=null&&kind==k&&kind2==k2&&person.equals(p)&&garment.equals(g)
+                &&java.util.Objects.equals(second,s)&&pose.equals(po)&&view.equals(v);
+        }
+    }
     public StudioTryOn(Context context,File modelDir,Listener listener,ProgressListener progress)throws IOException {store=new VerifiedModelStore(modelDir);this.listener=listener;progressListener=progress;try{fashn=new FashnRender(context,modelDir);}catch(Exception e){android.util.Log.w("ClosetteAI","Offline FASHN initialization unavailable",e);}}
     public boolean fashnReady(){return fashn!=null&&fashn.ready();}
-    public synchronized boolean submitFashn(String token,String base,String garment,int kind,String second,int kind2,String pose,String view){
+    public synchronized boolean canSubmitFashn(String token,String base,String garment,int kind,String second,int kind2,String pose,String view){
         if(closed||!fashnReady()||token==null||!token.matches("[0-9a-zA-Z_-]{1,80}")||!data(base)||!data(garment)||kind<1||kind>3||pose==null||pose.length()>8192||!("front".equals(view)||"back".equals(view)))return false;
-        if(second!=null&&!second.isEmpty()&&(!data(second)||kind!=2||(kind2!=1&&kind2!=3)))return false;
+        return second==null||second.isEmpty()||data(second)&&kind==2&&(kind2==1||kind2==3);
+    }
+    public synchronized boolean submitFashn(String token,String base,String garment,int kind,String second,int kind2,String pose,String view){
+        if(!canSubmitFashn(token,base,garment,kind,second,kind2,pose,view))return false;
+        // A recreated UI can reattach to exactly the same active request, without
+        // restarting the model. No fuzzy matching or reliance on clothing IDs.
+        for(Job old:new Job[]{pending,activeJob})if(old!=null&&old.epoch==epoch&&old.same(base,garment,kind,second,kind2,pose,view)){
+            old.token=token;progressListener.progress(token,old.message,old.done,old.total);return true;
+        }
         Job j=new Job(token,base,garment,++epoch);j.pose=pose;j.kind=kind;j.second=second;j.kind2=kind2;j.view=view;pending=j;schedule();return true;
+    }
+    public synchronized boolean fashnBusy(){return pending!=null&&pending.pose!=null||activeJob!=null&&activeJob.pose!=null;}
+    private synchronized void report(Job j,String message,int done,int total){
+        if(stopped(j))return;j.message=message;j.done=done;j.total=total;progressListener.progress(j.token,message,done,total);
     }
     private synchronized boolean stopped(Job j){return closed||j.epoch!=epoch;}
     public static final VerifiedModelStore.Model[] REQUIRED={VerifiedModelStore.Model.FASHN_PARSER,VerifiedModelStore.Model.MIRROR_PARSE,VerifiedModelStore.Model.MIRROR_WARP,VerifiedModelStore.Model.MIRROR_GEN};
@@ -47,8 +67,8 @@ public final class StudioTryOn implements AutoCloseable {
     private synchronized void schedule(){if(!running&&!closed){running=true;worker.execute(this::drain);}}
     private void drain(){
         while(true){Job j;boolean clear;
-            synchronized(this){clear=reset;reset=false;j=pending;pending=null;if(j==null&&!clear){running=false;return;}}
-            if(clear){release();if(fashn!=null)fashn.cache.clear();}if(j==null)continue;long start=SystemClock.elapsedRealtime();
+            synchronized(this){clear=reset;reset=false;j=pending;pending=null;activeJob=j;if(j==null&&!clear){running=false;return;}}
+            if(clear){release();if(fashn!=null)fashn.clearCache();}if(j==null)continue;long start=SystemClock.elapsedRealtime();
             String result=null,msg;boolean cached=false;
             try{
                 if(j.pose!=null){
@@ -56,7 +76,7 @@ public final class StudioTryOn implements AutoCloseable {
                     MirrorTryOn.Image base=decode(j.person),cloth=decode(j.garment);
                     FashnRender.Part first=new FashnRender.Part(cloth,j.kind);
                     FashnRender.Part[] parts=j.second==null||j.second.isEmpty()?new FashnRender.Part[]{first}:new FashnRender.Part[]{first,new FashnRender.Part(decode(j.second),j.kind2)};
-                    FashnRender.Result r=fashn.render(base,parts,j.view,j.pose,()->stopped(j),(message,done,total)->{if(!stopped(j))progressListener.progress(j.token,message,done,total);});
+                    FashnRender.Result r=fashn.render(base,parts,j.view,j.pose,()->stopped(j),(message,done,total)->report(j,message,done,total));
                     cached=r.cached();result=encodePng(r.image());msg="FASHN v1.5 · "+(r.peakPssKb()/1024)+" MiB PSS gemessen";
                 }else{
                 if(count()!=4)throw new IOException("KI-Modelle fehlen. Bitte zuerst einrichten.");
@@ -65,9 +85,9 @@ public final class StudioTryOn implements AutoCloseable {
                 MirrorTryOn.Image out=cache.get(gh);cached=out!=null;
                 if(out==null){out=mirror.render(person,mirror.prepareGarment(garment));cache.put(gh,out);}
                 result=encode(out);msg="Neuronale Vorschau · nur T-Shirt";}
-            }catch(OutOfMemoryError e){release();msg="Nicht genügend Arbeitsspeicher für die Anprobe.";}
+            }catch(OutOfMemoryError e){release();if(fashn!=null)fashn.clearCache();msg="Nicht genügend Arbeitsspeicher für die Anprobe.";}
              catch(Exception e){String m=e.getMessage();msg=m==null?"Anprobe fehlgeschlagen":m.replace((char)10,' ').replace((char)13,' ');if(msg.length()>180)msg=msg.substring(0,180);}
-            synchronized(this){if(!closed&&j.epoch==epoch)listener.result(j.token,msg,result,cached,SystemClock.elapsedRealtime()-start);}
+            synchronized(this){activeJob=null;if(!closed&&j.epoch==epoch)listener.result(j.token,msg,result,cached,SystemClock.elapsedRealtime()-start);}
         }
     }
     public interface ScanListener {void result(String token,String message,String labels,int w,int h,long elapsed);}

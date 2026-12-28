@@ -10,6 +10,8 @@ import org.json.JSONArray;
 final class FashnRender {
     final Context context;final FashnPackStore store;final VerifiedModelStore parserStore;
     final PreviewCache cache=new PreviewCache();
+    private final FashnPrefixCache prefix=new FashnPrefixCache();
+    void clearCache(){cache.clear();prefix.clear();}
     interface Progress{void update(String msg,int done,int total);}
     record Part(MirrorTryOn.Image photo,int kind){}
     record Result(MirrorTryOn.Image image,boolean cached,long peakPssKb){}
@@ -31,14 +33,27 @@ final class FashnRender {
         if(parts.length==2&&(parts[0].kind()!=2||parts[1].kind()==2))throw new IllegalArgumentException("Kleidungsreihenfolge ungültig");
         float[][] pose=parsePose(poseJson);
         StringBuilder key=new StringBuilder("fashn-v1:").append(PreviewCache.fingerprint(original)).append(':').append(view).append(':').append(poseJson);
-        for(Part part:parts)key.append(':').append(part.kind()).append(':').append(PreviewCache.fingerprint(part.photo()));
+        String pantsKey=null;
+        for(int i=0;i<parts.length;i++){
+            Part part=parts[i];key.append(':').append(part.kind()).append(':').append(PreviewCache.fingerprint(part.photo()));
+            if(i==0&&part.kind()==2)pantsKey=key.toString();
+        }
         MirrorTryOn.Image stored=cache.get(key.toString());if(stored!=null)return new Result(stored,true,0);
         store.verify((msg,done,total)->{if(!stopped.getAsBoolean())progress.update(msg+(total>0?" · "+Math.round(100.0*done/total)+" %":""),0,0);});
         cancel(stopped);File parser=parserStore.require(VerifiedModelStore.Model.FASHN_PARSER);
         FashnOrtBackend backend=new FashnOrtBackend(context,store);backend.memoryGuard();
-        progress.update("Körper wird erkannt",0,0);
-        int[] originalLabels=parse(parser,original),labels=originalLabels;MirrorTryOn.Image current=original;
-        for(int i=0;i<parts.length;i++){
+        // The intermediate is identical to performing the first garment pass
+        // again (same model, seed, original, pose, category and product photo).
+        FashnPrefixCache.Entry hit=pantsKey==null?null:prefix.get(pantsKey);
+        int[] originalLabels,labels;MirrorTryOn.Image current;int first;
+        if(hit==null){
+            progress.update("Körper wird erkannt",0,0);
+            originalLabels=parse(parser,original);labels=originalLabels;current=original;first=0;
+        }else{
+            originalLabels=hit.originalLabels();labels=hit.labels();current=hit.image();first=1;
+            progress.update("Bereits berechnete Hose übernommen",FashnSamplingCore.WORK_UNITS,parts.length*FashnSamplingCore.WORK_UNITS);
+        }
+        for(int i=first;i<parts.length;i++){
             cancel(stopped);final int index=i;
             Part part=parts[i];progress.update("Bereite Kleidungsstück "+(i+1)+"/"+parts.length+" vor",0,0);
             FashnPhotoPrepare.Prepared input=FashnPhotoPrepare.prepare(current,part.photo(),labels,pose,part.kind());
@@ -56,6 +71,7 @@ final class FashnRender {
             // pixels; the generated parser otherwise describes the new volume.
             for(int j=0;j<revised.length;j++)if(input.mask()[j]==0||FashnPhotoPrepare.fixed(labels[j],part.kind()))revised[j]=labels[j];
             labels=revised;
+            if(i==0&&pantsKey!=null){cancel(stopped);prefix.put(pantsKey,current,labels,originalLabels);}
         }
         cancel(stopped);progress.update("Bild wird fertiggestellt",0,0);MirrorTryOn.Image result=FashnPhotoPrepare.cutout(current,labels,originalLabels);
         cache.put(key.toString(),result);return new Result(result,false,backend.peakPssKb());

@@ -19,13 +19,16 @@ function clock(info,now=Date.now()){
 }
 function create(bridge,notify,{timeout=240000,setTimer=setTimeout,clearTimer=clearTimeout,now=Date.now}={}){
  let active=null,serial=0;
- function cancel(forget=false){if(active){clearTimer(active.timer);active=null}try{bridge?.cancelTryOn?.(forget)}catch{}}
+ function detach(){if(active){clearTimer(active.timer);active=null}}
+ function cancel(forget=false){detach();try{bridge?.cancelTryOn?.(forget)}catch{}}
  function fail(token,why){if(active?.token!==token)return;cancel();notify({status:"error",why})}
- function arm(){clearTimer(active.timer);const token=active.token;active.timer=setTimer(()=>fail(token,"Die lokale KI antwortet nicht mehr. Die Berechnung wurde abgebrochen; gespeicherte Fotos bleiben erhalten."),timeout)}
+ function arm(){clearTimer(active.timer);try{if(bridge?.backgroundFashnSupported?.()===true)return}catch{}const token=active.token;active.timer=setTimer(()=>fail(token,"Die lokale KI antwortet nicht mehr. Die Berechnung wurde abgebrochen; gespeicherte Fotos bleiben erhalten."),timeout)}
  function begin(job){
-  cancel();
-  if(!ready(bridge)){notify({status:"setup",why:"FASHN-Modell und Körpererkennung einmalig einrichten."});return false}
-  if(!eligible(job.view,job.items)||!photo(job.base)||!Array.isArray(job.parts)||job.parts.length!==job.items.length||job.parts.some((p,i)=>!photo(p.photo)||p.kind!==kind(order(job.items)[i]))||!Array.isArray(job.pose)||job.pose.length!==33){notify({status:"error",why:"Körper- oder Kleidungsfoto nicht sicher vorbereitet."});return false}
+  // Native background runtime owns replacement/coalescing. A redraw is
+  // not a request to discard a still running identical outfit.
+  detach();
+  if(!ready(bridge)){cancel();notify({status:"setup",why:"FASHN-Modell und Körpererkennung einmalig einrichten."});return false}
+  if(!eligible(job.view,job.items)||!photo(job.base)||!Array.isArray(job.parts)||job.parts.length!==job.items.length||job.parts.some((p,i)=>!photo(p.photo)||p.kind!==kind(order(job.items)[i]))||!Array.isArray(job.pose)||job.pose.length!==33){cancel();notify({status:"error",why:"Körper- oder Kleidungsfoto nicht sicher vorbereitet."});return false}
   const [a,b]=job.parts,token="fashn_"+now()+"_"+(++serial);
   const startedAt=Number.isFinite(job.startedAt)&&job.startedAt<=now()?job.startedAt:now();
   active={token,timer:null,startedAt,sampleStart:null,workDone:0,workTotal:0};
@@ -55,7 +58,7 @@ function create(bridge,notify,{timeout=240000,setTimer=setTimeout,clearTimer=cle
   if(active?.token!==token)return false;clearTimer(active.timer);active=null;
   notify(photo(image)?{status:"done",message:String(message||""),image,cached:!!cached,elapsed:Number(elapsed)||0}:{status:"error",why:String(message||"Kein sicheres KI-Ergebnis")});return true
  }
- return {begin,cancel,progress,result};
+ return {begin,cancel,detach,progress,result};
 }
 const api={kind,order,eligible,ready,create,clock,formatTime};
 if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.ClosetteFashnStudio=api;

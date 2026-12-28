@@ -290,7 +290,7 @@ function showOwnStatus(){
  let fit=photoPreviewState==="ready"?(baseLabel==="Hinten"&&pieces().some(i=>!i.garmentViews?.back)?"Rückseite geschätzt · Schnitt, Nähte und Taschen können abweichen.":"Anprobe-Test · Passform ist eine Annäherung."):photoPreviewState==="partial"?"Einige Teile konnten nicht sicher angepasst werden. Prüfe die Fotos.":photoPreviewState==="empty"?"Wähle deine Kleidungsstücke.":photoPreviewState==="source"?"Keines der ausgewählten Kleidungsfotos konnte sicher freigestellt werden. Die Originalfotos wurden nicht verändert.":photoPreviewState==="failed"?"Körperpunkte nicht sicher erkannt. Nutze ein aufrechtes Ganzkörperfoto mit sichtbaren Schultern, Hüfte, Knien und Füßen; die Arme etwas vom Körper entfernt.":"Körperpunkte werden bestimmt …";
  if(ownLastFrame?.result.assets&&["partial","source"].includes(photoPreviewState)){const ids=Object.keys(ownLastFrame.result.assets).filter(id=>ownLastFrame.result.assets[id]==="unusable"),names=ids.map(id=>getItem(id)?.name).filter(Boolean);if(names.length)fit="Foto prüfen: "+names.join(", ")+". Die übrigen Teile werden angezeigt; gespeicherte Bilder bleiben erhalten.";}
  if(photoPreviewState==="partial"&&ownLastFrame?.result.remaining?.length)fit="Ein Teil der Kleidung vom Körperfoto bleibt sichtbar. Nutze ein neutrales, körpernahes Referenzoutfit; die Vorschau kann verdeckte Haut oder Stoff nicht sicher rekonstruieren.";
- if(working)fit="Die KI berechnet dein Outfit lokal. Du kannst währenddessen abbrechen.";
+ if(working)fit=window.NativeUpdate?.backgroundFashnSupported?.()?"Die KI berechnet dein Outfit lokal. Du kannst die App minimieren oder abbrechen.":"Die KI berechnet dein Outfit lokal. Du kannst währenddessen abbrechen.";
  else if(neural.status==="error")fit+=" "+neural.why;
  else if(["setup","base","garment"].includes(neural.status))fit+=" "+neural.why;
  else if(neural.status==="unsupported")fit+=" "+neural.why;
@@ -342,7 +342,7 @@ async function updateOwnLayers(retry=false){
  // The canonical neutral studio is displayed first, using the same cached
  // person analysis and geometry as the final fitted result.
  im.style.opacity="0";im.src=source;im.dataset.neural="original";canvas.hidden=false;canvas.getContext("2d").clearRect(0,0,canvas.width,canvas.height);photoPreviewState=items.length?"loading":"empty";neuralState={status:"empty"};
- hybridJob=null;neuralStudio.cancel();showOwnStatus();
+ hybridJob=null;neuralStudio.detach();showOwnStatus();
  if(neuralState.status==="done")return;
  // The local preview is only drawn when body landmarks or a validated
  // silhouette were found. Never paste cutouts at fixed image positions.
@@ -351,18 +351,19 @@ async function updateOwnLayers(retry=false){
   const blank=document.createElement("canvas");blank.width=blank.height=2;
   const base=await ClosettePhotoFit.studio(source,key,{canvas:blank,boxes:{}},reference);
   if(!current()||neuralState.status==="done")return;
-  if(base?.studio){displayOwnResult(frame,base,source,items.length?"loading":"empty");if(!items.length)return}
+  if(base?.studio){displayOwnResult(frame,base,source,items.length?"loading":"empty");if(!items.length){neuralStudio.cancel();return}}
   else im.style.opacity="1";
-  if(!items.length)return;
+  if(!items.length){neuralStudio.cancel();return}
   if(neuralEnabled&&photoQuality==="high"&&!fitId){
    photoPreviewState="empty";
-   if(!ClosetteFashnStudio.eligible(key,items)){neuralState={status:"unsupported",why:"Die FASHN-Beta unterstützt T-Shirts, Pullover und lange Hosen, einzeln oder als Kombination. Andere Teile: Schnell wählen."};showOwnStatus();return}
-   if(!modelCount()){neuralState={status:"setup",why:"Bitte einmalig die KI-Modelle einrichten."};showOwnStatus();return}
+   if(!ClosetteFashnStudio.eligible(key,items)){neuralStudio.cancel();neuralState={status:"unsupported",why:"Die FASHN-Beta unterstützt T-Shirts, Pullover und lange Hosen, einzeln oder als Kombination. Andere Teile: Schnell wählen."};showOwnStatus();return}
+   if(!modelCount()){neuralStudio.cancel();neuralState={status:"setup",why:"Bitte einmalig die KI-Modelle einrichten."};showOwnStatus();return}
    neuralState={status:"working",message:"Körper und Kleidungsfotos werden vorbereitet",startedAt:Date.now()};showOwnStatus();
    const job=await ClosettePhotoFit.fashnInput(source,key,items,current);
-   if(!current())return;if(!job)throw Error("Fotos konnten nicht sicher vorbereitet werden.");
+   if(!current())return;if(!job){neuralStudio.cancel();throw Error("Fotos konnten nicht sicher vorbereitet werden.")}
    hybridJob=job;job.startedAt=neuralState.startedAt;neuralStudio.begin(job);return;
   }
+  neuralStudio.cancel();
   let result=await ClosettePhotoFit.render(source,key,items,adjustments,reference,{isCurrent:current});
   if(!current()||neuralState.status==="done")return;
   const raw=result;
@@ -375,7 +376,7 @@ async function updateOwnLayers(retry=false){
   if(!result.untracked&&Object.keys(result.boxes).length)displayOwnResult(frame,result,source,result.missing.length||result.remaining?.length?"partial":"ready");
   else if(!result.untracked&&result.assets&&Object.values(result.assets).includes("unusable")){displayOwnResult(frame,result,source,"source")}
   else{photoPreviewState="failed";showOwnStatus()}
- }catch(e){if(current()&&neuralState.status!=="done"){if(ownLastFrame?.frame!==frame||!ownLastFrame.result.studio)im.style.opacity="1";neuralState={status:"error",why:String(e?.message||"KI-Anprobe nicht verfügbar")};showOwnStatus()}}
+ }catch(e){if(current()&&neuralState.status!=="done"){neuralStudio.cancel();if(ownLastFrame?.frame!==frame||!ownLastFrame.result.studio)im.style.opacity="1";neuralState={status:"error",why:String(e?.message||"KI-Anprobe nicht verfügbar")};showOwnStatus()}}
 }
 function neuralControls(){
  if(!ownMode()||studioBoard())return "";
@@ -870,7 +871,7 @@ function saveItem(){
  const gv=cleanGarmentViews(m.garmentViews);
  let i={...m,...cleanViewRecord(front),garmentViews:gv,texture4:null,id:m.id||uid(),name:m.name.trim()||[m.brand.trim(),m.type||m.category].filter(Boolean).join(" "),brand:m.brand.trim(),size:m.size.trim()};for(const k of ["scanMessage","wornEditing","wornTool","wornSeed","wornPoints","wornTolerance","wornMessage","wornBounds","wornLimitPoints","wornLimitPicking","wornNotice","repaintWorn","garmentView","frontDraft","typeSuggestions","typeStatus","categoryChosen","learnConfirmed","featureCode","featurePhoto","modelSource"])delete i[k];
  let idx=state.items.findIndex(x=>x.id===i.id);
- if(idx>=0){let prior=state.items[idx];state.items[idx]=i;if(prior.category!==i.category){if(state.selected[prior.category]===i.id)delete state.selected[prior.category];for(let o of state.outfits)if(o.pieces[prior.category]===i.id){delete o.pieces[prior.category];o.pieces[i.category]=i.id;o.activeCats=unique([...o.activeCats,i.category]).slice(0,10)}}}
+ if(idx>=0){neuralStudio.cancel(true);let prior=state.items[idx];state.items[idx]=i;if(prior.category!==i.category){if(state.selected[prior.category]===i.id)delete state.selected[prior.category];for(let o of state.outfits)if(o.pieces[prior.category]===i.id){delete o.pieces[prior.category];o.pieces[i.category]=i.id;o.activeCats=unique([...o.activeCats,i.category]).slice(0,10)}}}
  else state.items.unshift(i);
  fitFailures.delete(i.id);
  if(!state.activeCats.includes(i.category)&&state.activeCats.length<10)state.activeCats.push(i.category);
@@ -881,7 +882,7 @@ function saveItem(){
 }
 function deleteItem(id){
  const i=getItem(id);if(!i||!confirm("„"+i.name+"“ aus dem Schrank löschen?"))return;
- state.items=state.items.filter(x=>x.id!==id);state.learning.samples=state.learning.samples.filter(x=>x.id!==id);delete state.positions[id];delete state.ownAdjust[id];delete state.ownAdjustBack[id];if(state.selected[i.category]===id)delete state.selected[i.category];
+ neuralStudio.cancel(true);state.items=state.items.filter(x=>x.id!==id);state.learning.samples=state.learning.samples.filter(x=>x.id!==id);delete state.positions[id];delete state.ownAdjust[id];delete state.ownAdjustBack[id];if(state.selected[i.category]===id)delete state.selected[i.category];
  for(let o of state.outfits){for(let cat of Object.keys(o.pieces))if(o.pieces[cat]===id)delete o.pieces[cat];delete o.positions[id];if(o.ownAdjust)delete o.ownAdjust[id];if(o.ownAdjustBack)delete o.ownAdjustBack[id]}
  state.outfits=state.outfits.filter(o=>o.kind==="photo"||Object.keys(o.pieces).length);
  if(fitId===id)fitId=null;
@@ -1103,7 +1104,7 @@ document.addEventListener("change",async e=>{
   try{const photo=await compress(t.files[0],1400);if(draft===outfitDraft){draft.photos[key]=photo;drawPhotoOutfit()}}catch(e){toast(e.message||"Foto konnte nicht geladen werden.")}return
  }
  if(t.id==="body-camera"||t.id==="body-gallery"){
-  if(!t.files?.[0])return;try{const key=photoTarget,photo=await compress(t.files[0],1500);state.profile.photos[key]=photo;state.profile.photoShape=null;angle=key==="back"&&ownMode()?1:0;closeModal();persist();render();toast("Körperfoto gespeichert");const next=photoStudioViews.find(([k])=>!state.profile.photos[k]);if(next&&view==="profile"&&photoStudioViews.some(([k])=>k===key))bodyPhotoDialog(next[0]);else if(!next&&view==="profile")toast("Vorder- und Rückansicht gespeichert")}catch(err){toast(err.message||"Foto konnte nicht geladen werden.")}return
+  if(!t.files?.[0])return;try{const key=photoTarget,photo=await compress(t.files[0],1500);neuralStudio.cancel(true);state.profile.photos[key]=photo;state.profile.photoShape=null;angle=key==="back"&&ownMode()?1:0;closeModal();persist();render();toast("Körperfoto gespeichert");const next=photoStudioViews.find(([k])=>!state.profile.photos[k]);if(next&&view==="profile"&&photoStudioViews.some(([k])=>k===key))bodyPhotoDialog(next[0]);else if(!next&&view==="profile")toast("Vorder- und Rückansicht gespeichert")}catch(err){toast(err.message||"Foto konnte nicht geladen werden.")}return
  }
  if(t.id==="import-file"){
   if(!t.files?.[0])return;try{const next=sanitize(JSON.parse(await t.files[0].text()));if(confirm("Sicherung importieren? Die derzeitigen Daten werden ersetzt.")){neuralStudio.cancel(true);state=next;angle=0;wheelPage=0;wheelCandidate={};fitId=null;persist();render();toast("Sicherung importiert")}}catch(err){toast(err.message||"Sicherung ist ungültig.")}return

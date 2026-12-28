@@ -50,6 +50,11 @@ jobs:
           grep -q "name='de.closette.app.fashn'" manifest-check.txt
           grep -q "application-label:'Closette KI-Test'" manifest-check.txt
           ! grep -q android.permission.INTERNET permissions-check.txt
+          grep -q android.permission.FOREGROUND_SERVICE_DATA_SYNC permissions-check.txt
+          grep -q android.permission.WAKE_LOCK permissions-check.txt
+          "$sdk/aapt" dump xmltree Closette-KI-Test-unsigned.apk AndroidManifest.xml > service-check.txt
+          grep -q FashnForegroundService service-check.txt
+          grep -q foregroundServiceType service-check.txt
           python3 - <<'PY'
           import zipfile,hashlib,json
           with zipfile.ZipFile("Closette-KI-Test-unsigned.apk") as z:

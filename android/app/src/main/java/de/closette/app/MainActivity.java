@@ -35,6 +35,15 @@ public final class MainActivity extends Activity {
     private static final int LIMIT=24*1024*1024;
     private WebView web;
     private de.closette.app.lab.StudioTryOn studioTryOn;
+    private de.closette.app.lab.FashnRuntime fashnRuntime;
+    private final de.closette.app.lab.FashnRuntime.Ui fashnUi=new de.closette.app.lab.FashnRuntime.Ui(){
+        public void progress(String token,String message,int done,int total){
+            if(web!=null)web.evaluateJavascript("window.closetteFashnProgress&&window.closetteFashnProgress("+JSONObject.quote(token)+","+JSONObject.quote(message)+","+done+","+total+")",null);
+        }
+        public void result(String token,String message,String image,boolean cached,long elapsed){
+            if(web!=null)web.evaluateJavascript("window.closetteStudioResult&&window.closetteStudioResult("+JSONObject.quote(token)+","+JSONObject.quote(message)+","+(image==null?"null":JSONObject.quote(image))+","+cached+","+elapsed+")",null);
+        }
+    };
     private ValueCallback<Uri[]> chooser;
     private Uri cameraUri;
     private File cameraFile;
@@ -47,7 +56,7 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
         // No OTA in the separate offline test package.
-        try{studioTryOn=new de.closette.app.lab.StudioTryOn(this,new File(getNoBackupFilesDir(),"closette-ai-lab"),(token,message,image,cached,elapsed)->runOnUiThread(()->{if(web!=null)web.evaluateJavascript("window.closetteStudioResult&&window.closetteStudioResult("+JSONObject.quote(token)+","+JSONObject.quote(message)+","+(image==null?"null":JSONObject.quote(image))+","+cached+","+elapsed+")",null);}), (token,message,done,total)->runOnUiThread(()->{if(web!=null)web.evaluateJavascript("window.closetteFashnProgress&&window.closetteFashnProgress("+JSONObject.quote(token)+","+JSONObject.quote(message)+","+done+","+total+")",null);}));}catch(IOException ignored){}
+        try{fashnRuntime=de.closette.app.lab.FashnRuntime.get(this);studioTryOn=fashnRuntime.worker;fashnRuntime.attach(fashnUi);}catch(IOException ignored){}
         web=new WebView(this);
         web.setBackgroundColor(0xfff6f5f2);
         // Keep the synthetic HTTPS origin stable across updates so IndexedDB remains intact.
@@ -156,8 +165,18 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public String getNativeVersion(){try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception e){return BUNDLED;}}
         @JavascriptInterface public int getTryOnModelCount(){return studioTryOn==null?0:studioTryOn.count();}
         @JavascriptInterface public boolean fashnReady(){return studioTryOn!=null&&studioTryOn.fashnReady();}
-        @JavascriptInterface public boolean renderFashn(String token,String person,String garment,int kind,String second,int kind2,String pose,String view){return studioTryOn!=null&&studioTryOn.submitFashn(token,person,garment,kind,second,kind2,pose,view);}
-        @JavascriptInterface public void cancelTryOn(boolean clearPerson){if(studioTryOn!=null)studioTryOn.cancel(clearPerson);}
+        @JavascriptInterface public boolean renderFashn(String token,String person,String garment,int kind,String second,int kind2,String pose,String view){
+            boolean started=fashnRuntime!=null&&fashnRuntime.submit(token,person,garment,kind,second,kind2,pose,view);
+            if(started)runOnUiThread(()->{
+                if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED&&!getPreferences(MODE_PRIVATE).getBoolean("progress-notifications-asked",false)){
+                    getPreferences(MODE_PRIVATE).edit().putBoolean("progress-notifications-asked",true).apply();
+                    requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},451);
+                }
+            });
+            return started;
+        }
+        @JavascriptInterface public boolean backgroundFashnSupported(){return fashnRuntime!=null;}
+        @JavascriptInterface public void cancelTryOn(boolean clearPerson){if(fashnRuntime!=null)fashnRuntime.cancel(clearPerson);}
         @JavascriptInterface public boolean garmentParserReady(){return studioTryOn!=null&&studioTryOn.scanAvailable();}
         @JavascriptInterface public boolean scanGarmentMap(String token,String photo){
             return studioTryOn!=null&&studioTryOn.submitScan(token,photo,(id,message,labels,w,h,elapsed)->runOnUiThread(()->{
@@ -172,6 +191,7 @@ public final class MainActivity extends Activity {
             }));
         }
         @JavascriptInterface public void openAiLab(){
+            if(fashnRuntime!=null)fashnRuntime.cancel(true);
             if(studioTryOn!=null)studioTryOn.beforeSetup(()->runOnUiThread(()->{if(!isFinishing())startActivityForResult(new Intent(MainActivity.this,de.closette.app.lab.FashnSetupActivity.class),450);}));
         }
         @JavascriptInterface public void exportBackup(String backup){
@@ -189,6 +209,6 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public void check(){status("Offline KI-Test · neue APK separat installieren",false);}
     }
     @Override public void onBackPressed(){if(web!=null&&web.canGoBack())web.goBack();else super.onBackPressed();}
-    @Override protected void onResume(){super.onResume();if(web!=null)web.evaluateJavascript("window.closetteNativeResume&&window.closetteNativeResume()",null);}
-    @Override protected void onDestroy(){if(studioTryOn!=null)studioTryOn.close();finishChoice(null);if(web!=null){web.removeJavascriptInterface("NativeUpdate");web.destroy();web=null;}executor.shutdown();super.onDestroy();}
+    @Override protected void onResume(){super.onResume();if(fashnRuntime!=null)fashnRuntime.replay();if(web!=null)web.evaluateJavascript("window.closetteNativeResume&&window.closetteNativeResume()",null);}
+    @Override protected void onDestroy(){if(fashnRuntime!=null)fashnRuntime.detach(fashnUi);finishChoice(null);if(web!=null){web.removeJavascriptInterface("NativeUpdate");web.destroy();web=null;}executor.shutdown();super.onDestroy();}
 }
