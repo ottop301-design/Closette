@@ -1,0 +1,73 @@
+name: Closette offline FASHN Android test APK
+on:
+  push:
+    branches: [research/fashn-quality-first]
+    paths:
+      - 'android/**'
+      - 'web/**'
+      - '.github/workflows/fashn-android-test.yml'
+      - 'research/tryon/fashn-studio.test.cjs'
+permissions:
+  contents: read
+concurrency:
+  group: closette-fashn-test-build
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate web and prepare original local vision assets
+        run: |
+          node --check web/app.js
+          node --check web/photo-tryon.js
+          node --check web/fashn-studio.js
+          node --test research/tryon/fashn-studio.test.cjs
+          python3 -m pip install --no-deps ai-edge-litert==2.5.0 flatbuffers==26.12.11 numpy==2.3.5
+          python3 scripts/prepare-ai.py
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Build and verify isolated APK (no model execution)
+        run: |
+          cd android
+          gradle --no-daemon :app:testReleaseUnitTest :app:assembleRelease
+          cd ..
+          cp android/app/build/outputs/apk/release/app-release-unsigned.apk Closette-KI-Test-unsigned.apk
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          cp "$sdk/lib/apksigner.jar" apksigner.jar
+          "$sdk/aapt" dump badging Closette-KI-Test-unsigned.apk > manifest-check.txt
+          "$sdk/aapt" dump permissions Closette-KI-Test-unsigned.apk > permissions-check.txt
+          grep -q "name='de.closette.app.fashn'" manifest-check.txt
+          grep -q "application-label:'Closette KI-Test'" manifest-check.txt
+          ! grep -q android.permission.INTERNET permissions-check.txt
+          python3 - <<'PY'
+          import zipfile,hashlib,json
+          with zipfile.ZipFile("Closette-KI-Test-unsigned.apk") as z:
+              m=json.loads(z.read("assets/fashn/verified-pack.json"))
+              assert len(m["graphs"])==32
+              for name,g in m["graphs"].items():
+                  assert hashlib.sha256(z.read("assets/fashn/"+name+".onnx")).hexdigest()==g["graph_sha256"],name
+              assert not any(n.endswith(".safetensors") or n.endswith(".bin") and n.startswith("assets/fashn/") for n in z.namelist())
+              assert "lib/arm64-v8a/libonnxruntime.so" in z.namelist()
+              assert "assets/fashn-studio.js" in z.namelist()
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Closette-FASHN-offline-test-unsigned
+          path: |
+            Closette-KI-Test-unsigned.apk
+            apksigner.jar
+            manifest-check.txt
+            permissions-check.txt
+            android/app/build/test-results/testReleaseUnitTest/*.xml
+          if-no-files-found: error

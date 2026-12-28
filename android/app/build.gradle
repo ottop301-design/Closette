@@ -3,13 +3,13 @@ android {
     namespace 'de.closette.app'
     compileSdk 35
     defaultConfig {
-        applicationId 'de.closette.app'
+        applicationId 'de.closette.app.fashn'
         minSdk 26
         targetSdk 34
-        versionCode 200
-        versionName '1.10.0-beta'
+        versionCode 1110
+        versionName '1.11.0-fashn-test'
     }
-    sourceSets { main { assets.srcDirs = ['../../web'] } }
+    sourceSets { main { assets.srcDirs = ['../../web', 'src/main/assets'] } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
 dependencies {

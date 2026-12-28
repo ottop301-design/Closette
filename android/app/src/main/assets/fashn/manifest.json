@@ -1,0 +1,1928 @@
+{
+  "format": "closette-fashn-f16-storage-query-chunks-v1",
+  "checkpoint_sha256": "d6cd38286885bc29fa487ea9383f80ffeb95862e7747c630d42c5d3c05bdd35a",
+  "checkpoint_size": 1943668048,
+  "blocks": {
+    "patch0": {
+      "weights": [
+        {
+          "initializer": "modulation.lin.weight__half",
+          "source": "x_patch_mixer.0.modulation.lin.weight",
+          "transpose": false,
+          "dims": [
+            3840,
+            1280
+          ],
+          "bytes": 9830400,
+          "offset": 0
+        },
+        {
+          "initializer": "onnx::MatMul_260__half",
+          "source": "x_patch_mixer.0.linear1.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            8960
+          ],
+          "bytes": 22937600,
+          "offset": 9830400
+        },
+        {
+          "initializer": "onnx::MatMul_269__half",
+          "source": "x_patch_mixer.0.linear2.weight",
+          "transpose": true,
+          "dims": [
+            6400,
+            1280
+          ],
+          "bytes": 16384000,
+          "offset": 32768000
+        }
+      ],
+      "template_sha256": "2e383ffc65d6eabd0bcc22e982290d38584e386c75d6d06a29747cfedd7450f3",
+      "desktop_graph_sha256": "695423f11bc0bd67f5d37c0397ac94fc51d2e14e2f91077ccac038fa3d0f2e17",
+      "file_bytes": 49241217,
+      "external_bytes": 49152000,
+      "maximum_weight_abs_error": 2.9802322387695312e-08
+    },
+    "patch1": {
+      "weights": [
+        {
+          "initializer": "modulation.lin.weight__half",
+          "source": "x_patch_mixer.1.modulation.lin.weight",
+          "transpose": false,
+          "dims": [
+            3840,
+            1280
+          ],
+          "bytes": 9830400,
+          "offset": 0
+        },
+        {
+          "initializer": "onnx::MatMul_260__half",
+          "source": "x_patch_mixer.1.linear1.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            8960
+          ],
+          "bytes": 22937600,
+          "offset": 9830400
+        },
+        {
+          "initializer": "onnx::MatMul_269__half",
+          "source": "x_patch_mixer.1.linear2.weight",
+          "transpose": true,
+          "dims": [
+            6400,
+            1280
+          ],
+          "bytes": 16384000,
+          "offset": 32768000
+        }
+      ],
+      "template_sha256": "24289c16eea1b050532e47bcd7c9438ea6c24a3e462aa20a5fa6a2ad1d45094d",
+      "desktop_graph_sha256": "19feec4b8be5c7910d640f85f47078d1e508cc39377cf4bcb43338c7b66261e3",
+      "file_bytes": 49241217,
+      "external_bytes": 49152000,
+      "maximum_weight_abs_error": 2.9802322387695312e-08
+    },
+    "patch2": {
+      "weights": [
+        {
+          "initializer": "modulation.lin.weight__half",
+          "source": "x_patch_mixer.2.modulation.lin.weight",
+          "transpose": false,
+          "dims": [
+            3840,
+            1280
+          ],
+          "bytes": 9830400,
+          "offset": 0
+        },
+        {
+          "initializer": "onnx::MatMul_260__half",
+          "source": "x_patch_mixer.2.linear1.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            8960
+          ],
+          "bytes": 22937600,
+          "offset": 9830400
+        },
+        {
+          "initializer": "onnx::MatMul_269__half",
+          "source": "x_patch_mixer.2.linear2.weight",
+          "transpose": true,
+          "dims": [
+            6400,
+            1280
+          ],
+          "bytes": 16384000,
+          "offset": 32768000
+        }
+      ],
+      "template_sha256": "ac47be812170ebf0592cd208b28ca3de3f27bf4947db40e9269962cc474df5cb",
+      "desktop_graph_sha256": "c12d804f89f46d124d7deccad11098ff8ff45de883917a3fd096f0ed9de2d869",
+      "file_bytes": 49241217,
+      "external_bytes": 49152000,
+      "maximum_weight_abs_error": 2.9802322387695312e-08
+    },
+    "patch3": {
+      "weights": [
+        {
+          "initializer": "modulation.lin.weight__half",
+          "source": "x_patch_mixer.3.modulation.lin.weight",
+          "transpose": false,
+          "dims": [
+            3840,
+            1280
+          ],
+          "bytes": 9830400,
+          "offset": 0
+        },
+        {
+          "initializer": "onnx::MatMul_260__half",
+          "source": "x_patch_mixer.3.linear1.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            8960
+          ],
+          "bytes": 22937600,
+          "offset": 9830400
+        },
+        {
+          "initializer": "onnx::MatMul_269__half",
+          "source": "x_patch_mixer.3.linear2.weight",
+          "transpose": true,
+          "dims": [
+            6400,
+            1280
+          ],
+          "bytes": 16384000,
+          "offset": 32768000
+        }
+      ],
+      "template_sha256": "f47d09d49814c8c0e6378a0c908fc8d7a2acaaafd3d373c6198595fa8bb98e21",
+      "desktop_graph_sha256": "8f3a1d73eb1dacc6a66bdbdb1ccfb12df1d8cca46752583fdb0df35ded59c60b",
+      "file_bytes": 49241217,
+      "external_bytes": 49152000,
+      "maximum_weight_abs_error": 2.9802322387695312e-08
+    },
+    "double0": {
+      "weights": [
+        {
+          "initializer": "img_mod.lin.weight__half",
+          "source": "double_blocks.0.img_mod.lin.weight",
+          "transpose": false,
+          "dims": [
+            7680,
+            1280
+          ],
+          "bytes": 19660800,
+          "offset": 0
+        },
+        {
+          "initializer": "txt_mod.lin.weight__half",
+          "source": "double_blocks.0.txt_mod.lin.weight",
+          "transpose": false,
+          "dims": [
+            7680,
+            1280
+          ],
+          "bytes": 19660800,
+          "offset": 19660800
+        },
+        {
+          "initializer": "onnx::MatMul_456__half",
+          "source": "double_blocks.0.img_attn.qkv.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            3840
+          ],
+          "bytes": 9830400,
+          "offset": 39321600
+        },
+        {
+          "initializer": "onnx::MatMul_459__half",
+          "source": "double_blocks.0.txt_attn.qkv.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            3840
+          ],
+          "bytes": 9830400,
+          "offset": 49152000
+        },
+        {
+          "initializer": "onnx::MatMul_474__half",
+          "source": "double_blocks.0.img_attn.proj.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            1280
+          ],
+          "bytes": 3276800,
+          "offset": 58982400
+        },
+        {
+          "initializer": "onnx::MatMul_475__half",
+          "source": "double_blocks.0.img_mlp.0.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            5120
+          ],
+          "bytes": 13107200,
+          "offset": 62259200
+        },
+        {
+          "initializer": "onnx::MatMul_476__half",
+          "source": "double_blocks.0.img_mlp.2.weight",
+          "transpose": true,
+          "dims": [
+            5120,
+            1280
+          ],
+          "bytes": 13107200,
+          "offset": 75366400
+        },
+        {
+          "initializer": "onnx::MatMul_477__half",
+          "source": "double_blocks.0.txt_attn.proj.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            1280
+          ],
+          "bytes": 3276800,
+          "offset": 88473600
+        },
+        {
+          "initializer": "onnx::MatMul_478__half",
+          "source": "double_blocks.0.txt_mlp.0.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            5120
+          ],
+          "bytes": 13107200,
+          "offset": 91750400
+        },
+        {
+          "initializer": "onnx::MatMul_479__half",
+          "source": "double_blocks.0.txt_mlp.2.weight",
+          "transpose": true,
+          "dims": [
+            5120,
+            1280
+          ],
+          "bytes": 13107200,
+          "offset": 104857600
+        }
+      ],
+      "template_sha256": "a4089405e60c7250dc14b04fdd21d750f49afe9437d8f848134bef227122e5a5",
+      "desktop_graph_sha256": "74897b150968e5342b070c4bf2b01821e488224e85889470e8150c19b8ebd984",
+      "file_bytes": 118201554,
+      "external_bytes": 117964800,
+      "maximum_weight_abs_error": 2.9802322387695312e-08
+    },
+    "double1": {
+      "weights": [
+        {
+          "initializer": "img_mod.lin.weight__half",
+          "source": "double_blocks.1.img_mod.lin.weight",
+          "transpose": false,
+          "dims": [
+            7680,
+            1280
+          ],
+          "bytes": 19660800,
+          "offset": 0
+        },
+        {
+          "initializer": "txt_mod.lin.weight__half",
+          "source": "double_blocks.1.txt_mod.lin.weight",
+          "transpose": false,
+          "dims": [
+            7680,
+            1280
+          ],
+          "bytes": 19660800,
+          "offset": 19660800
+        },
+        {
+          "initializer": "onnx::MatMul_456__half",
+          "source": "double_blocks.1.img_attn.qkv.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            3840
+          ],
+          "bytes": 9830400,
+          "offset": 39321600
+        },
+        {
+          "initializer": "onnx::MatMul_459__half",
+          "source": "double_blocks.1.txt_attn.qkv.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            3840
+          ],
+          "bytes": 9830400,
+          "offset": 49152000
+        },
+        {
+          "initializer": "onnx::MatMul_474__half",
+          "source": "double_blocks.1.img_attn.proj.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            1280
+          ],
+          "bytes": 3276800,
+          "offset": 58982400
+        },
+        {
+          "initializer": "onnx::MatMul_475__half",
+          "source": "double_blocks.1.img_mlp.0.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            5120
+          ],
+          "bytes": 13107200,
+          "offset": 62259200
+        },
+        {
+          "initializer": "onnx::MatMul_476__half",
+          "source": "double_blocks.1.img_mlp.2.weight",
+          "transpose": true,
+          "dims": [
+            5120,
+            1280
+          ],
+          "bytes": 13107200,
+          "offset": 75366400
+        },
+        {
+          "initializer": "onnx::MatMul_477__half",
+          "source": "double_blocks.1.txt_attn.proj.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            1280
+          ],
+          "bytes": 3276800,
+          "offset": 88473600
+        },
+        {
+          "initializer": "onnx::MatMul_478__half",
+          "source": "double_blocks.1.txt_mlp.0.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            5120
+          ],
+          "bytes": 13107200,
+          "offset": 91750400
+        },
+        {
+          "initializer": "onnx::MatMul_479__half",
+          "source": "double_blocks.1.txt_mlp.2.weight",
+          "transpose": true,
+          "dims": [
+            5120,
+            1280
+          ],
+          "bytes": 13107200,
+          "offset": 104857600
+        }
+      ],
+      "template_sha256": "108851cfc4eb3b88ae272825354da11659e5bcaceabedc6cf11fd9116f525845",
+      "desktop_graph_sha256": "d6babc96129973381de34d3957456a63cce7dd5d67a824a70ab93a904b1fc25d",
+      "file_bytes": 118201554,
+      "external_bytes": 117964800,
+      "maximum_weight_abs_error": 2.9802322387695312e-08
+    },
+    "double2": {
+      "weights": [
+        {
+          "initializer": "img_mod.lin.weight__half",
+          "source": "double_blocks.2.img_mod.lin.weight",
+          "transpose": false,
+          "dims": [
+            7680,
+            1280
+          ],
+          "bytes": 19660800,
+          "offset": 0
+        },
+        {
+          "initializer": "txt_mod.lin.weight__half",
+          "source": "double_blocks.2.txt_mod.lin.weight",
+          "transpose": false,
+          "dims": [
+            7680,
+            1280
+          ],
+          "bytes": 19660800,
+          "offset": 19660800
+        },
+        {
+          "initializer": "onnx::MatMul_456__half",
+          "source": "double_blocks.2.img_attn.qkv.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            3840
+          ],
+          "bytes": 9830400,
+          "offset": 39321600
+        },
+        {
+          "initializer": "onnx::MatMul_459__half",
+          "source": "double_blocks.2.txt_attn.qkv.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            3840
+          ],
+          "bytes": 9830400,
+          "offset": 49152000
+        },
+        {
+          "initializer": "onnx::MatMul_474__half",
+          "source": "double_blocks.2.img_attn.proj.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            1280
+          ],
+          "bytes": 3276800,
+          "offset": 58982400
+        },
+        {
+          "initializer": "onnx::MatMul_475__half",
+          "source": "double_blocks.2.img_mlp.0.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            5120
+          ],
+          "bytes": 13107200,
+          "offset": 62259200
+        },
+        {
+          "initializer": "onnx::MatMul_476__half",
+          "source": "double_blocks.2.img_mlp.2.weight",
+          "transpose": true,
+          "dims": [
+            5120,
+            1280
+          ],
+          "bytes": 13107200,
+          "offset": 75366400
+        },
+        {
+          "initializer": "onnx::MatMul_477__half",
+          "source": "double_blocks.2.txt_attn.proj.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            1280
+          ],
+          "bytes": 3276800,
+          "offset": 88473600
+        },
+        {
+          "initializer": "onnx::MatMul_478__half",
+          "source": "double_blocks.2.txt_mlp.0.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            5120
+          ],
+          "bytes": 13107200,
+          "offset": 91750400
+        },
+        {
+          "initializer": "onnx::MatMul_479__half",
+          "source": "double_blocks.2.txt_mlp.2.weight",
+          "transpose": true,
+          "dims": [
+            5120,
+            1280
+          ],
+          "bytes": 13107200,
+          "offset": 104857600
+        }
+      ],
+      "template_sha256": "c1300ba1ea65690f07fd8d247b33c4bc8dbca3196ed0da807245e39f73620a72",
+      "desktop_graph_sha256": "780c064a57e0684035d6bbf94acbf02b590b2e9dcded6bf7d2c19693e0aaa32e",
+      "file_bytes": 118201554,
+      "external_bytes": 117964800,
+      "maximum_weight_abs_error": 2.9802322387695312e-08
+    },
+    "double3": {
+      "weights": [
+        {
+          "initializer": "img_mod.lin.weight__half",
+          "source": "double_blocks.3.img_mod.lin.weight",
+          "transpose": false,
+          "dims": [
+            7680,
+            1280
+          ],
+          "bytes": 19660800,
+          "offset": 0
+        },
+        {
+          "initializer": "txt_mod.lin.weight__half",
+          "source": "double_blocks.3.txt_mod.lin.weight",
+          "transpose": false,
+          "dims": [
+            7680,
+            1280
+          ],
+          "bytes": 19660800,
+          "offset": 19660800
+        },
+        {
+          "initializer": "onnx::MatMul_456__half",
+          "source": "double_blocks.3.img_attn.qkv.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            3840
+          ],
+          "bytes": 9830400,
+          "offset": 39321600
+        },
+        {
+          "initializer": "onnx::MatMul_459__half",
+          "source": "double_blocks.3.txt_attn.qkv.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            3840
+          ],
+          "bytes": 9830400,
+          "offset": 49152000
+        },
+        {
+          "initializer": "onnx::MatMul_474__half",
+          "source": "double_blocks.3.img_attn.proj.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            1280
+          ],
+          "bytes": 3276800,
+          "offset": 58982400
+        },
+        {
+          "initializer": "onnx::MatMul_475__half",
+          "source": "double_blocks.3.img_mlp.0.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            5120
+          ],
+          "bytes": 13107200,
+          "offset": 62259200
+        },
+        {
+          "initializer": "onnx::MatMul_476__half",
+          "source": "double_blocks.3.img_mlp.2.weight",
+          "transpose": true,
+          "dims": [
+            5120,
+            1280
+          ],
+          "bytes": 13107200,
+          "offset": 75366400
+        },
+        {
+          "initializer": "onnx::MatMul_477__half",
+          "source": "double_blocks.3.txt_attn.proj.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            1280
+          ],
+          "bytes": 3276800,
+          "offset": 88473600
+        },
+        {
+          "initializer": "onnx::MatMul_478__half",
+          "source": "double_blocks.3.txt_mlp.0.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            5120
+          ],
+          "bytes": 13107200,
+          "offset": 91750400
+        },
+        {
+          "initializer": "onnx::MatMul_479__half",
+          "source": "double_blocks.3.txt_mlp.2.weight",
+          "transpose": true,
+          "dims": [
+            5120,
+            1280
+          ],
+          "bytes": 13107200,
+          "offset": 104857600
+        }
+      ],
+      "template_sha256": "d124ef8ce747d6ceb55d95488d41ff714928599cee5807b971b904a8eb99cbf7",
+      "desktop_graph_sha256": "6c11a14d3e39ce3628914fb6f07da4a6e7dcef7ad16248d5ee107903648df96e",
+      "file_bytes": 118201554,
+      "external_bytes": 117964800,
+      "maximum_weight_abs_error": 2.9802322387695312e-08
+    },
+    "double4": {
+      "weights": [
+        {
+          "initializer": "img_mod.lin.weight__half",
+          "source": "double_blocks.4.img_mod.lin.weight",
+          "transpose": false,
+          "dims": [
+            7680,
+            1280
+          ],
+          "bytes": 19660800,
+          "offset": 0
+        },
+        {
+          "initializer": "txt_mod.lin.weight__half",
+          "source": "double_blocks.4.txt_mod.lin.weight",
+          "transpose": false,
+          "dims": [
+            7680,
+            1280
+          ],
+          "bytes": 19660800,
+          "offset": 19660800
+        },
+        {
+          "initializer": "onnx::MatMul_456__half",
+          "source": "double_blocks.4.img_attn.qkv.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            3840
+          ],
+          "bytes": 9830400,
+          "offset": 39321600
+        },
+        {
+          "initializer": "onnx::MatMul_459__half",
+          "source": "double_blocks.4.txt_attn.qkv.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            3840
+          ],
+          "bytes": 9830400,
+          "offset": 49152000
+        },
+        {
+          "initializer": "onnx::MatMul_474__half",
+          "source": "double_blocks.4.img_attn.proj.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            1280
+          ],
+          "bytes": 3276800,
+          "offset": 58982400
+        },
+        {
+          "initializer": "onnx::MatMul_475__half",
+          "source": "double_blocks.4.img_mlp.0.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            5120
+          ],
+          "bytes": 13107200,
+          "offset": 62259200
+        },
+        {
+          "initializer": "onnx::MatMul_476__half",
+          "source": "double_blocks.4.img_mlp.2.weight",
+          "transpose": true,
+          "dims": [
+            5120,
+            1280
+          ],
+          "bytes": 13107200,
+          "offset": 75366400
+        },
+        {
+          "initializer": "onnx::MatMul_477__half",
+          "source": "double_blocks.4.txt_attn.proj.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            1280
+          ],
+          "bytes": 3276800,
+          "offset": 88473600
+        },
+        {
+          "initializer": "onnx::MatMul_478__half",
+          "source": "double_blocks.4.txt_mlp.0.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            5120
+          ],
+          "bytes": 13107200,
+          "offset": 91750400
+        },
+        {
+          "initializer": "onnx::MatMul_479__half",
+          "source": "double_blocks.4.txt_mlp.2.weight",
+          "transpose": true,
+          "dims": [
+            5120,
+            1280
+          ],
+          "bytes": 13107200,
+          "offset": 104857600
+        }
+      ],
+      "template_sha256": "8b6f6dd02aae2369f8aff3c1302c5d58eded12d1d842ddde65631e2fd3afb6bf",
+      "desktop_graph_sha256": "6d36a709d0bbdb800a4a21709ebde149e530e19ebd05f4c0adb1a333b4ddc0b2",
+      "file_bytes": 118201554,
+      "external_bytes": 117964800,
+      "maximum_weight_abs_error": 2.9802322387695312e-08
+    },
+    "double5": {
+      "weights": [
+        {
+          "initializer": "img_mod.lin.weight__half",
+          "source": "double_blocks.5.img_mod.lin.weight",
+          "transpose": false,
+          "dims": [
+            7680,
+            1280
+          ],
+          "bytes": 19660800,
+          "offset": 0
+        },
+        {
+          "initializer": "txt_mod.lin.weight__half",
+          "source": "double_blocks.5.txt_mod.lin.weight",
+          "transpose": false,
+          "dims": [
+            7680,
+            1280
+          ],
+          "bytes": 19660800,
+          "offset": 19660800
+        },
+        {
+          "initializer": "onnx::MatMul_456__half",
+          "source": "double_blocks.5.img_attn.qkv.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            3840
+          ],
+          "bytes": 9830400,
+          "offset": 39321600
+        },
+        {
+          "initializer": "onnx::MatMul_459__half",
+          "source": "double_blocks.5.txt_attn.qkv.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            3840
+          ],
+          "bytes": 9830400,
+          "offset": 49152000
+        },
+        {
+          "initializer": "onnx::MatMul_474__half",
+          "source": "double_blocks.5.img_attn.proj.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            1280
+          ],
+          "bytes": 3276800,
+          "offset": 58982400
+        },
+        {
+          "initializer": "onnx::MatMul_475__half",
+          "source": "double_blocks.5.img_mlp.0.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            5120
+          ],
+          "bytes": 13107200,
+          "offset": 62259200
+        },
+        {
+          "initializer": "onnx::MatMul_476__half",
+          "source": "double_blocks.5.img_mlp.2.weight",
+          "transpose": true,
+          "dims": [
+            5120,
+            1280
+          ],
+          "bytes": 13107200,
+          "offset": 75366400
+        },
+        {
+          "initializer": "onnx::MatMul_477__half",
+          "source": "double_blocks.5.txt_attn.proj.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            1280
+          ],
+          "bytes": 3276800,
+          "offset": 88473600
+        },
+        {
+          "initializer": "onnx::MatMul_478__half",
+          "source": "double_blocks.5.txt_mlp.0.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            5120
+          ],
+          "bytes": 13107200,
+          "offset": 91750400
+        },
+        {
+          "initializer": "onnx::MatMul_479__half",
+          "source": "double_blocks.5.txt_mlp.2.weight",
+          "transpose": true,
+          "dims": [
+            5120,
+            1280
+          ],
+          "bytes": 13107200,
+          "offset": 104857600
+        }
+      ],
+      "template_sha256": "3e7caff704ec7aee5084b8457fa2a50646ca80fe6d1e69a64a1054c225f956b7",
+      "desktop_graph_sha256": "d1081b65266f9436d3ffa06c93a54c3fa2ab42d0ff3b0683b12c403f3939bdf6",
+      "file_bytes": 118201554,
+      "external_bytes": 117964800,
+      "maximum_weight_abs_error": 2.9802322387695312e-08
+    },
+    "double6": {
+      "weights": [
+        {
+          "initializer": "img_mod.lin.weight__half",
+          "source": "double_blocks.6.img_mod.lin.weight",
+          "transpose": false,
+          "dims": [
+            7680,
+            1280
+          ],
+          "bytes": 19660800,
+          "offset": 0
+        },
+        {
+          "initializer": "txt_mod.lin.weight__half",
+          "source": "double_blocks.6.txt_mod.lin.weight",
+          "transpose": false,
+          "dims": [
+            7680,
+            1280
+          ],
+          "bytes": 19660800,
+          "offset": 19660800
+        },
+        {
+          "initializer": "onnx::MatMul_456__half",
+          "source": "double_blocks.6.img_attn.qkv.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            3840
+          ],
+          "bytes": 9830400,
+          "offset": 39321600
+        },
+        {
+          "initializer": "onnx::MatMul_459__half",
+          "source": "double_blocks.6.txt_attn.qkv.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            3840
+          ],
+          "bytes": 9830400,
+          "offset": 49152000
+        },
+        {
+          "initializer": "onnx::MatMul_474__half",
+          "source": "double_blocks.6.img_attn.proj.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            1280
+          ],
+          "bytes": 3276800,
+          "offset": 58982400
+        },
+        {
+          "initializer": "onnx::MatMul_475__half",
+          "source": "double_blocks.6.img_mlp.0.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            5120
+          ],
+          "bytes": 13107200,
+          "offset": 62259200
+        },
+        {
+          "initializer": "onnx::MatMul_476__half",
+          "source": "double_blocks.6.img_mlp.2.weight",
+          "transpose": true,
+          "dims": [
+            5120,
+            1280
+          ],
+          "bytes": 13107200,
+          "offset": 75366400
+        },
+        {
+          "initializer": "onnx::MatMul_477__half",
+          "source": "double_blocks.6.txt_attn.proj.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            1280
+          ],
+          "bytes": 3276800,
+          "offset": 88473600
+        },
+        {
+          "initializer": "onnx::MatMul_478__half",
+          "source": "double_blocks.6.txt_mlp.0.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            5120
+          ],
+          "bytes": 13107200,
+          "offset": 91750400
+        },
+        {
+          "initializer": "onnx::MatMul_479__half",
+          "source": "double_blocks.6.txt_mlp.2.weight",
+          "transpose": true,
+          "dims": [
+            5120,
+            1280
+          ],
+          "bytes": 13107200,
+          "offset": 104857600
+        }
+      ],
+      "template_sha256": "c0281b475f2e7074bb3660ceb1aa3d75fa7846d86895efec2e105fec8138aed3",
+      "desktop_graph_sha256": "ea1b203d150572bea630eb90d35f60d09572f25ca4c8ffc28c1d7e51798c5d66",
+      "file_bytes": 118201554,
+      "external_bytes": 117964800,
+      "maximum_weight_abs_error": 2.9802322387695312e-08
+    },
+    "double7": {
+      "weights": [
+        {
+          "initializer": "img_mod.lin.weight__half",
+          "source": "double_blocks.7.img_mod.lin.weight",
+          "transpose": false,
+          "dims": [
+            7680,
+            1280
+          ],
+          "bytes": 19660800,
+          "offset": 0
+        },
+        {
+          "initializer": "txt_mod.lin.weight__half",
+          "source": "double_blocks.7.txt_mod.lin.weight",
+          "transpose": false,
+          "dims": [
+            7680,
+            1280
+          ],
+          "bytes": 19660800,
+          "offset": 19660800
+        },
+        {
+          "initializer": "onnx::MatMul_456__half",
+          "source": "double_blocks.7.img_attn.qkv.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            3840
+          ],
+          "bytes": 9830400,
+          "offset": 39321600
+        },
+        {
+          "initializer": "onnx::MatMul_459__half",
+          "source": "double_blocks.7.txt_attn.qkv.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            3840
+          ],
+          "bytes": 9830400,
+          "offset": 49152000
+        },
+        {
+          "initializer": "onnx::MatMul_474__half",
+          "source": "double_blocks.7.img_attn.proj.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            1280
+          ],
+          "bytes": 3276800,
+          "offset": 58982400
+        },
+        {
+          "initializer": "onnx::MatMul_475__half",
+          "source": "double_blocks.7.img_mlp.0.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            5120
+          ],
+          "bytes": 13107200,
+          "offset": 62259200
+        },
+        {
+          "initializer": "onnx::MatMul_476__half",
+          "source": "double_blocks.7.img_mlp.2.weight",
+          "transpose": true,
+          "dims": [
+            5120,
+            1280
+          ],
+          "bytes": 13107200,
+          "offset": 75366400
+        },
+        {
+          "initializer": "onnx::MatMul_477__half",
+          "source": "double_blocks.7.txt_attn.proj.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            1280
+          ],
+          "bytes": 3276800,
+          "offset": 88473600
+        },
+        {
+          "initializer": "onnx::MatMul_478__half",
+          "source": "double_blocks.7.txt_mlp.0.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            5120
+          ],
+          "bytes": 13107200,
+          "offset": 91750400
+        },
+        {
+          "initializer": "onnx::MatMul_479__half",
+          "source": "double_blocks.7.txt_mlp.2.weight",
+          "transpose": true,
+          "dims": [
+            5120,
+            1280
+          ],
+          "bytes": 13107200,
+          "offset": 104857600
+        }
+      ],
+      "template_sha256": "4babbdabeafec506b89eb938394b0ff344c7110570ce8c9c5244b1f3c225f984",
+      "desktop_graph_sha256": "e491ff1f1772eda8a0cf19b25d8faebed4165c4a9f90abededfdfd58e1b4ecc4",
+      "file_bytes": 118201554,
+      "external_bytes": 117964800,
+      "maximum_weight_abs_error": 2.9802322387695312e-08
+    },
+    "single0": {
+      "weights": [
+        {
+          "initializer": "modulation.lin.weight__half",
+          "source": "single_blocks.0.modulation.lin.weight",
+          "transpose": false,
+          "dims": [
+            3840,
+            1280
+          ],
+          "bytes": 9830400,
+          "offset": 0
+        },
+        {
+          "initializer": "onnx::MatMul_260__half",
+          "source": "single_blocks.0.linear1.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            8960
+          ],
+          "bytes": 22937600,
+          "offset": 9830400
+        },
+        {
+          "initializer": "onnx::MatMul_269__half",
+          "source": "single_blocks.0.linear2.weight",
+          "transpose": true,
+          "dims": [
+            6400,
+            1280
+          ],
+          "bytes": 16384000,
+          "offset": 32768000
+        }
+      ],
+      "template_sha256": "c13f12110a84cfe1899fffd7c8153e43d82d3f93cde7adb2d2412a2638749af5",
+      "desktop_graph_sha256": "aaf8f7365f8d15b10b422416b95d9072d3ad1ba638783415c2f02be412ecdf55",
+      "file_bytes": 49241217,
+      "external_bytes": 49152000,
+      "maximum_weight_abs_error": 2.9802322387695312e-08
+    },
+    "single1": {
+      "weights": [
+        {
+          "initializer": "modulation.lin.weight__half",
+          "source": "single_blocks.1.modulation.lin.weight",
+          "transpose": false,
+          "dims": [
+            3840,
+            1280
+          ],
+          "bytes": 9830400,
+          "offset": 0
+        },
+        {
+          "initializer": "onnx::MatMul_260__half",
+          "source": "single_blocks.1.linear1.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            8960
+          ],
+          "bytes": 22937600,
+          "offset": 9830400
+        },
+        {
+          "initializer": "onnx::MatMul_269__half",
+          "source": "single_blocks.1.linear2.weight",
+          "transpose": true,
+          "dims": [
+            6400,
+            1280
+          ],
+          "bytes": 16384000,
+          "offset": 32768000
+        }
+      ],
+      "template_sha256": "fa45336b1a9ed8a93de28060a4d36c6ed5ceb994831c0f61f32512b3c05c9a30",
+      "desktop_graph_sha256": "9d939253fac999e9d1201bbd1f030f47ddf623ea1098f1ebd79a80e78ecb4c16",
+      "file_bytes": 49241217,
+      "external_bytes": 49152000,
+      "maximum_weight_abs_error": 2.9802322387695312e-08
+    },
+    "single2": {
+      "weights": [
+        {
+          "initializer": "modulation.lin.weight__half",
+          "source": "single_blocks.2.modulation.lin.weight",
+          "transpose": false,
+          "dims": [
+            3840,
+            1280
+          ],
+          "bytes": 9830400,
+          "offset": 0
+        },
+        {
+          "initializer": "onnx::MatMul_260__half",
+          "source": "single_blocks.2.linear1.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            8960
+          ],
+          "bytes": 22937600,
+          "offset": 9830400
+        },
+        {
+          "initializer": "onnx::MatMul_269__half",
+          "source": "single_blocks.2.linear2.weight",
+          "transpose": true,
+          "dims": [
+            6400,
+            1280
+          ],
+          "bytes": 16384000,
+          "offset": 32768000
+        }
+      ],
+      "template_sha256": "a0a6f956458b7944f37a0ed74d47a1e5c3b6798c193240da2347f39b03017f6f",
+      "desktop_graph_sha256": "b2a04304b67216f3ac313f695224cf86a4cf47e82a376a9b431f3d6982c04433",
+      "file_bytes": 49241217,
+      "external_bytes": 49152000,
+      "maximum_weight_abs_error": 2.9802322387695312e-08
+    },
+    "single3": {
+      "weights": [
+        {
+          "initializer": "modulation.lin.weight__half",
+          "source": "single_blocks.3.modulation.lin.weight",
+          "transpose": false,
+          "dims": [
+            3840,
+            1280
+          ],
+          "bytes": 9830400,
+          "offset": 0
+        },
+        {
+          "initializer": "onnx::MatMul_260__half",
+          "source": "single_blocks.3.linear1.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            8960
+          ],
+          "bytes": 22937600,
+          "offset": 9830400
+        },
+        {
+          "initializer": "onnx::MatMul_269__half",
+          "source": "single_blocks.3.linear2.weight",
+          "transpose": true,
+          "dims": [
+            6400,
+            1280
+          ],
+          "bytes": 16384000,
+          "offset": 32768000
+        }
+      ],
+      "template_sha256": "f6cc9798879b4c9368a9109876ba57da040262eba98b0ee6f36b03cfc858e72b",
+      "desktop_graph_sha256": "0b0d86526ed0c91c380a762cee3943d85eb4e120ebe4fe1012ba89dd4f6b5dca",
+      "file_bytes": 49241217,
+      "external_bytes": 49152000,
+      "maximum_weight_abs_error": 2.9802322387695312e-08
+    },
+    "single4": {
+      "weights": [
+        {
+          "initializer": "modulation.lin.weight__half",
+          "source": "single_blocks.4.modulation.lin.weight",
+          "transpose": false,
+          "dims": [
+            3840,
+            1280
+          ],
+          "bytes": 9830400,
+          "offset": 0
+        },
+        {
+          "initializer": "onnx::MatMul_260__half",
+          "source": "single_blocks.4.linear1.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            8960
+          ],
+          "bytes": 22937600,
+          "offset": 9830400
+        },
+        {
+          "initializer": "onnx::MatMul_269__half",
+          "source": "single_blocks.4.linear2.weight",
+          "transpose": true,
+          "dims": [
+            6400,
+            1280
+          ],
+          "bytes": 16384000,
+          "offset": 32768000
+        }
+      ],
+      "template_sha256": "cc134c009ad0f32acc5d690fba0630de4c7d1b9333f92e2421809bef18bf2f49",
+      "desktop_graph_sha256": "f9134b6bed4178504933c2e17ab3ec98c2487d056d9da005fc58f3185fe03d02",
+      "file_bytes": 49241217,
+      "external_bytes": 49152000,
+      "maximum_weight_abs_error": 2.9802322387695312e-08
+    },
+    "single5": {
+      "weights": [
+        {
+          "initializer": "modulation.lin.weight__half",
+          "source": "single_blocks.5.modulation.lin.weight",
+          "transpose": false,
+          "dims": [
+            3840,
+            1280
+          ],
+          "bytes": 9830400,
+          "offset": 0
+        },
+        {
+          "initializer": "onnx::MatMul_260__half",
+          "source": "single_blocks.5.linear1.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            8960
+          ],
+          "bytes": 22937600,
+          "offset": 9830400
+        },
+        {
+          "initializer": "onnx::MatMul_269__half",
+          "source": "single_blocks.5.linear2.weight",
+          "transpose": true,
+          "dims": [
+            6400,
+            1280
+          ],
+          "bytes": 16384000,
+          "offset": 32768000
+        }
+      ],
+      "template_sha256": "e1f1129eebe711f2822e8972067ea3eeb8ddb8d843645df7645bb551bdb84d0c",
+      "desktop_graph_sha256": "a9da69bd8eaaa26e029b37328743b5ad7a94a9db1596acfd9a704752f13d5f6d",
+      "file_bytes": 49241217,
+      "external_bytes": 49152000,
+      "maximum_weight_abs_error": 2.9802322387695312e-08
+    },
+    "single6": {
+      "weights": [
+        {
+          "initializer": "modulation.lin.weight__half",
+          "source": "single_blocks.6.modulation.lin.weight",
+          "transpose": false,
+          "dims": [
+            3840,
+            1280
+          ],
+          "bytes": 9830400,
+          "offset": 0
+        },
+        {
+          "initializer": "onnx::MatMul_260__half",
+          "source": "single_blocks.6.linear1.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            8960
+          ],
+          "bytes": 22937600,
+          "offset": 9830400
+        },
+        {
+          "initializer": "onnx::MatMul_269__half",
+          "source": "single_blocks.6.linear2.weight",
+          "transpose": true,
+          "dims": [
+            6400,
+            1280
+          ],
+          "bytes": 16384000,
+          "offset": 32768000
+        }
+      ],
+      "template_sha256": "5153125cb1f79a913bf04b891c3173c913b237a4beb5c0e3fab38fad2b2d5e58",
+      "desktop_graph_sha256": "cece353ec73d8119c407586e13966b04d9eb780cee917b1ac67ee1f332746ba2",
+      "file_bytes": 49241217,
+      "external_bytes": 49152000,
+      "maximum_weight_abs_error": 2.9802322387695312e-08
+    },
+    "single7": {
+      "weights": [
+        {
+          "initializer": "modulation.lin.weight__half",
+          "source": "single_blocks.7.modulation.lin.weight",
+          "transpose": false,
+          "dims": [
+            3840,
+            1280
+          ],
+          "bytes": 9830400,
+          "offset": 0
+        },
+        {
+          "initializer": "onnx::MatMul_260__half",
+          "source": "single_blocks.7.linear1.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            8960
+          ],
+          "bytes": 22937600,
+          "offset": 9830400
+        },
+        {
+          "initializer": "onnx::MatMul_269__half",
+          "source": "single_blocks.7.linear2.weight",
+          "transpose": true,
+          "dims": [
+            6400,
+            1280
+          ],
+          "bytes": 16384000,
+          "offset": 32768000
+        }
+      ],
+      "template_sha256": "0c0ef971dd723964c7e3f8966494d7b2270b3d689f388f92ad04fa79de236287",
+      "desktop_graph_sha256": "c03fda9f4463c49b86607117d96cafdb3c45c4393be958ce53660b3da6d6ddd2",
+      "file_bytes": 49241217,
+      "external_bytes": 49152000,
+      "maximum_weight_abs_error": 2.9802322387695312e-08
+    },
+    "single8": {
+      "weights": [
+        {
+          "initializer": "modulation.lin.weight__half",
+          "source": "single_blocks.8.modulation.lin.weight",
+          "transpose": false,
+          "dims": [
+            3840,
+            1280
+          ],
+          "bytes": 9830400,
+          "offset": 0
+        },
+        {
+          "initializer": "onnx::MatMul_260__half",
+          "source": "single_blocks.8.linear1.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            8960
+          ],
+          "bytes": 22937600,
+          "offset": 9830400
+        },
+        {
+          "initializer": "onnx::MatMul_269__half",
+          "source": "single_blocks.8.linear2.weight",
+          "transpose": true,
+          "dims": [
+            6400,
+            1280
+          ],
+          "bytes": 16384000,
+          "offset": 32768000
+        }
+      ],
+      "template_sha256": "ddc8e86888b28576f3246de164bed6582dc4e399fbaf1b71d6b82b28b1d1bb43",
+      "desktop_graph_sha256": "473bc75c65548d7c0605e0e677ee1b1e6a1277a21c672bd7e4e24d40ebec0122",
+      "file_bytes": 49241217,
+      "external_bytes": 49152000,
+      "maximum_weight_abs_error": 2.9802322387695312e-08
+    },
+    "single9": {
+      "weights": [
+        {
+          "initializer": "modulation.lin.weight__half",
+          "source": "single_blocks.9.modulation.lin.weight",
+          "transpose": false,
+          "dims": [
+            3840,
+            1280
+          ],
+          "bytes": 9830400,
+          "offset": 0
+        },
+        {
+          "initializer": "onnx::MatMul_260__half",
+          "source": "single_blocks.9.linear1.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            8960
+          ],
+          "bytes": 22937600,
+          "offset": 9830400
+        },
+        {
+          "initializer": "onnx::MatMul_269__half",
+          "source": "single_blocks.9.linear2.weight",
+          "transpose": true,
+          "dims": [
+            6400,
+            1280
+          ],
+          "bytes": 16384000,
+          "offset": 32768000
+        }
+      ],
+      "template_sha256": "694fdac00e2d4e5a68a9d5c3ad92ae8801e2d3becc1928285dc5ac83dc9965b5",
+      "desktop_graph_sha256": "73150df1c9cd77bb2d1205902d99618f13eaa0601e6b6eff839ff9ba52aac152",
+      "file_bytes": 49241217,
+      "external_bytes": 49152000,
+      "maximum_weight_abs_error": 2.9802322387695312e-08
+    },
+    "single10": {
+      "weights": [
+        {
+          "initializer": "modulation.lin.weight__half",
+          "source": "single_blocks.10.modulation.lin.weight",
+          "transpose": false,
+          "dims": [
+            3840,
+            1280
+          ],
+          "bytes": 9830400,
+          "offset": 0
+        },
+        {
+          "initializer": "onnx::MatMul_260__half",
+          "source": "single_blocks.10.linear1.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            8960
+          ],
+          "bytes": 22937600,
+          "offset": 9830400
+        },
+        {
+          "initializer": "onnx::MatMul_269__half",
+          "source": "single_blocks.10.linear2.weight",
+          "transpose": true,
+          "dims": [
+            6400,
+            1280
+          ],
+          "bytes": 16384000,
+          "offset": 32768000
+        }
+      ],
+      "template_sha256": "7f146c550da822de62a9834f765734792c9243f8eef0adf6847f2ed05e283ad7",
+      "desktop_graph_sha256": "79e615c45145f211d674cad3ba272a4458eb5101afa0a3ba69dc281afbed9adf",
+      "file_bytes": 49241217,
+      "external_bytes": 49152000,
+      "maximum_weight_abs_error": 2.9802322387695312e-08
+    },
+    "single11": {
+      "weights": [
+        {
+          "initializer": "modulation.lin.weight__half",
+          "source": "single_blocks.11.modulation.lin.weight",
+          "transpose": false,
+          "dims": [
+            3840,
+            1280
+          ],
+          "bytes": 9830400,
+          "offset": 0
+        },
+        {
+          "initializer": "onnx::MatMul_260__half",
+          "source": "single_blocks.11.linear1.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            8960
+          ],
+          "bytes": 22937600,
+          "offset": 9830400
+        },
+        {
+          "initializer": "onnx::MatMul_269__half",
+          "source": "single_blocks.11.linear2.weight",
+          "transpose": true,
+          "dims": [
+            6400,
+            1280
+          ],
+          "bytes": 16384000,
+          "offset": 32768000
+        }
+      ],
+      "template_sha256": "df7baf8c253a0b53298ed5adce85b2c7cd17b72d04661f3503ac066d6d575e40",
+      "desktop_graph_sha256": "c6c6e138c7d09e1780f0b485b72d67af93bc34f0996640c290665f16ddb1dae5",
+      "file_bytes": 49241217,
+      "external_bytes": 49152000,
+      "maximum_weight_abs_error": 2.9802322387695312e-08
+    },
+    "single12": {
+      "weights": [
+        {
+          "initializer": "modulation.lin.weight__half",
+          "source": "single_blocks.12.modulation.lin.weight",
+          "transpose": false,
+          "dims": [
+            3840,
+            1280
+          ],
+          "bytes": 9830400,
+          "offset": 0
+        },
+        {
+          "initializer": "onnx::MatMul_260__half",
+          "source": "single_blocks.12.linear1.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            8960
+          ],
+          "bytes": 22937600,
+          "offset": 9830400
+        },
+        {
+          "initializer": "onnx::MatMul_269__half",
+          "source": "single_blocks.12.linear2.weight",
+          "transpose": true,
+          "dims": [
+            6400,
+            1280
+          ],
+          "bytes": 16384000,
+          "offset": 32768000
+        }
+      ],
+      "template_sha256": "cdd2f889d19326b218d1900e273749c957bc900d936b1b72a42e1fc6a9d3e52e",
+      "desktop_graph_sha256": "ebe7d7879a9ead239c706855635f19070326dbf86057ace774d4be426e70e262",
+      "file_bytes": 49241217,
+      "external_bytes": 49152000,
+      "maximum_weight_abs_error": 2.9802322387695312e-08
+    },
+    "single13": {
+      "weights": [
+        {
+          "initializer": "modulation.lin.weight__half",
+          "source": "single_blocks.13.modulation.lin.weight",
+          "transpose": false,
+          "dims": [
+            3840,
+            1280
+          ],
+          "bytes": 9830400,
+          "offset": 0
+        },
+        {
+          "initializer": "onnx::MatMul_260__half",
+          "source": "single_blocks.13.linear1.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            8960
+          ],
+          "bytes": 22937600,
+          "offset": 9830400
+        },
+        {
+          "initializer": "onnx::MatMul_269__half",
+          "source": "single_blocks.13.linear2.weight",
+          "transpose": true,
+          "dims": [
+            6400,
+            1280
+          ],
+          "bytes": 16384000,
+          "offset": 32768000
+        }
+      ],
+      "template_sha256": "39ed2fcec35132d45f3270a2cdc62483cdef0ceaad637a17299597b71e9485a4",
+      "desktop_graph_sha256": "dc21d0d63b157377f9a07c83c9cb6f4e8bb591a712316e5b2175e06d1bad7111",
+      "file_bytes": 49241217,
+      "external_bytes": 49152000,
+      "maximum_weight_abs_error": 2.9802322387695312e-08
+    },
+    "single14": {
+      "weights": [
+        {
+          "initializer": "modulation.lin.weight__half",
+          "source": "single_blocks.14.modulation.lin.weight",
+          "transpose": false,
+          "dims": [
+            3840,
+            1280
+          ],
+          "bytes": 9830400,
+          "offset": 0
+        },
+        {
+          "initializer": "onnx::MatMul_260__half",
+          "source": "single_blocks.14.linear1.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            8960
+          ],
+          "bytes": 22937600,
+          "offset": 9830400
+        },
+        {
+          "initializer": "onnx::MatMul_269__half",
+          "source": "single_blocks.14.linear2.weight",
+          "transpose": true,
+          "dims": [
+            6400,
+            1280
+          ],
+          "bytes": 16384000,
+          "offset": 32768000
+        }
+      ],
+      "template_sha256": "833cfea6d785500a09ba79b3bc217c3d38b7c68fa552da660d736f72d67c3693",
+      "desktop_graph_sha256": "e4336909ea5f9adf127bec2a96f615c10381cad858450061c172520e551746e0",
+      "file_bytes": 49241217,
+      "external_bytes": 49152000,
+      "maximum_weight_abs_error": 2.9802322387695312e-08
+    },
+    "single15": {
+      "weights": [
+        {
+          "initializer": "modulation.lin.weight__half",
+          "source": "single_blocks.15.modulation.lin.weight",
+          "transpose": false,
+          "dims": [
+            3840,
+            1280
+          ],
+          "bytes": 9830400,
+          "offset": 0
+        },
+        {
+          "initializer": "onnx::MatMul_260__half",
+          "source": "single_blocks.15.linear1.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            8960
+          ],
+          "bytes": 22937600,
+          "offset": 9830400
+        },
+        {
+          "initializer": "onnx::MatMul_269__half",
+          "source": "single_blocks.15.linear2.weight",
+          "transpose": true,
+          "dims": [
+            6400,
+            1280
+          ],
+          "bytes": 16384000,
+          "offset": 32768000
+        }
+      ],
+      "template_sha256": "75989b33d96fd04b9ed61cdf031b94c5aabb7679ddd2ec5dc82d4cf4572d79f8",
+      "desktop_graph_sha256": "24cba75bd91dcb64aa172fec19363b810b9d08e75e1fb2a2f815bc330bc927cb",
+      "file_bytes": 49241217,
+      "external_bytes": 49152000,
+      "maximum_weight_abs_error": 2.9802322387695312e-08
+    },
+    "final": {
+      "weights": [
+        {
+          "initializer": "adaLN_modulation.1.weight__half",
+          "source": "final_layer.adaLN_modulation.1.weight",
+          "transpose": false,
+          "dims": [
+            2560,
+            1280
+          ],
+          "bytes": 6553600,
+          "offset": 0
+        },
+        {
+          "initializer": "onnx::MatMul_37__half",
+          "source": "final_layer.linear.weight",
+          "transpose": true,
+          "dims": [
+            1280,
+            432
+          ],
+          "bytes": 1105920,
+          "offset": 6553600
+        }
+      ],
+      "template_sha256": "e7b147cc79e6ef1bf335f23b3027e57b4c5b2081b831b7e5c3506000cbe4ce50",
+      "desktop_graph_sha256": "2ea6f1db694062f873bfe24408580a3fa4d18d649dde09d8a736c1f24b6b4e92",
+      "file_bytes": 7685087,
+      "external_bytes": 7659520,
+      "maximum_weight_abs_error": 2.9802322387695312e-08
+    }
+  },
+  "status": "unverified_android_runtime; attention tested with pure NumPy ONNX reference",
+  "attention_query_chunk": 128,
+  "embeddings": {
+    "embed_person": {
+      "weights": [
+        {
+          "initializer": "m.proj.weight__half",
+          "source": "x_embedder.proj.weight",
+          "transpose": false,
+          "dims": [
+            1280,
+            7,
+            12,
+            12
+          ],
+          "bytes": 2580480,
+          "offset": 0
+        }
+      ],
+      "template_sha256": "7397c52b3221999b869c26b6c4a00a326e1975d72fc985303ba532e44098dd4f",
+      "external_bytes": 2580480,
+      "reference_relative_rmse": 6.281458126977668e-07,
+      "output_shape": [
+        1,
+        3456,
+        1280
+      ]
+    },
+    "embed_garment": {
+      "weights": [
+        {
+          "initializer": "m.proj.weight__half",
+          "source": "garment_embedder.proj.weight",
+          "transpose": false,
+          "dims": [
+            1280,
+            4,
+            12,
+            12
+          ],
+          "bytes": 1474560,
+          "offset": 0
+        }
+      ],
+      "template_sha256": "c22f3155a87aa9b3d2eb65f7c21aa74d85789e60bcf1213a5b6ef535b90b2489",
+      "external_bytes": 1474560,
+      "reference_relative_rmse": 5.060628609498963e-07,
+      "output_shape": [
+        1,
+        3456,
+        1280
+      ]
+    },
+    "embed_time": {
+      "weights": [
+        {
+          "initializer": "t.mlp.in_layer.weight__half",
+          "source": "t_embedder.mlp.in_layer.weight",
+          "transpose": false,
+          "dims": [
+            1280,
+            256
+          ],
+          "bytes": 655360,
+          "offset": 0
+        },
+        {
+          "initializer": "t.mlp.out_layer.weight__half",
+          "source": "t_embedder.mlp.out_layer.weight",
+          "transpose": false,
+          "dims": [
+            1280,
+            1280
+          ],
+          "bytes": 3276800,
+          "offset": 655360
+        },
+        {
+          "initializer": "y.weight__half",
+          "source": "y_embedder.weight",
+          "transpose": false,
+          "dims": [
+            4,
+            1280
+          ],
+          "bytes": 10240,
+          "offset": 3932160
+        }
+      ],
+      "template_sha256": "1aa12049d2eb76525cba6fd3c57590baecc3436cb134d2ae70cfeb4a67b025ec",
+      "external_bytes": 3942400,
+      "reference_relative_rmse": 1.895597847578756e-07,
+      "output_shape": [
+        1,
+        1280
+      ]
+    }
+  }
+}

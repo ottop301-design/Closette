@@ -1,6 +1,7 @@
 package de.closette.app.lab;
 
 import android.graphics.Bitmap;
+import android.content.Context;
 import android.graphics.BitmapFactory;
 import android.os.SystemClock;
 import android.util.Base64;
@@ -20,11 +21,21 @@ public final class StudioTryOn implements AutoCloseable {
     private MirrorTryOn.Person person;
     private String personHash;
     private Job pending;
+    private FashnRender fashn;
+    private final ProgressListener progressListener;
     private boolean running,closed,reset,scanBusy;
     private long epoch;
     public interface Listener {void result(String token,String message,String image,boolean cached,long elapsed);}
-    private static final class Job {final String token,person,garment;final long epoch;Job(String t,String p,String g,long e){token=t;person=p;garment=g;epoch=e;}}
-    public StudioTryOn(File modelDir,Listener listener)throws IOException {store=new VerifiedModelStore(modelDir);this.listener=listener;}
+    public interface ProgressListener {void progress(String token,String message,int done,int total);}
+    private static final class Job {final String token,person,garment;final long epoch;String pose,view,second;int kind,kind2;Job(String t,String p,String g,long e){token=t;person=p;garment=g;epoch=e;}}
+    public StudioTryOn(Context context,File modelDir,Listener listener,ProgressListener progress)throws IOException {store=new VerifiedModelStore(modelDir);this.listener=listener;progressListener=progress;try{fashn=new FashnRender(context,modelDir);}catch(Exception e){android.util.Log.w("ClosetteAI","Offline FASHN initialization unavailable",e);}}
+    public boolean fashnReady(){return fashn!=null&&fashn.ready();}
+    public synchronized boolean submitFashn(String token,String base,String garment,int kind,String second,int kind2,String pose,String view){
+        if(closed||!fashnReady()||token==null||!token.matches("[0-9a-zA-Z_-]{1,80}")||!data(base)||!data(garment)||kind<1||kind>3||pose==null||pose.length()>8192||!("front".equals(view)||"back".equals(view)))return false;
+        if(second!=null&&!second.isEmpty()&&(!data(second)||kind!=2||(kind2!=1&&kind2!=3)))return false;
+        Job j=new Job(token,base,garment,++epoch);j.pose=pose;j.kind=kind;j.second=second;j.kind2=kind2;j.view=view;pending=j;schedule();return true;
+    }
+    private synchronized boolean stopped(Job j){return closed||j.epoch!=epoch;}
     public static final VerifiedModelStore.Model[] REQUIRED={VerifiedModelStore.Model.FASHN_PARSER,VerifiedModelStore.Model.MIRROR_PARSE,VerifiedModelStore.Model.MIRROR_WARP,VerifiedModelStore.Model.MIRROR_GEN};
     public int count(){int n=0;for(VerifiedModelStore.Model m:REQUIRED)if(store.present(m))n++;return n;}
     private static boolean data(String s){return s!=null&&s.length()<=MAX_URI&&(s.startsWith("data:image/jpeg;base64,")||s.startsWith("data:image/png;base64,")||s.startsWith("data:image/webp;base64,"));}
@@ -37,15 +48,23 @@ public final class StudioTryOn implements AutoCloseable {
     private void drain(){
         while(true){Job j;boolean clear;
             synchronized(this){clear=reset;reset=false;j=pending;pending=null;if(j==null&&!clear){running=false;return;}}
-            if(clear)release();if(j==null)continue;long start=SystemClock.elapsedRealtime();
+            if(clear){release();if(fashn!=null)fashn.cache.clear();}if(j==null)continue;long start=SystemClock.elapsedRealtime();
             String result=null,msg;boolean cached=false;
             try{
+                if(j.pose!=null){
+                    release(); // never keep MIRROR/parser sessions resident during FASHN
+                    MirrorTryOn.Image base=decode(j.person),cloth=decode(j.garment);
+                    FashnRender.Part first=new FashnRender.Part(cloth,j.kind);
+                    FashnRender.Part[] parts=j.second==null||j.second.isEmpty()?new FashnRender.Part[]{first}:new FashnRender.Part[]{first,new FashnRender.Part(decode(j.second),j.kind2)};
+                    FashnRender.Result r=fashn.render(base,parts,j.view,j.pose,()->stopped(j),(message,done,total)->{if(!stopped(j))progressListener.progress(j.token,message,done,total);});
+                    cached=r.cached();result=encodePng(r.image());msg="FASHN v1.5 · "+(r.peakPssKb()/1024)+" MiB PSS gemessen";
+                }else{
                 if(count()!=4)throw new IOException("KI-Modelle fehlen. Bitte zuerst einrichten.");
                 ensure();MirrorTryOn.Image base=decode(j.person),garment=decode(j.garment);String ph=PreviewCache.fingerprint(base),gh=PreviewCache.fingerprint(garment);
                 if(!ph.equals(personHash)||person==null){cache.clear();person=null;personHash=null;person=mirror.preparePerson(base);personHash=ph;}
                 MirrorTryOn.Image out=cache.get(gh);cached=out!=null;
                 if(out==null){out=mirror.render(person,mirror.prepareGarment(garment));cache.put(gh,out);}
-                result=encode(out);msg="Neuronale Vorschau · nur T-Shirt";
+                result=encode(out);msg="Neuronale Vorschau · nur T-Shirt";}
             }catch(OutOfMemoryError e){release();msg="Nicht genügend Arbeitsspeicher für die Anprobe.";}
              catch(Exception e){String m=e.getMessage();msg=m==null?"Anprobe fehlgeschlagen":m.replace((char)10,' ').replace((char)13,' ');if(msg.length()>180)msg=msg.substring(0,180);}
             synchronized(this){if(!closed&&j.epoch==epoch)listener.result(j.token,msg,result,cached,SystemClock.elapsedRealtime()-start);}
@@ -109,6 +128,9 @@ public final class StudioTryOn implements AutoCloseable {
     private static String encode(MirrorTryOn.Image image)throws IOException{
         Bitmap b=Bitmap.createBitmap(image.pixels,image.w,image.h,Bitmap.Config.ARGB_8888);try(ByteArrayOutputStream out=new ByteArrayOutputStream()){if(!b.compress(Bitmap.CompressFormat.JPEG,93,out))throw new IOException("Bildkodierung fehlgeschlagen");return "data:image/jpeg;base64,"+Base64.encodeToString(out.toByteArray(),Base64.NO_WRAP);}finally{b.recycle();}
     }
+    private static String encodePng(MirrorTryOn.Image im)throws IOException{Bitmap b=Bitmap.createBitmap(im.pixels,im.w,im.h,Bitmap.Config.ARGB_8888);try(ByteArrayOutputStream o=new ByteArrayOutputStream()){if(!b.compress(Bitmap.CompressFormat.PNG,100,o))throw new IOException("Bildkodierung fehlgeschlagen");return "data:image/png;base64,"+Base64.encodeToString(o.toByteArray(),Base64.NO_WRAP);}finally{b.recycle();}}
+    public synchronized void beforeSetup(Runnable r){cancel(true);if(!closed)worker.execute(r);}
+    public void invalidateFashn(){cancel(true);if(fashn!=null)try{fashn.store.invalidate();}catch(Exception ignored){}}
     private void release(){try{if(instances!=null)instances.close();}catch(Exception ignored){}finally{instances=null;}person=null;personHash=null;cache.clear();try{if(mirror!=null)mirror.close();}catch(Exception ignored){}finally{mirror=null;}try{if(parser!=null)parser.close();}catch(Exception ignored){}finally{parser=null;}}
     @Override public synchronized void close(){if(closed)return;closed=true;epoch++;pending=null;worker.execute(this::release);worker.shutdown();}
 }

@@ -30,7 +30,7 @@ import java.util.zip.ZipEntry;
 public final class MainActivity extends Activity {
     private static final String HOME="https://closette.local/index.html";
     private static final String BASE="https://raw.githubusercontent.com/ottop301-design/Closette/main/updates/";
-    private static final String BUNDLED="1.10.0";
+    private static final String BUNDLED="1.11.0";
     private static final int CAPTURE=120, PICK=121, EXPORT=122;
     private static final int LIMIT=24*1024*1024;
     private WebView web;
@@ -46,8 +46,8 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
-        restoreActive();
-        try{studioTryOn=new de.closette.app.lab.StudioTryOn(new File(getNoBackupFilesDir(),"closette-ai-lab"),(token,message,image,cached,elapsed)->runOnUiThread(()->{if(web!=null)web.evaluateJavascript("window.closetteStudioResult&&window.closetteStudioResult("+JSONObject.quote(token)+","+JSONObject.quote(message)+","+(image==null?"null":JSONObject.quote(image))+","+cached+","+elapsed+")",null);}));}catch(IOException ignored){}
+        // No OTA in the separate offline test package.
+        try{studioTryOn=new de.closette.app.lab.StudioTryOn(this,new File(getNoBackupFilesDir(),"closette-ai-lab"),(token,message,image,cached,elapsed)->runOnUiThread(()->{if(web!=null)web.evaluateJavascript("window.closetteStudioResult&&window.closetteStudioResult("+JSONObject.quote(token)+","+JSONObject.quote(message)+","+(image==null?"null":JSONObject.quote(image))+","+cached+","+elapsed+")",null);}), (token,message,done,total)->runOnUiThread(()->{if(web!=null)web.evaluateJavascript("window.closetteFashnProgress&&window.closetteFashnProgress("+JSONObject.quote(token)+","+JSONObject.quote(message)+","+done+","+total+")",null);}));}catch(IOException ignored){}
         web=new WebView(this);
         web.setBackgroundColor(0xfff6f5f2);
         // Keep the synthetic HTTPS origin stable across updates so IndexedDB remains intact.
@@ -111,7 +111,7 @@ public final class MainActivity extends Activity {
             File dir=new File(getCacheDir(),"camera"); if(!dir.exists()&&!dir.mkdirs())return false;
             File[] old=dir.listFiles();if(old!=null)for(File f:old)if(System.currentTimeMillis()-f.lastModified()>3600000L)f.delete();
             cameraFile=File.createTempFile("closette-", ".jpg",dir);
-            cameraUri=FileProvider.getUriForFile(this,"de.closette.app.files",cameraFile);
+            cameraUri=FileProvider.getUriForFile(this,getPackageName()+".files",cameraFile);
             Intent intent=new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
             intent.putExtra(MediaStore.EXTRA_OUTPUT,cameraUri);
             intent.setClipData(ClipData.newRawUri("Closette",cameraUri));
@@ -121,6 +121,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if(request==450){if(studioTryOn!=null)studioTryOn.invalidateFashn();if(web!=null)web.evaluateJavascript("window.closetteNativeResume&&window.closetteNativeResume()",null);return;}
         if(request==CAPTURE){
             Uri use=result==RESULT_OK&&cameraFile!=null&&cameraFile.length()>0?cameraUri:null;
             if(use==null&&cameraFile!=null)cameraFile.delete();
@@ -150,25 +151,12 @@ public final class MainActivity extends Activity {
     private void status(String msg,boolean available){
         runOnUiThread(()->{if(web!=null)web.evaluateJavascript("window.closetteNativeStatus&&window.closetteNativeStatus("+JSONObject.quote(msg)+","+(available?"true":"false")+")",null);});
     }
-    private byte[] fetch(String name,int max)throws Exception{
-        URL url=new URL(BASE+name+"?t="+System.currentTimeMillis());
-        HttpURLConnection conn=(HttpURLConnection)url.openConnection();
-        conn.setConnectTimeout(12000);conn.setReadTimeout(20000);conn.setInstanceFollowRedirects(false);
-        conn.setRequestProperty("Accept","application/octet-stream");conn.setUseCaches(false);
-        try{
-            if(conn.getResponseCode()!=200)throw new IOException("HTTP "+conn.getResponseCode());
-            try(InputStream in=conn.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
-                byte[] buf=new byte[16384];int n;
-                while((n=in.read(buf))!=-1){if(out.size()+n>max)throw new IOException("Update zu groß");out.write(buf,0,n);}return out.toByteArray();
-            }
-        }finally{conn.disconnect();}
-    }
-    private static String hex(byte[] b){StringBuilder s=new StringBuilder();for(byte v:b)s.append(String.format(Locale.ROOT,"%02x",v&0xff));return s.toString();}
     private class UpdateBridge{
         @JavascriptInterface public String getVersion(){return version;}
         @JavascriptInterface public String getNativeVersion(){try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception e){return BUNDLED;}}
         @JavascriptInterface public int getTryOnModelCount(){return studioTryOn==null?0:studioTryOn.count();}
-        @JavascriptInterface public boolean renderTryOn(String token,String person,String garment,String view,String category){return studioTryOn!=null&&studioTryOn.submit(token,person,garment,view,category);}
+        @JavascriptInterface public boolean fashnReady(){return studioTryOn!=null&&studioTryOn.fashnReady();}
+        @JavascriptInterface public boolean renderFashn(String token,String person,String garment,int kind,String second,int kind2,String pose,String view){return studioTryOn!=null&&studioTryOn.submitFashn(token,person,garment,kind,second,kind2,pose,view);}
         @JavascriptInterface public void cancelTryOn(boolean clearPerson){if(studioTryOn!=null)studioTryOn.cancel(clearPerson);}
         @JavascriptInterface public boolean garmentParserReady(){return studioTryOn!=null&&studioTryOn.scanAvailable();}
         @JavascriptInterface public boolean scanGarmentMap(String token,String photo){
@@ -184,7 +172,7 @@ public final class MainActivity extends Activity {
             }));
         }
         @JavascriptInterface public void openAiLab(){
-            runOnUiThread(()->{if(!isFinishing()){if(studioTryOn!=null)studioTryOn.cancel(true);startActivity(new Intent(MainActivity.this,de.closette.app.lab.AiLabActivity.class));}});
+            if(studioTryOn!=null)studioTryOn.beforeSetup(()->runOnUiThread(()->{if(!isFinishing())startActivityForResult(new Intent(MainActivity.this,de.closette.app.lab.FashnSetupActivity.class),450);}));
         }
         @JavascriptInterface public void exportBackup(String backup){
             if(backup==null||backup.length()>50*1024*1024){status("Sicherung ist zu groß",false);return;}
@@ -198,53 +186,7 @@ public final class MainActivity extends Activity {
                 }catch(Exception e){pendingBackup=null;status("Sicherung konnte nicht geöffnet werden",false);}
             });
         }
-        @JavascriptInterface public void check(){
-            if(checking)return;checking=true;status("Suche nach Updates …",false);
-            executor.execute(()->{
-                try{
-                    JSONObject meta=new JSONObject(new String(fetch("update.json",8192),"UTF-8"));
-                    String next=meta.getString("version"),sha=meta.getString("sha256");
-                    if(!next.matches("[0-9]+\\.[0-9]+\\.[0-9]+")||!sha.matches("[a-f0-9]{64}"))throw new IOException("Ungültige Versionsdatei");
-                    if(compare(next,version)<=0){status("Version "+version+" · Auf dem neuesten Stand",false);checking=false;return;}
-                    status("Version "+next+" verfügbar",true);
-                    runOnUiThread(()->{
-                        if(isFinishing()){checking=false;return;}
-                        AlertDialog dialog=new AlertDialog.Builder(MainActivity.this).setTitle("Closette aktualisieren").setMessage("Version "+next+" ist verfügbar. Deine Fotos und Outfits bleiben erhalten.")
-                          .setNegativeButton("Später",(d,w)->{checking=false;})
-                          .setPositiveButton("Installieren",(d,w)->executor.execute(()->install(next,sha))).create();
-                        dialog.setOnCancelListener(d->checking=false);dialog.show();
-                    });
-                }catch(Exception e){checking=false;status("Version "+version+" · Update-Prüfung derzeit nicht möglich",false);}
-            });
-        }
-    }
-    private void install(String next,String expected){
-        File tmp=null;
-        try{
-            status("Update wird geladen …",true);
-            byte[] zip=fetch("closette-web.zip",LIMIT);
-            if(!hex(MessageDigest.getInstance("SHA-256").digest(zip)).equals(expected))throw new IOException("Prüfsumme ungültig");
-            File root=new File(getFilesDir(),"web-updates");if(!root.exists()&&!root.mkdirs())throw new IOException("Ordner nicht verfügbar");
-            tmp=new File(root,next+"-tmp-"+System.currentTimeMillis());if(!tmp.mkdir())throw new IOException("Temporärer Ordner nicht verfügbar");
-            int files=0,total=0;
-            try(ZipInputStream in=new ZipInputStream(new ByteArrayInputStream(zip))){
-                ZipEntry entry;byte[] buffer=new byte[16384];
-                while((entry=in.getNextEntry())!=null){
-                    String name=entry.getName();
-                    if(entry.isDirectory()||!name.matches("[A-Za-z0-9._-]{1,120}")||name.contains("..")||!name.matches(".*\\.(html|css|js|json|jpg|jpeg|png|webp|svg|woff2)$")||++files>300)throw new IOException("Ungültiger Update-Inhalt");
-                    File file=new File(tmp,name);if(file.exists())throw new IOException("Doppelte Datei");
-                    try(FileOutputStream out=new FileOutputStream(file)){int n;while((n=in.read(buffer))!=-1){total+=n;if(total>LIMIT)throw new IOException("Update zu groß");out.write(buffer,0,n);}}
-                }
-            }
-            for(String needed:new String[]{"index.html","style.css","app.js","version.json"})if(!new File(tmp,needed).isFile())throw new IOException("Update unvollständig");
-            File destination=new File(root,next);
-            if(destination.exists())throw new IOException("Version bereits vorhanden");
-            if(!tmp.renameTo(destination))throw new IOException("Installation fehlgeschlagen");
-            if(!getPreferences(MODE_PRIVATE).edit().putString("web.version",next).commit())throw new IOException("Version konnte nicht gespeichert werden");
-            active=destination;version=next;
-            runOnUiThread(()->{if(web!=null)web.loadUrl(HOME);});
-        }catch(Exception e){if(tmp!=null){File[] children=tmp.listFiles();if(children!=null)for(File child:children)child.delete();tmp.delete();}status("Update fehlgeschlagen. Deine bisherige Version bleibt erhalten.",false);}
-        finally{checking=false;}
+        @JavascriptInterface public void check(){status("Offline KI-Test · neue APK separat installieren",false);}
     }
     @Override public void onBackPressed(){if(web!=null&&web.canGoBack())web.goBack();else super.onBackPressed();}
     @Override protected void onResume(){super.onResume();if(web!=null)web.evaluateJavascript("window.closetteNativeResume&&window.closetteNativeResume()",null);}

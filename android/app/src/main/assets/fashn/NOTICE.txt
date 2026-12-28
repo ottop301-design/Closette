@@ -1,0 +1,8 @@
+FASHN VTON v1.5, FASHN AI, Apache License 2.0.
+https://github.com/fashn-AI/fashn-vton-1.5
+Source commit 194a30deb69ebf9acc445a13a8695a0d85aa16ea.
+https://huggingface.co/fashn-ai/fashn-vton-1.5
+Modified by Closette: ONNX conversion, FP16 storage, bounded query chunks,
+local preparation and streaming sampler. Full original model not bundled.
+Model file SHA256 d6cd38286885bc29fa487ea9383f80ffeb95862e7747c630d42c5d3c05bdd35a.
+DWPose and FLUX-derived components are attributed in upstream source.
