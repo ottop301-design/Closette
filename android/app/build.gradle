@@ -6,8 +6,8 @@ android {
         applicationId 'de.closette.app.ki'
         minSdk 26
         targetSdk 34
-        versionCode 1120
-        versionName '1.12.0-ki-test'
+        versionCode 1130
+        versionName '1.13.0-ki-test'
     }
     sourceSets { main { assets.srcDirs = ['../../web', 'src/main/assets'] } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }

@@ -33,7 +33,13 @@ function create(bridge,notify,{timeout=240000,setTimer=setTimeout,clearTimer=cle
   const startedAt=Number.isFinite(job.startedAt)&&job.startedAt<=now()?job.startedAt:now();
   active={token,timer:null,startedAt,sampleStart:null,workDone:0,workTotal:0};
   arm();notify({status:"working",token,message:"Lokale KI wird gestartet",done:0,total:0,startedAt});
-  try{if(bridge.renderFashn(token,job.base,a.photo,a.kind,b?.photo||"",b?.kind||0,JSON.stringify(job.pose),job.view)!==true)throw Error()}
+  try{
+   const profile=job.profile===undefined?"hd":job.profile;
+   if(!["hd","mobile"].includes(profile))throw Error();
+   const args=[token,job.base,a.photo,a.kind,b?.photo||"",b?.kind||0,JSON.stringify(job.pose),job.view];
+   const accepted=typeof bridge.renderFashnProfile==="function"?bridge.renderFashnProfile(...args,profile):profile==="hd"&&bridge.renderFashn(...args);
+   if(accepted!==true)throw Error();
+  }
   catch{fail(token,"Die lokale FASHN-Anprobe konnte nicht gestartet werden.");return false}return true
  }
  function progress(token,message,done,total){
@@ -49,7 +55,7 @@ function create(bridge,notify,{timeout=240000,setTimer=setTimeout,clearTimer=cle
    const work=done-active.sampleBase,duration=measuredAt-active.sampleStart;
    // No countdown until actual model work has been measured. Estimates only,
    // because blocks, garment sizes and CPU thermal limits differ.
-   if(work>=10&&duration>=5000&&done<total)estimatedMs=duration/work*(total-done);
+   if(work>=29&&duration>=20000&&done<total)estimatedMs=duration/work*(total-done);
   }else{done=active.workDone;total=0}
   notify({status:"working",token,message:String(message||"KI berechnet"),done,total,startedAt:active.startedAt,estimatedMs,measuredAt});
   return true;

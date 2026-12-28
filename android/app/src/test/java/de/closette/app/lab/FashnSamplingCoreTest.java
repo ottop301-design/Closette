@@ -15,6 +15,30 @@ public class FashnSamplingCoreTest {
         }
         assertEquals(WORK_UNITS,prev);
     }
+    @Test public void mobileScheduleActuallyReducesModelWorkWithoutChangingHd(){
+        assertEquals(435,Profile.HD.workUnits());assertEquals(261,Profile.MOBILE.workUnits());
+        for(Profile profile:Profile.values()){
+            int prev=0;
+            for(int step=0;step<profile.steps;step++){
+                assertEquals(prev,profile.completedUnits(step,0));
+                for(int b=1;b<=BLOCKS;b++){int n=profile.completedUnits(step,b);assertEquals(step<profile.guided?2:1,n-prev);prev=n;}
+            }
+            assertEquals(profile.workUnits(),prev);
+        }
+        assertEquals(Profile.MOBILE,Profile.parse("mobile"));
+    }
+    @Test public void mobileCategoryScheduleRunsNineRealPasses()throws Exception{
+        int[] calls={0};Backend b=new Backend(){
+            public Session open(String n){throw new AssertionError();}
+            public Tensor category(float t,int c){
+                int call=calls[0]++,step=call<6?call/2:call-3;
+                assertEquals(schedule(step,6),t,0);
+                assertEquals(call<6&&call%2==1?0:1,c);return tensor(new float[D],1,D);
+            }
+        };
+        Tensor[][] result=b.categorySchedule(1,Profile.MOBILE,()->false);
+        assertEquals(9,calls[0]);assertEquals(6,result.length);
+    }
     @Test public void guidanceEmbeddingsShareOneSessionWithoutSkippingEitherRun()throws Exception{
         int[] opens={0},runs={0},closes={0};Tensor zero=tensor(new float[TOKENS*D],1,TOKENS,D);
         FashnSamplingCore core=new FashnSamplingCore(new Backend(){

@@ -9,7 +9,7 @@ import java.io.File;
 import java.io.IOException;
 
 /** Process-local single worker, independent of the WebView/Activity lifetime.
- * All photos and the last result remain in volatile app memory only. */
+ * Inputs remain in app memory; reviewed results may be cached privately by the worker. */
 public final class FashnRuntime {
     private static FashnRuntime instance;
     public static synchronized FashnRuntime get(Context c)throws IOException {
@@ -26,7 +26,7 @@ public final class FashnRuntime {
     private final Handler main=new Handler(Looper.getMainLooper());
     private volatile Ui ui;
     private final java.util.concurrent.atomic.AtomicReference<Snapshot> last=new java.util.concurrent.atomic.AtomicReference<>();
-    private record Request(String token,String base,String garment,int kind,String second,int kind2,String pose,String view){}
+    private record Request(String token,String base,String garment,int kind,String second,int kind2,String pose,String view,FashnSamplingCore.Profile profile){}
     private Request pending;
     private FashnRuntime(Context c)throws IOException{
         app=c;
@@ -55,13 +55,13 @@ public final class FashnRuntime {
     }
     /** Called on Activity resume as well as from foreground work. */
     public void replay(){main.post(()->deliver(last.get()));}
-    public synchronized boolean submit(String token,String base,String garment,int kind,String second,int kind2,String pose,String view){
-        if(!worker.canSubmitFashn(token,base,garment,kind,second,kind2,pose,view))return false;
+    public synchronized boolean submit(String token,String base,String garment,int kind,String second,int kind2,String pose,String view,FashnSamplingCore.Profile profile){
+        if(!worker.canSubmitFashn(token,base,garment,kind,second,kind2,pose,view,profile))return false;
         // User initiated while Activity visible. Never start automatically from a
         // background receiver. The Intent carries no personal data. Work is only
         // submitted after the service has successfully entered the foreground.
         last.set(new Snapshot(token,"Lokale KI wird gestartet",0,0,false,null,false,0,SystemClock.elapsedRealtime()));
-        pending=new Request(token,base,garment,kind,second,kind2,pose,view);
+        pending=new Request(token,base,garment,kind,second,kind2,pose,view,profile);
         try{app.startForegroundService(new Intent(app,FashnForegroundService.class));}
         catch(RuntimeException e){pending=null;last.set(null);worker.cancel(false);return false;}
         return true;
@@ -69,9 +69,10 @@ public final class FashnRuntime {
     synchronized void launchPending(){
         Request r=pending;pending=null;
         Snapshot s=last.get();if(r==null||s==null||!r.token().equals(s.token())||s.terminal())return;
-        if(!worker.submitFashn(r.token(),r.base(),r.garment(),r.kind(),r.second(),r.kind2(),r.pose(),r.view()))
+        if(!worker.submitFashn(r.token(),r.base(),r.garment(),r.kind(),r.second(),r.kind2(),r.pose(),r.view(),r.profile()))
             publish(new Snapshot(r.token(),"KI-Anprobe konnte nicht gestartet werden.",0,0,true,null,false,0,SystemClock.elapsedRealtime()));
     }
+    public synchronized void purgeStoredFashn(){pending=null;last.set(null);worker.purgeStoredFashn();}
     public synchronized void cancel(boolean forget){pending=null;last.set(null);worker.cancel(forget);}
     public synchronized void cancelFromService(String message){
         Snapshot s=last.get();pending=null;worker.cancel(false);

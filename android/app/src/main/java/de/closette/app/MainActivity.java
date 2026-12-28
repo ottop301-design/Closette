@@ -17,6 +17,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import androidx.core.content.FileProvider;
+import de.closette.app.lab.FashnSamplingCore;
 import org.json.JSONObject;
 import java.io.*;
 import java.net.*;
@@ -30,7 +31,7 @@ import java.util.zip.ZipEntry;
 public final class MainActivity extends Activity {
     private static final String HOME="https://closette.local/index.html";
     private static final String BASE="https://raw.githubusercontent.com/ottop301-design/Closette/main/updates/";
-    private static final String BUNDLED="1.12.0";
+    private static final String BUNDLED="1.13.0";
     private static final int CAPTURE=120, PICK=121, EXPORT=122;
     private static final int LIMIT=24*1024*1024;
     private WebView web;
@@ -166,7 +167,12 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public int getTryOnModelCount(){return studioTryOn==null?0:studioTryOn.count();}
         @JavascriptInterface public boolean fashnReady(){return studioTryOn!=null&&studioTryOn.fashnReady();}
         @JavascriptInterface public boolean renderFashn(String token,String person,String garment,int kind,String second,int kind2,String pose,String view){
-            boolean started=fashnRuntime!=null&&fashnRuntime.submit(token,person,garment,kind,second,kind2,pose,view);
+            return renderFashnProfile(token,person,garment,kind,second,kind2,pose,view,"hd");
+        }
+        @JavascriptInterface public boolean renderFashnProfile(String token,String person,String garment,int kind,String second,int kind2,String pose,String view,String profile){
+            FashnSamplingCore.Profile selected;
+            try{selected=FashnSamplingCore.Profile.parse(profile);}catch(Exception e){return false;}
+            boolean started=fashnRuntime!=null&&fashnRuntime.submit(token,person,garment,kind,second,kind2,pose,view,selected);
             if(started)runOnUiThread(()->{
                 if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED&&!getPreferences(MODE_PRIVATE).getBoolean("progress-notifications-asked",false)){
                     getPreferences(MODE_PRIVATE).edit().putBoolean("progress-notifications-asked",true).apply();
@@ -176,6 +182,7 @@ public final class MainActivity extends Activity {
             return started;
         }
         @JavascriptInterface public boolean backgroundFashnSupported(){return fashnRuntime!=null;}
+        @JavascriptInterface public void clearStoredTryOns(){if(fashnRuntime!=null)fashnRuntime.purgeStoredFashn();}
         @JavascriptInterface public void cancelTryOn(boolean clearPerson){if(fashnRuntime!=null)fashnRuntime.cancel(clearPerson);}
         @JavascriptInterface public boolean garmentParserReady(){return studioTryOn!=null&&studioTryOn.scanAvailable();}
         @JavascriptInterface public boolean scanGarmentMap(String token,String photo){

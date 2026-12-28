@@ -162,15 +162,15 @@ final class FashnOrtBackend implements FashnSamplingCore.Backend {
         updatePss();return result;
     }
     // Same 15 time/category computations, one small session instead of 15.
-    @Override public Tensor[][] categorySchedule(int category,BooleanSupplier stopped)throws Exception{
+    @Override public Tensor[][] categorySchedule(int category,Profile profile,BooleanSupplier stopped)throws Exception{
         if(open)throw new IllegalStateException("Zwei KI-Modellteile gleichzeitig");
         memoryGuard();open=true;long loadStart=SystemClock.elapsedRealtime();
         try(OrtSession.SessionOptions opts=options();OrtSession s=env.createSession(store.graph("embed_time").getAbsolutePath(),opts)){
             loadMs+=SystemClock.elapsedRealtime()-loadStart;sessions++;
-            Tensor[][] result=new Tensor[STEPS][];
-            for(int step=0;step<STEPS;step++){
-                int paths=step<GUIDED?2:1;result[step]=new Tensor[paths];
-                for(int j=0;j<paths;j++){cancel(stopped);result[step][j]=runCategory(s,schedule(step,STEPS),j==0?category:0);}
+            Tensor[][] result=new Tensor[profile.steps][];
+            for(int step=0;step<profile.steps;step++){
+                int paths=step<profile.guided?2:1;result[step]=new Tensor[paths];
+                for(int j=0;j<paths;j++){cancel(stopped);result[step][j]=runCategory(s,schedule(step,profile.steps),j==0?category:0);}
             }
             return result;
         }finally{open=false;}

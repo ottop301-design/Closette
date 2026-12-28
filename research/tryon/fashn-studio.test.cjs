@@ -27,9 +27,9 @@ test('elapsed time and ETA are based on measured completed work, not fake countd
  time+=30000;co.progress(call[0],'Modelle prüfen',0,0);
  assert.equal(api.clock(events.at(-1),time).remaining,null);
  co.progress(call[0],'KI berechnet',0,435);
- time+=10000;co.progress(call[0],'KI berechnet',10,435);
- assert.deepEqual(api.clock(events.at(-1),time),{elapsed:41000,remaining:425000,percent:2});
- assert.equal(api.clock(events.at(-1),time+2000).remaining,423000);
+ time+=20000;co.progress(call[0],'KI berechnet',40,435);
+ assert.deepEqual(api.clock(events.at(-1),time),{elapsed:51000,remaining:198000,percent:9});
+ assert.equal(api.clock(events.at(-1),time+2000).remaining,196000);
  assert.equal(api.clock(events.at(-1),time+430000).remaining,null);
  co.progress(call[0],'Bild prüfen',0,0);
  assert.equal(api.clock(events.at(-1),time).percent,null);
@@ -45,4 +45,15 @@ test('native foreground worker replaces or reattaches instead of being cancelled
  assert(co.begin(job));co.detach();assert(co.begin(job));
  assert.equal(calls,2);assert.equal(cancels,0);assert.equal(timers,0);
  co.cancel(true);assert.equal(cancels,1);
+});
+
+test('mobile invokes real native model profile; never silently falls back to HD or 2D',()=>{
+ const events=[],calls=[];const bridge={fashnReady:()=>true,renderFashn(){throw Error("legacy")},renderFashnProfile(...a){calls.push(a);return true},cancelTryOn(){}};
+ const co=api.create(bridge,e=>events.push(e),{setTimer:()=>1,clearTimer(){}});
+ const job={view:'front',items:[top],base:pic,parts:[{kind:1,photo:pic}],pose:Array.from({length:33},()=>[.5,.5,1]),profile:"mobile"};
+ assert(co.begin(job));assert.equal(calls[0][8],"mobile");
+ assert(co.begin({...job,profile:"hd"}));assert.equal(calls[1][8],"hd");
+ assert(!co.begin({...job,profile:"bad"}));assert.equal(calls.length,2);
+ const old=api.create({fashnReady:()=>true,renderFashn(){throw Error("must not use HD")},cancelTryOn(){}},()=>{},{setTimer:()=>1,clearTimer(){}});
+ assert(!old.begin(job));
 });

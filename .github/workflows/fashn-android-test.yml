@@ -39,6 +39,9 @@ jobs:
           gradle-version: '8.7'
       - name: Build and verify isolated APK (no model execution)
         run: |
+          mkdir -p /tmp/closette-sampler
+          javac -d /tmp/closette-sampler android/app/src/main/java/de/closette/app/lab/FashnSamplingCore.java research/tryon/fashn-native/SamplerSmoke.java
+          java -Xmx640m -cp /tmp/closette-sampler de.closette.app.lab.SamplerSmoke
           cd android
           gradle --no-daemon :app:testReleaseUnitTest :app:assembleRelease
           cd ..
@@ -49,7 +52,7 @@ jobs:
           "$sdk/aapt" dump permissions Closette-KI-Test-unsigned.apk > permissions-check.txt
           grep -q "name='de.closette.app.ki'" manifest-check.txt
           grep -q "application-label:'Closette KI'" manifest-check.txt
-          grep -q "versionCode='1120'" manifest-check.txt
+          grep -q "versionCode='1130'" manifest-check.txt
           ! grep -q android.permission.INTERNET permissions-check.txt
           grep -q android.permission.FOREGROUND_SERVICE_DATA_SYNC permissions-check.txt
           grep -q android.permission.WAKE_LOCK permissions-check.txt

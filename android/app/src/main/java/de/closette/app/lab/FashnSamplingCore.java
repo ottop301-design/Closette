@@ -20,10 +20,22 @@ public final class FashnSamplingCore {
     static final int W=576,H=864,P=12,GW=W/P,GH=H/P,PIXELS=W*H,TOKENS=GW*GH,D=1280,OUT=3*P*P;
     static final int STEPS=10,GUIDED=5;
     static final int BLOCKS=29,WORK_UNITS=BLOCKS*(STEPS+GUIDED);
+    /** Native resolution, identical original weights and mask projection in both modes.
+     * Mobile is a deliberately different, opt-in sampling schedule, not an HD-equivalent claim. */
+    public enum Profile {
+        HD(10,5), MOBILE(6,3);
+        final int steps,guided;
+        Profile(int steps,int guided){this.steps=steps;this.guided=guided;}
+        int workUnits(){return BLOCKS*(steps+guided);}
+        public static Profile parse(String key){return switch(key){case "hd"->HD;case "mobile"->MOBILE;default->throw new IllegalArgumentException("Unbekannter KI-Modus");};}
+        int completedUnits(int step,int completedBlocks){
+            if(step<0||step>=steps||completedBlocks<0||completedBlocks>BLOCKS)throw new IllegalArgumentException("Invalid progress");
+            return BLOCKS*(step+Math.min(step,guided))+completedBlocks*(step<guided?2:1);
+        }
+    }
     @FunctionalInterface interface BlockProgress {void completed(int step,int done);}
     static int completedUnits(int step,int completedBlocks){
-        if(step<0||step>=STEPS||completedBlocks<0||completedBlocks>BLOCKS)throw new IllegalArgumentException("Invalid progress");
-        return BLOCKS*(step+Math.min(step,GUIDED))+completedBlocks*(step<GUIDED?2:1);
+        return Profile.HD.completedUnits(step,completedBlocks);
     }
     public record Tensor(float[] values,long[] shape) {
         public Tensor {
@@ -41,10 +53,13 @@ public final class FashnSamplingCore {
         Tensor category(float timestep,int category)throws Exception;
         default boolean compactEmbeddings(){return false;}
         default Tensor[][] categorySchedule(int category,BooleanSupplier stopped)throws Exception{
-            Tensor[][] result=new Tensor[STEPS][];
-            for(int step=0;step<STEPS;step++){
-                int paths=step<GUIDED?2:1;result[step]=new Tensor[paths];
-                for(int j=0;j<paths;j++){cancel(stopped);result[step][j]=category(schedule(step,STEPS),j==0?category:0);}
+            return categorySchedule(category,Profile.HD,stopped);
+        }
+        default Tensor[][] categorySchedule(int category,Profile profile,BooleanSupplier stopped)throws Exception{
+            Tensor[][] result=new Tensor[profile.steps][];
+            for(int step=0;step<profile.steps;step++){
+                int paths=step<profile.guided?2:1;result[step]=new Tensor[paths];
+                for(int j=0;j<paths;j++){cancel(stopped);result[step][j]=category(schedule(step,profile.steps),j==0?category:0);}
             }
             return result;
         }
@@ -57,8 +72,9 @@ public final class FashnSamplingCore {
         }
     }
     private record State(Tensor x,Tensor g,Tensor vec){}
-    private final Backend backend;
-    public FashnSamplingCore(Backend backend){this.backend=java.util.Objects.requireNonNull(backend);}
+    private final Backend backend;private final Profile profile;
+    public FashnSamplingCore(Backend backend){this(backend,Profile.HD);}
+    public FashnSamplingCore(Backend backend,Profile profile){this.backend=java.util.Objects.requireNonNull(backend);this.profile=java.util.Objects.requireNonNull(profile);}
     static Tensor tensor(float[] a,long... shape){return new Tensor(a,shape);}
     static Tensor checked(Tensor t,long... shape){
         if(!Arrays.equals(t.shape(),shape))throw new IllegalArgumentException("Unexpected model output shape");
@@ -199,12 +215,12 @@ public final class FashnSamplingCore {
             g[1]=embedding(s,makeGarmentInput(in,false),4,ig);
         }
         cancel(stopped);
-        Tensor[][] vectors=backend.categorySchedule(in.category(),stopped);
-        if(vectors.length!=STEPS)throw new IllegalArgumentException("Category schedule");
+        Tensor[][] vectors=backend.categorySchedule(in.category(),profile,stopped);
+        if(vectors.length!=profile.steps)throw new IllegalArgumentException("Category schedule");
         float[] x=noise.clone();
-        for(int step=0;step<STEPS;step++){
-            cancel(stopped);int paths=step<GUIDED?2:1;
-            float t0=schedule(step,STEPS),t1=schedule(step+1,STEPS);
+        for(int step=0;step<profile.steps;step++){
+            cancel(stopped);int paths=step<profile.guided?2:1;
+            float t0=schedule(step,profile.steps),t1=schedule(step+1,profile.steps);
             State[] state=new State[paths];
             Tensor[] vx=new Tensor[paths];
             try(Session s=backend.open("embed_person")){
@@ -223,18 +239,18 @@ public final class FashnSamplingCore {
                 for(int j=0;j<paths;j++){State a=state[j];Tensor[] r=s.run(Map.of("x",a.x(),"vec",a.vec(),"pe",xp));
                     if(r.length!=1)throw new IllegalArgumentException("Patch output count");
                     state[j]=new State(checked(r[0],1,nx,D),a.g(),a.vec());}
-            }blocks.completed(step+1,completedUnits(step,i+1));}
+            }blocks.completed(step+1,profile.completedUnits(step,i+1));}
             for(int i=0;i<8;i++){cancel(stopped);try(Session s=backend.open("double"+i)){
                 for(int j=0;j<paths;j++){State a=state[j];Tensor[] r=s.run(Map.of("img",a.x(),"txt",a.g(),"vec",a.vec(),"pe",pe));
                     if(r.length!=2)throw new IllegalArgumentException("Double output count");
                     state[j]=new State(checked(r[0],1,nx,D),checked(r[1],1,ng,D),a.vec());}
-            }blocks.completed(step+1,completedUnits(step,4+i+1));}
+            }blocks.completed(step+1,profile.completedUnits(step,4+i+1));}
             for(int j=0;j<paths;j++){State a=state[j];state[j]=new State(concat(a.g(),a.x(),ng,nx),null,a.vec());}
             for(int i=0;i<16;i++){cancel(stopped);try(Session s=backend.open("single"+i)){
                 for(int j=0;j<paths;j++){State a=state[j];Tensor[] r=s.run(Map.of("x",a.x(),"vec",a.vec(),"pe",pe));
                     if(r.length!=1)throw new IllegalArgumentException("Single output count");
                     state[j]=new State(checked(r[0],1,ng+nx,D),null,a.vec());}
-            }blocks.completed(step+1,completedUnits(step,12+i+1));}
+            }blocks.completed(step+1,profile.completedUnits(step,12+i+1));}
             float[][] v=new float[paths][];
             cancel(stopped);try(Session s=backend.open("final")){
                 for(int j=0;j<paths;j++){State a=state[j];Tensor[] r=s.run(Map.of("x",personPart(a.x(),ng,nx),"vec",a.vec()));
@@ -245,7 +261,7 @@ public final class FashnSamplingCore {
                 float m=in.editMask()[k%PIXELS],flow=paths==1?v[0][k]:v[1][k]+1.5f*(v[0][k]-v[1][k]);
                 x[k]=(x[k]+(t1-t0)*flow)*m+((1-t1)*noise[k]+t1*in.original()[k])*(1-m);
             }
-            blocks.completed(step+1,completedUnits(step,BLOCKS));
+            blocks.completed(step+1,profile.completedUnits(step,BLOCKS));
             progress.accept(step+1);
         }
         // Hard guarantee: cells completely outside the edit mask retain the

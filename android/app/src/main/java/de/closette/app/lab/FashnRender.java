@@ -10,14 +10,16 @@ import org.json.JSONArray;
 final class FashnRender {
     final Context context;final FashnPackStore store;final VerifiedModelStore parserStore;
     final PreviewCache cache=new PreviewCache();
+    private final FashnDiskCache disk;
     private final FashnPrefixCache prefix=new FashnPrefixCache();
     void clearCache(){cache.clear();prefix.clear();}
+    void clearStoredCache(){clearCache();disk.clear();}
     interface Progress{void update(String msg,int done,int total);}
     record Part(MirrorTryOn.Image photo,int kind){}
     record Result(MirrorTryOn.Image image,boolean cached,long peakPssKb,String diagnostics){}
     FashnRender(Context c,File parserDir)throws Exception{
         context=c.getApplicationContext();FashnOrtBackend.requireOffline(context);
-        store=new FashnPackStore(context);parserStore=new VerifiedModelStore(parserDir);
+        store=new FashnPackStore(context);parserStore=new VerifiedModelStore(parserDir);disk=new FashnDiskCache(new File(context.getNoBackupFilesDir(),"closette-tryon-results-v1"));
     }
     boolean ready(){return store.present()&&parserStore.present(VerifiedModelStore.Model.FASHN_PARSER);}
     private static void cancel(BooleanSupplier stopped)throws Exception{if(stopped.getAsBoolean()||Thread.currentThread().isInterrupted())throw new InterruptedException("Abgebrochen");}
@@ -27,18 +29,19 @@ final class FashnRender {
         return p;
     }
     private int[] parse(File f,MirrorTryOn.Image im)throws Exception{try(LocalParser p=new LocalParser(f,VerifiedModelStore.Model.FASHN_PARSER)){return p.predict(im);}}
-    Result render(MirrorTryOn.Image original,Part[] parts,String view,String poseJson,BooleanSupplier stopped,Progress progress)throws Exception{
+    Result render(MirrorTryOn.Image original,Part[] parts,String view,String poseJson,FashnSamplingCore.Profile profile,BooleanSupplier stopped,Progress progress)throws Exception{
         FashnOrtBackend.requireOffline(context);cancel(stopped);
         if(!ready()||parts.length<1||parts.length>2||!view.equals("front")&&!view.equals("back"))throw new IllegalArgumentException("KI-Modelle oder Fotos fehlen");
         if(parts.length==2&&(parts[0].kind()!=2||parts[1].kind()==2))throw new IllegalArgumentException("Kleidungsreihenfolge ungültig");
         float[][] pose=parsePose(poseJson);
-        StringBuilder key=new StringBuilder("fashn-v1:").append(PreviewCache.fingerprint(original)).append(':').append(view).append(':').append(poseJson);
+        StringBuilder key=new StringBuilder("fashn-v1:").append(profile.name()).append(':').append(PreviewCache.fingerprint(original)).append(':').append(view).append(':').append(poseJson);
         String pantsKey=null;
         for(int i=0;i<parts.length;i++){
             Part part=parts[i];key.append(':').append(part.kind()).append(':').append(PreviewCache.fingerprint(part.photo()));
             if(i==0&&part.kind()==2)pantsKey=key.toString();
         }
-        MirrorTryOn.Image stored=cache.get(key.toString());if(stored!=null)return new Result(stored,true,0,"");
+        MirrorTryOn.Image stored=cache.get(key.toString());if(stored==null)stored=disk.get(key.toString());
+        if(stored!=null){cancel(stopped);return new Result(stored,true,0,"Gespeichertes Ergebnis");}
         store.verify((msg,done,total)->{if(!stopped.getAsBoolean())progress.update(msg+(total>0?" · "+Math.round(100.0*done/total)+" %":""),0,0);});
         cancel(stopped);File parser=parserStore.require(VerifiedModelStore.Model.FASHN_PARSER);
         FashnOrtBackend backend=new FashnOrtBackend(context,store);backend.memoryGuard();
@@ -52,18 +55,18 @@ final class FashnRender {
             originalLabels=parse(parser,original);labels=originalLabels;current=original;first=0;
         }else{
             originalLabels=hit.originalLabels();labels=hit.labels();current=hit.image();first=1;
-            progress.update("Bereits berechnete Hose übernommen",FashnSamplingCore.WORK_UNITS,parts.length*FashnSamplingCore.WORK_UNITS);
+            progress.update("Bereits berechnete Hose übernommen",profile.workUnits(),parts.length*profile.workUnits());
         }
         for(int i=first;i<parts.length;i++){
             cancel(stopped);final int index=i;
             Part part=parts[i];progress.update("Bereite Kleidungsstück "+(i+1)+"/"+parts.length+" vor",0,0);
             FashnPhotoPrepare.Prepared input=FashnPhotoPrepare.prepare(current,part.photo(),labels,pose,part.kind());
-            FashnSamplingCore core=new FashnSamplingCore(backend);
-            int units=FashnSamplingCore.WORK_UNITS,total=parts.length*units;
+            FashnSamplingCore core=new FashnSamplingCore(backend,profile);
+            int units=profile.workUnits(),total=parts.length*units;
             String stage="KI berechnet Kleidungsstück "+(index+1)+"/"+parts.length;
-            progress.update(stage+" · Schritt 1/10",index*units,total);
+            progress.update(stage+" · Schritt 1/"+profile.steps,index*units,total);
             float[] output=core.renderDetailed(input.input(),42,stopped,(step,done)->
-                progress.update(stage+" · Schritt "+step+"/10",index*units+done,total));
+                progress.update(stage+" · Schritt "+step+"/"+profile.steps,index*units+done,total));
             progress.update("Bild wird auf Passform und Konturen geprüft",0,0);
             cancel(stopped);MirrorTryOn.Image candidate=FashnPhotoPrepare.restore(current,input,output);
             backend.memoryGuard();int[] revised=parse(parser,candidate);
@@ -75,6 +78,6 @@ final class FashnRender {
             if(i==0&&pantsKey!=null){cancel(stopped);prefix.put(pantsKey,current,labels,originalLabels);}
         }
         cancel(stopped);progress.update("Bild wird fertiggestellt",0,0);MirrorTryOn.Image result=FashnPhotoPrepare.cutout(current,labels,originalLabels);
-        cache.put(key.toString(),result);return new Result(result,false,backend.peakPssKb(),backend.diagnostics());
+        cache.put(key.toString(),result);disk.put(key.toString(),result);return new Result(result,false,backend.peakPssKb(),backend.diagnostics());
     }
 }

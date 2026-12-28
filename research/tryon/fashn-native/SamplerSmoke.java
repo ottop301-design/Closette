@@ -37,6 +37,13 @@ public final class SamplerSmoke {
         require(p[0]==10&&b.opened==301,"all steps and shared embedding sessions"); // 29*10 + 10 person sessions + 1 garment session
         require(b.runs==452,"all guidance and embedding passes retained"); // 29*15 + 15 person runs + 2 garment runs
         for(int i=0;i<out.length;i++)require(out[i]==(mask[i%PIXELS]==0?.37f:0f),"mask projection");
+        FakeBackend mobile=new FakeBackend();FashnSamplingCore fast=new FashnSamplingCore(mobile,Profile.MOBILE);
+        int[] mobileProgress={0};
+        float[] mobileOut=fast.renderWithNoise(in,new float[3*PIXELS],()->false,i->{require(i==mobileProgress[0]+1,"mobile progress");mobileProgress[0]=i;});
+        require(mobile.maximum==1&&mobile.active==0&&mobile.opened==mobile.completed,"mobile session budget");
+        require(mobileProgress[0]==6&&mobile.opened==181,"six steps and shared embedding sessions"); // 29*6+6+1
+        require(mobile.runs==272,"all mobile guidance and embedding passes"); // 29*9+9+2
+        for(int i=0;i<mobileOut.length;i++)require(mobileOut[i]==(mask[i%PIXELS]==0?.37f:0f),"mobile mask projection");
         int before=b.opened;
         try{core.renderWithNoise(in,new float[3*PIXELS],()->true,i->{});throw new AssertionError("not cancelled");}
         catch(InterruptedException expected){require(b.opened==before,"no session opened on cancellation");}
