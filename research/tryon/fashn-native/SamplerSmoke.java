@@ -8,14 +8,14 @@ import static de.closette.app.lab.FashnSamplingCore.*;
 public final class SamplerSmoke {
     static void require(boolean v,String msg){if(!v)throw new AssertionError(msg);}
     static final class FakeBackend implements Backend {
-        int opened,active,maximum,completed;
+        int opened,active,maximum,completed,runs;
         public Tensor category(float t,int c){require(active==0,"session still open");require(t>=0&&t<=1&&c>=0&&c<=3,"category");return tensor(new float[D],1,D);}
         public Session open(String name){
             require(active==0,"simultaneous sessions");opened++;active++;maximum=Math.max(maximum,active);
             return new Session(){
                 boolean closed;
                 public Tensor[] run(Map<String,Tensor> in){
-                    require(!closed,"closed session");
+                    require(!closed,"closed session");runs++;
                     if(name.startsWith("embed_"))return new Tensor[]{tensor(new float[TOKENS*D],1,TOKENS,D)};
                     if(name.startsWith("double"))return new Tensor[]{in.get("img"),in.get("txt")};
                     if(name.equals("final")){int n=(int)in.get("x").shape()[1];return new Tensor[]{tensor(new float[n*OUT],1,n,OUT)};}
@@ -34,7 +34,8 @@ public final class SamplerSmoke {
         int[] p={0};
         float[] out=core.renderWithNoise(in,new float[3*PIXELS],()->false,i->{require(i==p[0]+1,"progress");p[0]=i;});
         require(b.maximum==1&&b.active==0&&b.opened==b.completed,"session budget");
-        require(p[0]==10&&b.opened==307,"all steps and embeddings"); // 29*10 + 15 person embeddings + 2 garment embeddings
+        require(p[0]==10&&b.opened==301,"all steps and shared embedding sessions"); // 29*10 + 10 person sessions + 1 garment session
+        require(b.runs==452,"all guidance and embedding passes retained"); // 29*15 + 15 person runs + 2 garment runs
         for(int i=0;i<out.length;i++)require(out[i]==(mask[i%PIXELS]==0?.37f:0f),"mask projection");
         int before=b.opened;
         try{core.renderWithNoise(in,new float[3*PIXELS],()->true,i->{});throw new AssertionError("not cancelled");}
