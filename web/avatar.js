@@ -34,7 +34,7 @@ function xScale(y,a){
  return mix(a.shoulder,1,smooth(1.38,1.49,y));
 }
 function heightY(y,a){return y<.89?y*a.leg:y<1.48?.89*a.leg+(y-.89)*(1.48*a.height-.89*a.leg)/.59:y+1.48*(a.height-1)}
-function modelMetrics(opts={}){const a=proportions(opts);return {shape:a,percent:y=>clamp(50-(heightY(y,a)-a.center)*100/a.camera,0,100)}}
+function modelMetrics(opts={}){const a=renderingShape(opts);return {shape:proportions(opts),percent:y=>clamp(50-(heightY(y,a)-a.center)*100/a.camera,0,100)}}
 
 function addSurface(mesh,points,faces,mat){
  const normals=points.map(()=>[0,0,0]);
@@ -52,7 +52,7 @@ function addSurface(mesh,points,faces,mat){
 let meshDetail=1;
 function rings(mesh,rows,mat,segments=40,warp=null,openEnds=false){
  segments=Math.max(12,Math.round(segments*meshDetail));
- if(rows.length>=5&&rows.length<=20){
+ if(rows.length>=5&&rows.length<=40){
   const dense=[];for(let j=0;j<rows.length-1;j++){
    const a=rows[Math.max(0,j-1)],b=rows[j],c=rows[j+1],d=rows[Math.min(rows.length-1,j+2)];
    for(let k=0;k<3;k++){const t=k/3,t2=t*t,t3=t2*t;dense.push(b.map((v,i)=>i===0?mix(v,c[i],t):i>2?Math.max(.00005,.5*((2*v)+(-a[i]+c[i])*t+(2*a[i]-5*v+4*c[i]-d[i])*t2+(-a[i]+3*v-3*c[i]+d[i])*t3)):.5*((2*v)+(-a[i]+c[i])*t+(2*a[i]-5*v+4*c[i]-d[i])*t2+(-a[i]+3*v-3*c[i]+d[i])*t3)))}
@@ -157,12 +157,85 @@ function polishBaked(out,gender){
  }
  return out;
 }
+// CC0 MakeHuman morphology data, baked into an adult showroom stance. All
+// blending and adjustment runs locally; body measurements never leave device.
+let humanAsset=null,humanCache=null;
+function u16(s){return new Uint16Array(Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer)}
+function i16(s){return new Int16Array(Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer)}
+function installHumanMesh(d){
+ if(d?.version!==2||d.count<1000||d.models?.female?.length!==9||d.models?.male?.length!==9)throw Error("Ungültiges Körpermodell");
+ const ids=u16(d.i),regions=Uint8Array.from(atob(d.regions),c=>c.charCodeAt(0));
+ if(ids.length%3||regions.length!==d.count*2||ids.some(i=>i>=d.count))throw Error("Ungültige Körpergeometrie");
+ const models={};
+ for(const gender of ["female","male"])models[gender]=d.models[gender].map(m=>{
+  const p=i16(m.p);if(p.length!==d.count*3||!Number.isFinite(m.mass))throw Error("Ungültige Körperform");return {...m,p};
+ });
+ humanAsset={ids,regions,count:d.count,models};humanCache=null;meshRevision++;
+}
+function humanProfileKey(opts){const m=opts.measures||{};return [opts.gender,...["height","weight","chest","waist","hips","shoulder","inseam"].map(k=>num(m[k])),JSON.stringify(opts.photoShape||{})].join("|")}
+function macroBlend(gender,opts){
+ const models=humanAsset.models[gender],m=opts.measures||{},h=clamp(num(m.height)||172.7,140,215)/172.7;
+ const w=num(m.weight),mass=w?clamp(w,35,220)/(h*h*h):null;
+ const c=num(m.chest),wa=num(m.waist),sh=num(m.shoulder);
+ // Weight alone cannot determine muscularity. Optional circumference/shoulder
+ // measures are a visual hint, never a body-fat or health estimate.
+ let muscle=clamp(1+(c&&wa?(c/wa-(gender==="male"?1.19:1.16))*4:0)+(sh?(sh/h-(gender==="male"?42:39))*.055:0),0,2);
+ const massAt=(m,w)=>mix(models[Math.min(2,Math.floor(m))*3+w].mass,models[Math.min(2,Math.floor(m)+1)*3+w].mass,m%1);
+ if(mass){
+  // Outside the middle family, use the additional broad/slender shape keys
+  // to cover volume; do not mechanically stretch the whole person.
+  if(mass>massAt(muscle,2)&&massAt(0,2)>massAt(muscle,2))muscle=mix(muscle,0,clamp((mass-massAt(muscle,2))/(massAt(0,2)-massAt(muscle,2)),0,1));
+  if(mass<massAt(muscle,0)&&massAt(0,0)<massAt(muscle,0))muscle=mix(muscle,0,clamp((massAt(muscle,0)-mass)/(massAt(muscle,0)-massAt(0,0)),0,1));
+ }
+ const m0=Math.floor(muscle),m1=Math.min(2,m0+1),mt=muscle-m0;
+ let w0=1,w1=1,wt=0;
+ if(mass){w0=mass<massAt(muscle,1)?0:1;w1=w0+1;wt=clamp((mass-massAt(muscle,w0))/Math.max(.1,massAt(muscle,w1)-massAt(muscle,w0)),0,1)}
+ const terms=[[m0*3+w0,(1-mt)*(1-wt)],[m0*3+w1,(1-mt)*wt],[m1*3+w0,mt*(1-wt)],[m1*3+w1,mt*wt]].filter(([,v])=>v>0).map(([i,v])=>[models[i],v]);
+ const got=terms.reduce((s,[x,v])=>s+x.mass*v,0);
+ return {terms,extra:mass?clamp(Math.pow(mass/Math.max(1,got),.42),.85,1.22):1,h};
+}
+function circumference(r){const a=r[3],b=r[4];return Math.PI*(3*(a+b)-Math.sqrt((3*a+b)*(a+3*b)))}
+function blendHuman(opts){
+ const h=humanAsset;if(!h)return null;
+ const key=humanProfileKey(opts);if(humanCache?.key===key)return humanCache;
+ const gender=opts.gender||"female",genders=gender==="neutral"?[["female",.5],["male",.5]]:[[gender==="male"?"male":"female",1]];
+ const blends=genders.map(([g,v])=>[macroBlend(g,opts),v]),terms=blends.flatMap(([b,v])=>b.terms.map(([m,w])=>[m,w*v]));
+ const hs=blends[0][0].h,extra=blends.reduce((s,[b,v])=>s+b.extra*v,0);
+ const points=new Float32Array(h.count*3),m=opts.measures||{};
+ for(const [a,w] of terms)for(let k=0;k<points.length;k++)points[k]+=a.p[k]*w/16000;
+ function blendRows(name){const rows=terms[0][0][name].map(r=>[r[0],0,0,0,0]);
+  for(const [a,w] of terms)for(let i=0;i<rows.length;i++)for(let j=1;j<5;j++)rows[i][j]+=a[name][i][j]*w;return rows}
+ const torso=blendRows("torso"),legs=blendRows("legs"),arms=blendRows("arms");
+ function measureScale(key,y){const supplied=num(m[key]),base=circumference(rowAt(torso,y))*hs*extra;return supplied?clamp(supplied/100/base,.74,1.42):1}
+ const hips=measureScale("hips",.925),waist=measureScale("waist",1.09),chest=measureScale("chest",1.255),
+ shoulder=num(m.shoulder)?clamp(num(m.shoulder)/100/(2*(rowAt(arms,1.355)[1]+rowAt(arms,1.355)[3])*hs*extra),.82,1.25):1;
+ function torsoScale(y){if(y<.90)return mix(1,hips,smooth(.25,.9,y));if(y<1.09)return mix(hips,waist,smooth(.9,1.09,y));if(y<1.255)return mix(waist,chest,smooth(1.09,1.255,y));if(y<1.36)return mix(chest,shoulder,smooth(1.255,1.36,y));return mix(shoulder,1,smooth(1.36,1.49,y))}
+ function scales(y,arm=0,leg=0){const t=torsoScale(y),factor=mix(t,shoulder,arm),spread=mix(1,extra,1-smooth(1.43,1.54,y));
+  return [hs*spread*factor,hs*spread*mix(t,Math.sqrt(shoulder),arm)]}
+ for(let k=0;k<h.count;k++){const j=k*3,y=points[j+1],[sx,sz]=scales(y,h.regions[k*2]/255,h.regions[k*2+1]/255);points[j]*=sx;points[j+2]*=sz}
+ function fitted(rows,arm=0,leg=0){return rows.map(r=>{const [sx,sz]=scales(r[0],arm,leg);return [r[0],r[1]*sx,r[2]*sz,r[3]*sx,r[4]*sz]})}
+ // Area-weighted smooth connected normals; preserves hands, face and knees.
+ const normals=new Float32Array(points.length),ids=h.ids;
+ for(let j=0;j<ids.length;j+=3){const a=ids[j]*3,b=ids[j+1]*3,c=ids[j+2]*3,ux=points[b]-points[a],uy=points[b+1]-points[a+1],uz=points[b+2]-points[a+2],vx=points[c]-points[a],vy=points[c+1]-points[a+1],vz=points[c+2]-points[a+2],nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
+  for(const k of [a,b,c]){normals[k]+=nx;normals[k+1]+=ny;normals[k+2]+=nz}}
+ for(let j=0;j<normals.length;j+=3){const n=Math.hypot(normals[j],normals[j+1],normals[j+2])||1;normals[j]/=n;normals[j+1]/=n;normals[j+2]/=n}
+ const mesh=new Float32Array(ids.length*10);
+ for(let i=0;i<ids.length;i++){const j=ids[i]*3,k=i*10;mesh[k]=points[j];mesh[k+1]=points[j+1];mesh[k+2]=points[j+2];mesh[k+3]=normals[j];mesh[k+4]=normals[j+1];mesh[k+5]=normals[j+2];mesh[k+6]=.78;mesh[k+7]=.79;mesh[k+8]=.79;mesh[k+9]=1}
+ return humanCache={key,mesh,points,torso:fitted(torso),legs:fitted(legs,0,1),arms:fitted(arms,1),hs};
+}
+function renderingShape(opts){
+ const a=proportions(opts);if(!humanAsset)return a;
+ const m=opts.measures||{},h=clamp(num(m.height)||172.7,140,215)/100,hs=(h-.247)/1.48;
+ const leg=num(m.inseam)?clamp(num(m.inseam)/82,.74,1.23):hs;
+ return {...a,chest:1,waist:1,hips:1,shoulder:1,depth:1,height:hs,leg,camera:h*1.12,center:h*.5};
+}
+
 let baked=null,meshLoad=null,meshRevision=0;
 function loadBaked(){
  if(meshLoad)return;
  meshLoad=(async()=>{
   const bytes=await ClosetteLocalAI.unpack("avatar-mesh.png");
-  const decoded=JSON.parse(new TextDecoder().decode(bytes));baked={};
+  const decoded=JSON.parse(new TextDecoder().decode(bytes));if(decoded.version===2){installHumanMesh(decoded);refreshGender();paint();return}baked={};
   for(const name of ["female","male"]){
    const b=decoded[name],v=new Int16Array(Uint8Array.from(atob(b.v),c=>c.charCodeAt(0)).buffer),ids=new Uint16Array(Uint8Array.from(atob(b.i),c=>c.charCodeAt(0)).buffer),out=new Float32Array(ids.length*10);
    for(let j=0;j<ids.length;j++){let i=ids[j]*6,k=j*10;out[k]=v[i]/16000;out[k+1]=v[i+1]/16000;out[k+2]=v[i+2]/16000;out[k+3]=v[i+3]/32000;out[k+4]=v[i+4]/32000;out[k+5]=v[i+5]/32000;out[k+6]=.88;out[k+7]=.89;out[k+8]=.88;out[k+9]=1}
@@ -194,7 +267,15 @@ function topHem(item,length=1){
  const delta=Number.isFinite(learned)&&learned>.60&&learned<1.85?clamp((1.1-learned)*.065,-.047,.04):0;
  return clamp(base+delta-(length-1)*.23,crop?1.03:kind==="jacket"?.74:.81,crop?1.20:.995);
 }
-function shirtRows(from,kind,gender,room,wide){
+function fitTorso(row,human,gender,clearance=.009){
+ if(!human)return row;
+ const y=row[0],b=rowAt(human.torso,y),ref=rowAt(bodyRows(torsoRows,gender,"torso"),y);
+ // Retain the intended ease and drape, using the current body's cross sections.
+ return [y,0,b[2]+(row[2]-ref[2])*.35,
+   Math.max(b[3]*1.12+clearance,b[3]+row[3]-ref[3])+(y<1.08?.012:0),
+   Math.max(b[4]*1.15+clearance,b[4]+row[4]-ref[4])+(y<1.08?.009:0)];
+}
+function shirtRows(from,kind,gender,room,wide,human){
  const tank=kind==="tank"||kind==="bra",outer=kind==="jacket",long=kind==="long"||outer;
  const row=(y,rx,rz)=>[y,0,-.003,rx,rz];
  const freedom=room+(outer?.014:long?.010:.005),gain=1+Math.max(0,wide-1)*.24;
@@ -210,31 +291,33 @@ function shirtRows(from,kind,gender,room,wide){
  row(1.385,(tank?.120:.155)*gain+freedom*.5,.062+freedom*.50),
  row(1.414,.119+freedom*.21,.073+freedom*.18),
  row(1.444,.074+freedom*.16,.067+freedom*.20)];
- return rows.filter((r,i)=>i===0||r[0]>rows[i-1][0]&&r[0]>from);
+ const valid=rows.filter((r,i)=>i===0||r[0]>rows[i-1][0]&&r[0]>from);
+ if(!human)return valid;
+ return subset([...valid].sort((a,b)=>a[0]-b[0]),from,1.444).concat(human.torso.filter(r=>r[0]>from&&r[0]<1.444).map(r=>{let b=rowAt(valid,r[0]);b[0]=r[0];return b})).sort((a,b)=>a[0]-b[0]).filter((r,i,a)=>i===0||r[0]-a[i-1][0]>.0001).map(r=>fitTorso(r,human,gender,r[0]>1.41?.003:.009));
 }
 function clothFold([x,y,z],a,amp=.004){
  const ripple=amp*(Math.sin(a*7+.9)*.58+Math.sin(a*11-y*8)*.42);
  return [x+ripple*Math.cos(a),y,z+ripple*Math.sin(a)];
 }
-function pantsSurface(mesh,item,mat,hem,room,short){
+function pantsSurface(mesh,item,mat,hem,room,short,human,gender){
  const n=48,pts=[],faces=[],wrap=k=>(k+n)%n;
  function connect(lower,upper,start=0,end=n){for(let k=start;k<end;k++){const a=wrap(k),b=wrap(k+1);faces.push([lower[a],upper[a],lower[b]],[lower[b],upper[a],upper[b]])}}
  function ring(row,warp=null){const [y,cx,cz,rx,rz]=row,ids=[];for(let k=0;k<n;k++){const a=TAU*k/n;let p=clothFold([cx+rx*Math.cos(a),y,cz+rz*Math.sin(a)],a,.0025);if(warp)p=warp(p,a);ids.push(pts.length);pts.push(p)}return ids;}
  const wide=/baggy|wide|palazzo|cargo/i.test(item.style||""),jog=/jogg|bündchen/i.test(item.style||"");
- const join=.875,upperLeg=.815;
+ const join=.875,upperLeg=human?.845:.815;
  let pelvis,s;
  const waist=[[join,0,-.010,.174+room*.58,.114+room*.60],[.925,0,-.010,.169+room*.62,.115+room*.58],
    [.98,0,-.004,.158+room*.70,.110+room*.64],[1.025,0,.001,.137+room*.65,.094+room*.60],[1.056,0,.003,.132+room*.65,.086+room*.60]];
- for(const r of waist){const next=ring(r);if(s)connect(s,next);else pelvis=next;s=next}
+ for(const r of waist){const b=human?rowAt(human.torso,r[0]):null;const next=ring(b?[r[0],0,b[2],b[3]*1.09+room*.6+.005,b[4]*1.12+room*.6+.005]:r);if(s)connect(s,next);else pelvis=next;s=next}
  const tops=[];
  for(const side of [1,-1]){
    const rows=[],steps=Math.max(2,Math.ceil((upperLeg-hem)/.018));
    for(let j=0;j<=steps;j++){
-     const y=mix(hem,upperLeg,j/steps),body=rowAt(legRows,y),hot=smooth(.59,.82,y);
+     const y=mix(hem,upperLeg,j/steps),body=rowAt(human?.legs||legRows,y),hot=smooth(.59,.82,y);
      const floor=short?.073:wide?.078:jog?.059:.062;
-     let rx=Math.max(body[3]+room*.70+.009,floor*(1-hot)+.092*hot),rz=Math.max(body[4]+room*.70+.009,(floor+.005)*(1-hot)+.102*hot);
-     if(y>.58)rx=Math.max(rx,body[1]-.008-.018*(1-smooth(.58,.78,y)));
-     if(!short&&jog){const ankle=1-smooth(hem,Math.min(.33,hem+.17),y);rx=mix(rx,.042,ankle);rz=mix(rz,.047,ankle)}
+     let rx=Math.max(body[3]*(human?1.10:1)+room*.70+.009,floor*(1-hot)+.092*hot),rz=Math.max(body[4]*(human?1.13:1)+room*.70+.009,(floor+.005)*(1-hot)+.102*hot);
+     if(y>.58)rx=Math.max(rx,body[1]-(human?.018:.008)-.018*(1-smooth(.58,.78,y)));
+     if(!short&&jog){const ankle=1-smooth(hem,Math.min(.33,hem+.17),y);rx=Math.max(body[3]+.009,mix(rx,.042,ankle));rz=Math.max(body[4]+.009,mix(rz,.047,ankle))}
      rows.push([y,side*body[1],body[2],rx,rz]);
    }
    let previous=null;
@@ -249,48 +332,51 @@ function pantsSurface(mesh,item,mat,hem,room,short){
  faces.push([R[n/4],pelvis[n/4],L[n/4]],[R[3*n/4],L[3*n/4],pelvis[3*n/4]]);
  addSurface(mesh,pts,faces,mat);
 }
-function buildCloth(slot,item,detail,gender){
+function buildCloth(slot,item,detail,gender,human){
  const m=[],tag=slot==="top"?3:slot==="bottom"?4:slot==="shoes"?5:6,mat={rgb:col(item.color,[.42,.43,.42]),tag},kind=item.kind,wide=fitFactor(item,"width"),length=fitFactor(item,"height"),room=.011+.017*Math.max(0,wide-1)+clamp(Number(item.ease)||0,0,.026);
  meshDetail=detail;
  if(slot==="top"){
    const long=kind==="long"||kind==="jacket",tank=kind==="tank"||kind==="bra",dress=kind==="dress",jump=kind==="jumpsuit",bra=kind==="bra";
    const learnedLength=Number(item.autoLength),hem=topHem(item,length),from=dress||jump?.98:bra?1.12:hem;
-   const rows=bra?shellRows(bodyRows(torsoRows,gender,"torso"),1.125,1.30,room+.009,1.015):shirtRows(from,kind,gender,room,wide);
+   const rows=bra?shellRows(human?.torso||bodyRows(torsoRows,gender,"torso"),1.125,1.30,room+.009,1.015):shirtRows(from,kind,gender,room,wide,human);
    rings(m,rows,mat,52,(p,a)=>{let [x,y,z]=clothFold(p,a,.0035);const neck=bra?0:smooth(1.420,1.444,y);
-     y-=neck*(.004+.016*Math.max(0,Math.sin(a)));return [x,y,z]},true);
+     y-=neck*(human?.005:.004+.016*Math.max(0,Math.sin(a)));return [x,y,z]},true);
    surfaceBounds.topTorso=meshBox(m);
    if(!tank&&!jump)for(const side of [-1,1]){
     const sleeveLo=long?clamp(.870-(length-1)*.10,.845,.92):clamp(1.215-(length-1)*.11,1.16,1.255),
-    sleeve=shellRows(armRows,sleeveLo,1.395,room+.010,1.045).map(([y,x,z,rx,rz])=>{
+    sleeve=shellRows(human?.arms||armRows,sleeveLo,1.395,room+.012,1.045).map(([y,x,z,rx,rz])=>{
       const cuff=1-smooth(sleeveLo,sleeveLo+.07,y);
-      const attach=smooth(1.35,1.395,y);return [y,side*mix(x,.136,attach),z,mix(rx+.005*cuff,.034,attach),mix(rz+.004*cuff,.047,attach)]
+      const attach=smooth(1.35,1.395,y);
+      const shoulder=human?rowAt(human.torso,1.355)[3]*.87:.136;
+      return [y,side*mix(x,shoulder,human?attach*.22:attach),z,human?Math.max(rx*1.12+.005*cuff,.042):mix(rx+.005*cuff,.034,attach),human?Math.max(rz*1.12+.004*cuff,.050):mix(rz+.004*cuff,.047,attach)]
     });
+    if(human){const b=rowAt(human.torso,1.415),last=sleeve.at(-1);sleeve.push([1.414,side*b[3]*.87,last[2],Math.max(.038,last[3]*.82),Math.max(.041,last[4]*.83)],[1.435,side*rowAt(human.torso,1.435)[3]*.80,last[2],.03,.040]);}
     const start=m.length;
     rings(m,sleeve,{...mat,tag:side<0?3.125:3.25},36,(p,a,j,dense)=>{
       const center=dense[j][1];let [x,y,z]=clothFold(p,a,.0025);
-      y+=side*(x-center)*.27;return [x,y,z]
+      y+=side*(x-center)*(human?.08:.27);return [x,y,z]
     },true);
     surfaceBounds[side<0?"sleeveL":"sleeveR"]=meshBox(m,start,m.length);
    }
-   if(dress){const hemY=clamp((learnedLength>.8?1.425-.36*learnedLength:.44)-(length-1)*.4,.15,.82);rings(m,[[hemY,0,-.013,.218*wide,.143],[hemY+.10,0,-.012,.200*wide,.135],[.74,0,-.010,.180*wide,.125],[.87,0,-.012,.176*wide,.121],[.96,0,-.005,.168*wide,.118],[1.02,0,.002,.147,.10]],mat,56)}
-    if(jump){rings(m,shellRows(bodyRows(torsoRows,gender,"torso"),.83,1.03,room+.012,1.04),mat,48);for(const side of [-1,1]){const rows=shellRows(legRows,.075,.945,room+.013,1.05).map(([y,x,z,rx,rz])=>[y,side*x,z,rx,rz]);rings(m,rows,mat,38)}}
+   if(dress){const hemY=clamp((learnedLength>.8?1.425-.36*learnedLength:.44)-(length-1)*.4,.15,.82);rings(m,[[hemY,0,-.013,.218*wide,.143],[hemY+.10,0,-.012,.200*wide,.135],[.74,0,-.010,.180*wide,.125],[.87,0,-.012,.176*wide,.121],[.96,0,-.005,.168*wide,.118],[1.02,0,.002,.147,.10]].filter((r,i,rows)=>i===0||r[0]>rows[i-1][0]).map(r=>fitTorso(r,human,gender,.012)),mat,56)}
+    if(jump){pantsSurface(m,item,mat,.075,room,false,human,gender)}
  }else if(slot==="bottom"){
   const short=kind==="short",skirt=kind==="skirt";
-  if(skirt){const ratio=Number(item.autoLength),hem=clamp((ratio>.35?1.025-.35*ratio:.50)-(length-1)*.42,.15,.82);rings(m,[[hem,0,-.012,.220*wide,.145],[hem+.10,0,-.013,.20*wide,.139],[.78,0,-.01,.176*wide,.13],[.90,0,-.01,.175*wide,.121],[1.026,0,.002,.143,.098]],mat,56)}
+  if(skirt){const ratio=Number(item.autoLength),hem=clamp((ratio>.35?1.025-.35*ratio:.50)-(length-1)*.42,.15,.82);rings(m,[[hem,0,-.012,.220*wide,.145],[hem+.10,0,-.013,.20*wide,.139],[.78,0,-.01,.176*wide,.13],[.90,0,-.01,.175*wide,.121],[1.026,0,.002,.143,.098]].filter((r,i,rows)=>i===0||r[0]>rows[i-1][0]).map(r=>fitTorso(r,human,gender,.013)),mat,56)}
   else{
    const ratio=Number(item.autoLength),hem=short?clamp((ratio>.18?1.045-.72*ratio:.57)-(length-1)*.24,.46,.86):
        clamp((ratio>.50?1.045-.92*ratio:.058)-(length-1)*.16,.045,.24);
-   pantsSurface(m,item,mat,Math.min(hem,.79),room,short);
+   pantsSurface(m,item,mat,Math.min(hem,.79),room,short,human,gender);
   }
  }else if(slot==="socks"){
    const h=/knie|lang/i.test(item.style||"")?.44:clamp(.17+(length-1)*.18,.11,.29);
    for(const side of [-1,1]){
-    rings(m,shellRows(legRows,.045,h,.005,1.02).map(([y,x,z,rx,rz])=>[y,side*x,z,rx,rz]),mat,36);
-    ell(m,[side*.084,.044,.051],[.043,.042,.087],mat,36,22)
+    rings(m,shellRows(human?.legs||legRows,.045,h,.005,1.02).map(([y,x,z,rx,rz])=>[y,side*x,z,rx,rz]),mat,36);
+    const f=human?rowAt(human.legs,.045):[0,.084,.051,.041,.087];ell(m,[side*f[1],.044,f[2]],[f[3]+.006,.042,f[4]+.006],mat,36,22)
    }
  }else{
    for(const side of [-1,1]){
-    ell(m,[side*.084,.047,.046],[.049*wide,.049,.097*length],mat,36,22);ell(m,[side*.084,.018,.05],[.051*wide,.015,.099*length],mat,36,14)
+    const f=human?rowAt(human.legs,.045):[0,.084,.046,.041,.087];ell(m,[side*f[1],.047,f[2]],[Math.max(f[3]+.008,.049*wide),.065,Math.max(f[4]+.010,.097*length)],mat,36,22);ell(m,[side*f[1],.018,f[2]],[Math.max(f[3]+.010,.051*wide),.015,Math.max(f[4]+.012,.099*length)],mat,36,14)
    }
  }
  let minX=1,maxX=-1,minY=2,maxY=-1;for(let i=0;i<m.length;i+=10){minX=Math.min(minX,m[i]);maxX=Math.max(maxX,m[i]);minY=Math.min(minY,m[i+1]);maxY=Math.max(maxY,m[i+1])}
@@ -299,9 +385,29 @@ function buildCloth(slot,item,detail,gender){
  let minZ=1,maxZ=-1;for(let i=0;i<m.length;i+=10){minZ=Math.min(minZ,m[i+2]);maxZ=Math.max(maxZ,m[i+2])}surfaceBounds[slot+"Depth"]=[minZ,Math.max(.001,maxZ-minZ)];
  return m;
 }
+function coveredBody(human,garments){
+ if(!human||!garments||!Object.values(garments).some(Boolean))return human?.mesh;
+ const p=human.points,regions=humanAsset.regions,ids=humanAsset.ids,m=human.mesh,top=garments.top,bottom=garments.bottom;
+ const hidden=new Uint8Array(humanAsset.count);
+ const kind=top?.kind,tank=kind==="tank"||kind==="bra",long=kind==="long"||kind==="jacket",jump=kind==="jumpsuit",dress=kind==="dress";
+ const hem=top?dress||jump?.98:kind==="bra"?1.125:topHem(top,fitFactor(top,"height")):2;
+ const cuff=top?(long?clamp(.870-(fitFactor(top,"height")-1)*.10,.845,.92):clamp(1.215-(fitFactor(top,"height")-1)*.11,1.16,1.255)):2;
+ const len=bottom?fitFactor(bottom,"height"):1,ratio=Number(bottom?.autoLength);
+ const pantHem=jump?.075:bottom?.kind==="short"?clamp((ratio>.18?1.045-.72*ratio:.57)-(len-1)*.24,.46,.79):clamp((ratio>.50?1.045-.92*ratio:.058)-(len-1)*.16,.045,.24);
+ for(let i=0;i<hidden.length;i++){
+  const y=p[i*3+1],x=Math.abs(p[i*3]),arm=regions[i*2]/255,torso=rowAt(human.torso,y);
+  const torsoCovered=top&&y>hem+.015&&y<(kind==="bra"?1.28:1.415)&&arm<.45&&x<torso[3]+.025;
+  const sleeveCovered=top&&!tank&&!jump&&arm>.35&&y>cuff+.021&&y<1.396;
+  const pantsCovered=(jump||bottom&&bottom.kind!=="skirt")&&arm<.25&&y>pantHem+.013&&y<1.039;
+  hidden[i]=torsoCovered||sleeveCovered||pantsCovered?1:0;
+ }
+ const kept=new Float32Array(m.length);let at=0;
+ for(let j=0;j<ids.length;j+=3){if(hidden[ids[j]]&&hidden[ids[j+1]]&&hidden[ids[j+2]])continue;kept.set(m.subarray(j*10,j*10+30),at);at+=30}
+ return kept.subarray(0,at)
+}
 function buildGeometry(detail=1,gender="female",opts={}){
- const base=baked?.[gender==="male"?"male":"female"]||buildBaseGeometry(detail,gender),parts=[base];surfaceBounds={};
- for(const slot of slots){const item=opts.garments?.[slot];if(item)parts.push(buildCloth(slot,item,detail,gender))}
+ const human=humanAsset?blendHuman({...opts,gender}):null,base=coveredBody(human,opts.garments)||baked?.[gender==="male"?"male":"female"]||buildBaseGeometry(detail,gender),parts=[base];surfaceBounds={};
+ for(const slot of slots){const item=opts.garments?.[slot];if(item)parts.push(buildCloth(slot,item,detail,gender,human))}
  const all=new Float32Array(parts.reduce((n,a)=>n+a.length,0));let at=0;for(const p of parts){all.set(p,at);at+=p.length}return all
 }
 function textureFor(slot){
@@ -321,7 +427,6 @@ function slotForTag(tag){return tag>=3&&tag<3.5?"top":tag===4?"bottom":tag===5?"
 function atlasUV(x,y,tag){
  const sleeve=tag===3.125||tag===3.25,side=tag===3.125?-1:1,box=surfaceBounds[sleeve?(side<0?"sleeveL":"sleeveR"):"topTorso"]||surfaceBounds.top||[0,0,1,1],f=textureFit("top");
  let u=(x-box[0])/box[2],v=(box[1]+box[3]-y)/box[3];
- if(sleeve){const cy=clamp((1.39-y)/.55,0,1),center=side*mix(.159,.249,cy),radius=mix(.054,.034,cy)+.009;u=.5+(x-center)/(2*radius)}
  u=(u-.5)/f[0]+.5-f[2];v=(v-.5)/f[1]+.5-f[3];
  if(u<0||u>1||v<0||v>1)return [-2,-2];
  return [sleeve?(side<0?.5:.75)+.002+u*.246:.002+u*.496,v];
@@ -332,7 +437,6 @@ function multiPixel(tex,slot,tag,x,y,z,nx,nz){
  function adjust(u,v){return [(u-.5)/f[0]+.5-f[2],(v-.5)/f[1]+.5-f[3]]}
  [u,v]=adjust(u,v);[su,sv]=adjust(su,sv);
  if(slot==="top"&&item.viewFlags?.[back?2:0]){const sleeve=tag===3.125||tag===3.25,side=tag===3.125?-1:1,b=surfaceBounds[sleeve?(side<0?"sleeveL":"sleeveR"):"topTorso"]||box;let tx=(x-b[0])/b[2],ty=(b[1]+b[3]-y)/b[3];
-  if(sleeve){const cy=clamp((1.39-y)/.55,0,1),center=side*mix(.159,.249,cy),radius=mix(.054,.034,cy)+.009;tx=.5+(x-center)/(2*radius)}
   if(back)tx=1-tx;[tx,ty]=adjust(tx,ty);if(tx<0||tx>1||ty<0||ty>1){u=v=-2}else{u=sleeve?((back?-side:side)<0?.5:.75)+.002+tx*.246:.002+tx*.496;v=ty}
  }
  const wz=Math.abs(nz)**4,wx=Math.abs(nx)**4,total=wz+wx||1;let r=0,g=0,b=0,a=0;
@@ -375,7 +479,6 @@ const frag=`
  vec4 sampleTopAtlas(){
   bool sleeve=vTag>3.07;bool left=vTag<3.20;vec4 box=sleeve?(left?uBoxSleeveL:uBoxSleeveR):uBoxTorso;
   vec2 p=vec2((vLocal.x-box.x)/box.z,(box.y+box.w-vLocal.y)/box.w);
-  if(sleeve){float cy=clamp((1.39-vLocal.y)/.55,0.,1.);float center=(left?-1.:1.)*mix(.159,.249,cy);float radius=mix(.054,.034,cy)+.009;p.x=.5+(vLocal.x-center)/(2.*radius);}
   p=(p-.5)/uFitTop.xy+.5-uFitTop.zw;
   if(p.x<0.||p.x>1.||p.y<0.||p.y>1.)return vec4(0.);
   p.x=sleeve?(left?.5:.75)+.002+p.x*.246:.002+p.x*.496;
@@ -388,7 +491,6 @@ const frag=`
  vec2 normalizedTop(bool back){
   bool sleeve=vTag>3.07;bool left=vTag<3.20;vec4 box=sleeve?(left?uBoxSleeveL:uBoxSleeveR):uBoxTorso;
   vec2 p=vec2((vLocal.x-box.x)/box.z,(box.y+box.w-vLocal.y)/box.w);
-  if(sleeve){float cy=clamp((1.39-vLocal.y)/.55,0.,1.);float center=(left?-1.:1.)*mix(.159,.249,cy);float radius=mix(.054,.034,cy)+.009;p.x=.5+(vLocal.x-center)/(2.*radius);}
   if(back)p.x=1.-p.x;
   p=(p-.5)/uFitTop.xy+.5-uFitTop.zw;
   if(p.x<0.||p.x>1.||p.y<0.||p.y>1.)return vec2(-3.);
@@ -463,7 +565,7 @@ function paintSoft(){
  const d=Math.min(1.7,640/ch,400/cw),w=Math.max(1,Math.round(cw*d)),h=Math.max(1,Math.round(ch*d)),r=soft;
  if(r.w!==w||r.h!==h){canvas.width=w;canvas.height=h;r.w=w;r.h=h;r.image=r.ctx.createImageData(w,h);r.z=new Float32Array(w*h)}
  const pix=r.image.data,zbuf=r.z,g=r.geo,p=r.projected;p.fill(0);pix.fill(0);zbuf.fill(-Infinity);
- const theta=rotation*PI/180,co=Math.cos(theta),si=Math.sin(theta),shape=proportions(settings),hair=hairs[settings.hair]||hairs.espresso;
+ const theta=rotation*PI/180,co=Math.cos(theta),si=Math.sin(theta),shape=renderingShape(settings),hair=hairs[settings.hair]||hairs.espresso;
  const textures=Object.fromEntries(slots.map(k=>[k,textureFor(k)])),unit=h/shape.camera;
  for(let i=0,j=0;i<g.length;i+=10,j+=10){
    let y=g[i+1],b=xScale(y,shape),wy=heightY(y,shape);
@@ -522,7 +624,7 @@ function paint(){
  const d=Math.min(2,window.devicePixelRatio||1),width=Math.max(1,Math.round(w*d)),height=Math.max(1,Math.round(h*d));
  if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height}
  gl.viewport(0,0,width,height);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(program);
- const shape=proportions(settings),palette=clothingColors(settings);
+ const shape=renderingShape(settings),palette=clothingColors(settings);
  gl.uniform1f(uniforms.uAngle,rotation*PI/180);gl.uniform1f(uniforms.uAspect,w/h);
  gl.uniform4f(uniforms.uShape,shape.chest,shape.waist,shape.hips,shape.shoulder);
  gl.uniform4f(uniforms.uMeasures,shape.height,shape.leg,shape.depth,0);gl.uniform2f(uniforms.uCamera,shape.camera,shape.center);
@@ -531,7 +633,7 @@ function paint(){
  if(gl.getError()!==gl.NO_ERROR)useSoftware();
 }
 function clothingColors(opts={}){let c=opts.clothes||{};return {top:col(c.top,[.73,.75,.73]),bottom:col(c.bottom,[.39,.43,.42]),shoes:col(c.shoes,[.87,.86,.81]),long:!!c.long}}
-function meshKey(){return [settings.gender||"female",meshRevision,...slots.map(k=>{const g=settings.garments?.[k];return g?[g.id,g.kind,g.color,g.fit?.width,g.fit?.height,g.autoLength,g.style,g.ease].join(":"):""} )].join("|")}
+function meshKey(){return [settings.gender||"female",meshRevision,humanProfileKey(settings),...slots.map(k=>{const g=settings.garments?.[k];return g?[g.id,g.kind,g.color,g.fit?.width,g.fit?.height,g.autoLength,g.style,g.ease].join(":"):""} )].join("|")}
 function refreshGender(){
  let desired=settings.gender||"female",key=meshKey();if(meshGender===key)return;meshGender=key;
  if(mode==="webgl"){geometry=buildGeometry(1,desired,settings);vertexCount=geometry.length/10;gl.bindBuffer(gl.ARRAY_BUFFER,gpuBuffer);gl.bufferData(gl.ARRAY_BUFFER,geometry,gl.STATIC_DRAW)}
@@ -545,6 +647,6 @@ function mount(next,opts={},deg=0){
 }
 function setAngle(deg){rotation=deg;paint()}
 function unmount(){if(observer)observer.disconnect();host=null;}
-globalThis.ClosetteAvatar={mount,setAngle,unmount,buildGeometry,hairs,genders,modelMetrics,topHem};
+globalThis.ClosetteAvatar={mount,setAngle,unmount,buildGeometry,hairs,genders,modelMetrics,topHem,installHumanMesh,blendHuman,renderingShape};
 })();
 

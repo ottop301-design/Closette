@@ -1,0 +1,33 @@
+{
+  "repository": "makehumancommunity/makehuman",
+  "commit": "a8bc2d54ff0ac92e78ff71431b1023eda42bf482",
+  "asset_license": "CC0-1.0",
+  "sha256": {
+    "makehuman/data/targets/macrodetails/african-female-young.target": "eb42e45a6f828d7bfa391126137357e8ca32580ca51e225813770ca6e1fd13fa",
+    "makehuman/data/targets/macrodetails/african-male-young.target": "6b20c3a2284d7524e26416e9d138e94013b67d650d5ebdd28ef0a4013cf5077a",
+    "makehuman/data/targets/macrodetails/asian-female-young.target": "9b5e8c25e9e2bcd44d493a3c70b793c2ca754311d7c80a1d022b296e317ba479",
+    "makehuman/data/targets/macrodetails/asian-male-young.target": "33e6721dc2429e3758138da328cfe503dfc36a6b724c1b93b956ca6be44a6cd6",
+    "makehuman/data/3dobjs/base.obj": "e290dc75241b3933c5ac5576bf20b65c9fd5f6e14451e0286b49272559434a95",
+    "makehuman/data/targets/macrodetails/caucasian-female-young.target": "6340a99bb37de74b073ce7e0ba1f347c8785fbce3adb93f12320512885bdbe1f",
+    "makehuman/data/targets/macrodetails/caucasian-male-young.target": "9fc09223ef1150868f859d617350461ec92ed5f9b08ca0c7df900ae02c0b14de",
+    "makehuman/data/rigs/default_weights.mhw": "5d918187b40fe9df59fb389b1c5303a326955fb9ebf3256bfd4d52804e19d462",
+    "makehuman/data/targets/macrodetails/universal-female-young-averagemuscle-averageweight.target": "e0eb73bfc96cac0c5fc93e94c4105d6b10a445ce852f87a82218a62d7ed43233",
+    "makehuman/data/targets/macrodetails/universal-female-young-averagemuscle-maxweight.target": "a4ccc4938bf4c9d18ebb02ecad5a6585961e0d575f14a8515f96046d6c3cc18d",
+    "makehuman/data/targets/macrodetails/universal-female-young-averagemuscle-minweight.target": "5d4798a05abcde6060d33fc725bc1cd4cc75808b4dbd31cb3759397d47f2e420",
+    "makehuman/data/targets/macrodetails/universal-female-young-maxmuscle-averageweight.target": "72f9eff97b9c1f9e9fc8303ad4c1967cc8e830d553a70d53db18558e74422d3c",
+    "makehuman/data/targets/macrodetails/universal-female-young-maxmuscle-maxweight.target": "1dcaa6aecb9b02a1183ecd9385697a8dc8b9d3af8d42d08ee55ccc6ab85465ed",
+    "makehuman/data/targets/macrodetails/universal-female-young-maxmuscle-minweight.target": "f5887bbc3f9aa54e6d154d7e2d62d8221b0976b845ee44a69c186ce745fd06f5",
+    "makehuman/data/targets/macrodetails/universal-female-young-minmuscle-averageweight.target": "e0fa3d7c69dd2e9bd2b3d325c1ffbd34017b1d261215b1635d34db7d29775455",
+    "makehuman/data/targets/macrodetails/universal-female-young-minmuscle-maxweight.target": "3751b61f45af2531fb3860a9e55f53b5cc935c1fe5ff457d1fe3929efaab591c",
+    "makehuman/data/targets/macrodetails/universal-female-young-minmuscle-minweight.target": "0e6e13b1394045fae1808385c406b56cd4e00f073c846c27247c476b2f803d65",
+    "makehuman/data/targets/macrodetails/universal-male-young-averagemuscle-averageweight.target": "e0eb73bfc96cac0c5fc93e94c4105d6b10a445ce852f87a82218a62d7ed43233",
+    "makehuman/data/targets/macrodetails/universal-male-young-averagemuscle-maxweight.target": "48e68f22e2176ccf56754916cf2b2620ecef637715269f9c2bf97a9f39c80521",
+    "makehuman/data/targets/macrodetails/universal-male-young-averagemuscle-minweight.target": "ed68b3484101bfb5b62b1b78776dc5c412c6775e2d40735906b43c354593c770",
+    "makehuman/data/targets/macrodetails/universal-male-young-maxmuscle-averageweight.target": "bb579e6c4116fd67a5812d4a9cda22f4957dcc605ec69021971c33e57db6d611",
+    "makehuman/data/targets/macrodetails/universal-male-young-maxmuscle-maxweight.target": "793d94f37e3bae03edeca78cb2778f8ed4d578c59ac81315bcd5ec422591626f",
+    "makehuman/data/targets/macrodetails/universal-male-young-maxmuscle-minweight.target": "831ed5116f41209a3d75ee881e323c1dcce551ca06bed961a6a6e7f31b157450",
+    "makehuman/data/targets/macrodetails/universal-male-young-minmuscle-averageweight.target": "af5a77bba8b8a3b979f9449f8e023ff07929256ed99aed119c1f34646e41e0fa",
+    "makehuman/data/targets/macrodetails/universal-male-young-minmuscle-maxweight.target": "7dbb1c5ed775da5168c9241bcf0497da5ff74731f037da3c3c68a85a5afcc8ee",
+    "makehuman/data/targets/macrodetails/universal-male-young-minmuscle-minweight.target": "a7db38cc61cd013493a6843610e5209eb62fcc44a6d80acbafaf68a7c3516b52"
+  }
+}

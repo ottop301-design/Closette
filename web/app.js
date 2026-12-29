@@ -107,7 +107,7 @@ function changeView(next){
 }
 function avatarPreview(){return state.profile.gender==="male"?"avatar-male.webp":state.profile.gender==="neutral"?"avatar-neutral.webp":"avatar-preview.webp"}
 function avatarProfileSettings(){
- const p=state.profile;return {gender:p.gender,measures:{height:p.height,chest:p.chest,waist:p.waist,hips:p.hips,shoulder:p.shoulder,inseam:p.inseam},photoShape:p.photoShape};
+ const p=state.profile;return {gender:p.gender,measures:{height:p.height,weight:p.weight,chest:p.chest,waist:p.waist,hips:p.hips,shoulder:p.shoulder,inseam:p.inseam},photoShape:p.photoShape};
 }
 function garmentSlot(i){
  const k=ClosetteGarmentFit.expectedKind(i);

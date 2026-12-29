@@ -4,7 +4,7 @@
 (()=>{
 "use strict";
 const digests={
- "avatar-mesh.png":"421fbf6966e5eff612a7042cb4f004655923a6a39c47154cb15d91f7b63b3378",
+ "avatar-mesh.png":"a66c252e510a0216b83201c4bc9fc0474ffacafba823d4e825da6ef192166d25",
  "ai-embed.png":"75227d4bf7f81e051002c0775e5ed2b549c4f6d78faeaa48649fce9481e4e844",
  "ai-runtime.png":"f00ec4731faa23b3e714d00e88d4d10e2df5c0a427d3a2b4ae6e3526fdd14ef7",
  "ai-clothes.png":"770a83d00ec4e79618bc41da5445478e6a10f798e03562d8d0a4971e65ac59f0",
@@ -58,3 +58,4 @@ function make(kind,file,opts={}){
 }
 globalThis.ClosetteLocalAI={make,unpack};
 })();
+

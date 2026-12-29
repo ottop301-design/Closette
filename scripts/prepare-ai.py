@@ -22,9 +22,9 @@ def packed_png(data):
         return struct.pack('>I',len(value))+name+value+struct.pack('>I',zlib.crc32(name+value)&0xffffffff)
     rows=b''.join(b'\0'+payload[i:i+row] for i in range(0,len(payload),row))
     return b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',width,height,8,2,0,0,0))+chunk(b'IDAT',zlib.compress(rows,1))+chunk(b'IEND',b'')
-# Lossless packing of the existing avatar geometry avoids its base64 overhead.
-mesh=gzip.decompress(base64.b64decode(json.loads((root/"web"/"avatar-mesh.json").read_text())))
-assert hashlib.sha256(mesh).hexdigest()=="421fbf6966e5eff612a7042cb4f004655923a6a39c47154cb15d91f7b63b3378"
+# Pack the version-2 anatomical shape keys. Source shards are joined deterministically.
+mesh=gzip.decompress(base64.b64decode("".join(p.read_text().strip() for p in sorted((root/"scripts"/"avatar-human").glob("mesh-*.b64")))))
+assert hashlib.sha256(mesh).hexdigest()=="a66c252e510a0216b83201c4bc9fc0474ffacafba823d4e825da6ef192166d25"
 (output/"avatar-mesh.png").write_bytes(packed_png(mesh))
 pkg=get("https://registry.npmjs.org/@mediapipe/tasks-vision/-/tasks-vision-0.10.22-rc.20250304.tgz","22394f64b4ad92d1e97a586ea08002d73735a390b726af40beac9bb3b0cc6563")
 clothes=get("https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/1/selfie_multiclass_256x256.tflite","c6748b1253a99067ef71f7e26ca71096cd449baefa8f101900ea23016507e0e0")
@@ -53,3 +53,4 @@ for name, data in [("ai-runtime.png",wasm),("ai-clothes.png",clothes),("ai-pose.
 for name in ["vision-wasm.json","clothes-model.json","ai-type.png"]:
     (output/name).unlink(missing_ok=True)
 print("Local AI assets:", sum((output/f).stat().st_size for f in ["vision-bundle.js","vision-wasm.js","ai-runtime.png","ai-clothes.png","ai-pose.png","ai-touch.png","ai-embed.png"]))
+

@@ -19,3 +19,16 @@ model card https://huggingface.co/HasanKabir23/Yolov26s-DeepFashion2/tree/670bd8
 The model is downloaded directly by the private tester; it is not redistributed
 with Closette. Model card declares Apache-2.0 while exporter metadata mentions
 Ultralytics AGPL; license provenance must be resolved before public distribution.
+
+
+## Anatomical avatar research
+The new adult mannequin mesh and morph targets are derived from MakeHuman's
+CC0 core **assets**, not its AGPL application code. Source commit:
+https://github.com/makehumancommunity/makehuman/tree/a8bc2d54ff0ac92e78ff71431b1023eda42bf482
+. Mesh, rig-weight asset and target asset notices identify CC0; copyright
+(C) 2020 Data Collection AB, Joel Palmius and Jonas Hauquier.
+https://creativecommons.org/publicdomain/zero/1.0/
+Closette's own generator poses and quantizes the shared anatomical topology,
+and interpolates shape keys locally. The model contains no user photos or skin
+textures. Body estimates are visual approximations, not measurements of fit.
+Exact source paths and integrity hashes: research/shape/source-manifest.json.
