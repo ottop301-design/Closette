@@ -19,13 +19,25 @@ function clock(info,now=Date.now()){
 }
 // Session identity deliberately excludes navigation and DOM state. A session
 // survives hidden tabs; a changed outfit or explicit cancellation invalidates it.
-function session(cancel){
- let active=null;
+function session(cancel,{cacheLimit=4,byteLimit=20*1024*1024}={}){
+ let active=null,completed=[],bytes=0;
  const same=(a,b)=>Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&a.every((v,i)=>v===b[i]);
- function invalidate(){if(active){active=null;cancel()}}
+ function invalidate(){if(active){const running=active.status?.status==="working";active=null;if(running)cancel()}}
  function reconcile(context){if(active&&!same(active.context,context))invalidate();return active}
- function select(context,retry=false){reconcile(context);if(retry)invalidate();if(!active&&context)active={context:context.slice(),status:{status:"empty"}};return active}
- return {value:()=>active,current:s=>!!s&&active===s,invalidate,reconcile,select};
+ function select(context,retry=false){reconcile(context);if(retry)invalidate();if(!active&&context){
+  const k=retry?-1:completed.findIndex(r=>same(r.context,context));
+  if(k>=0){const r=completed.splice(k,1)[0];completed.push(r);active={...r.data,context:context.slice(),status:{...r.data.status,cached:true},restored:true}}
+  else active={context:context.slice(),status:{status:"empty"}};
+ }return active}
+ function remember(s){
+  if(active!==s||s.preview!=="ready"||!s.result?.canvas||s.status?.status==="working")return;
+  const c=s.result.canvas,size=c.width*c.height*4+2*s.context.reduce((n,x)=>n+(typeof x==="string"?x.length:0),0);
+  if(!Number.isFinite(size)||size>byteLimit)return;
+  const at=completed.findIndex(r=>same(r.context,s.context));if(at>=0)bytes-=completed.splice(at,1)[0].size;
+  completed.push({context:s.context.slice(),size,data:{source:s.source,preview:s.preview,result:s.result,status:{...s.status,image:undefined},job:null}});bytes+=size;
+  while(completed.length>cacheLimit||bytes>byteLimit)bytes-=completed.shift().size;
+ }
+ return {value:()=>active,current:s=>!!s&&active===s,invalidate,reconcile,select,remember,clearCompleted:()=>{completed=[];bytes=0}};
 }
 // Completed, exact-input preparation cache. Only local session memory,
 // deliberately bounded by encoded size; no storage or network access.
@@ -67,7 +79,7 @@ function create(bridge,notify,{timeout=240000,setTimer=setTimeout,clearTimer=cle
     const seed=p=>photo(p?.prior)&&p.prior.startsWith("data:image/png;base64,");
     if(!seed(a)||b&&!seed(b)||typeof bridge.renderFashnRefined!=="function")throw Error();
     accepted=bridge.renderFashnRefined(...args,a.prior,b?.prior||"");
-   }else accepted=typeof bridge.renderFashnProfile==="function"?bridge.renderFashnProfile(...args,profile):profile==="hd"&&bridge.renderFashn(...args);
+   }else accepted=typeof bridge.renderFashnProfile==="function"?bridge.renderFashnProfile(...args,profile):bridge.renderFashn(...args);
    if(accepted!==true)throw Error();
   }
   catch{fail(token,"Die lokale FASHN-Anprobe konnte nicht gestartet werden.");return false}return true

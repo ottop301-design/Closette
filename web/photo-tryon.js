@@ -258,8 +258,9 @@ function alignedSemantic(labels,mask,w,h){
  let a=0,b=0,both=0;for(let k=0;k<labels.length;k++){const A=labels[k]>0,B=!!mask[k];if(A)a++;if(B)b++;if(A&&B)both++}
  return a>100&&b>100&&both/Math.max(1,a+b-both)>.56;
 }
-async function analyze(source,key="front",reference=null){
- return cached(analysisCache,key+":"+source+(key==="back"&&reference?":"+reference:""),async()=>{
+const poseCache=new Map();
+async function analyzePose(source,key="front",reference=null){
+ return cached(poseCache,key+":"+source+(key==="back"&&reference?":"+reference:""),async()=>{
   const im=await image(source,780);let s=null,skin=null,classes=null,best=null,quality=-1,method="none",passes=0;
   try{const b=await ClosetteGarmentAI.personMask(im.c);s=silhouette(b?.mask,im.w,im.h);skin=b?.skin;classes=b?.classes}catch(e){console.warn("Closette contour unavailable",e)}
   const evaluate=async(l,t,r,b,flip)=>{
@@ -270,15 +271,21 @@ async function analyze(source,key="front",reference=null){
    }}catch(e){console.warn("Closette pose pass",e)}
   };
   await evaluate(0,0,im.w,im.h,false);
-  if(s&&(quality<.86||key==="back")){
+  if(s&&quality<.84){
    const xpad=s.h*.09,ypad=s.h*.04,l=Math.max(0,Math.floor(s.l-xpad)),r=Math.min(im.w,Math.ceil(s.r+xpad)),t=Math.max(0,Math.floor(s.t-ypad)),b=Math.min(im.h,Math.ceil(s.b+ypad));
    await evaluate(l,t,r,b,false);
    if(quality<.77)await evaluate(l,t,r,b,true);
   }else if(!s&&quality<.68){await evaluate(0,0,im.w,im.h,true);if(quality<.60){const dx=Math.round(im.w*.10),dy=Math.round(im.h*.035);await evaluate(dx,dy,im.w-dx,im.h-dy,false)}}
   if(quality<.64&&s){const q=contourPose(s,im.w,im.h);if(q){best=q;method="contour";quality=.64}}
   if(quality<.64&&key==="back"&&reference&&reference!==source&&s){
-   try{const front=await analyze(reference,"front"),q=transferredPose(front,s,im.w,im.h);if(q){best=q;method="registered-front";quality=.66}}catch(e){console.warn("Closette rear registration",e)}
+   try{const front=await analyzePose(reference,"front"),q=transferredPose(front,s,im.w,im.h);if(q){best=q;method="registered-front";quality=.66}}catch(e){console.warn("Closette rear registration",e)}
   }
+  return {im,s,classes,w:im.w,h:im.h,pose:quality>=.60?best:null,mask:s?.mask,rect:s?[s.l,s.t,s.r,s.b]:null,skin,method,quality,passes};
+ },5)
+}
+async function analyze(source,key="front",reference=null){
+ return cached(analysisCache,key+":"+source+(key==="back"&&reference?":"+reference:""),async()=>{
+  const base=await analyzePose(source,key,reference),{im,s,classes,pose:best,quality}=base;
   let labels=null,light=null,semanticQuality="none";
   if(quality>=.60&&globalThis.ClosetteSemanticScan?.available()){
    try{const map=await ClosetteSemanticScan.request(source);labels=map?ClosetteSemanticScan.scaled(map,im.w,im.h):null;
@@ -287,7 +294,7 @@ async function analyze(source,key="front",reference=null){
   }
   if(!labels&&quality>=.60&&classes&&best&&s){labels=coarseSemantic(classes,im.w,im.h,best,s.mask);if(labels)semanticQuality="coarse"}
   if(labels)light=Uint8Array.from(labels,(_,i)=>(im.d[i*4]*54+im.d[i*4+1]*183+im.d[i*4+2]*19)>>8);
-  return {labels,light,semanticQuality,w:im.w,h:im.h,pose:quality>=.60?best:null,mask:s?.mask,rect:s?[s.l,s.t,s.r,s.b]:null,skin,method,quality,passes};
+  const {im:_im,s:_s,classes:_classes,...rest}=base;return {...rest,labels,light,semanticQuality};
  },5)
 }
 // Keep body/garment detection at the established model resolution, but
@@ -1330,50 +1337,106 @@ async function studioNeural(source,key,generated){
 }
 // Generative FASHN takes the untouched body photo and real garment photos.
 let preparedTryOns=null;
-function clearPreparedTryOns(){preparedTryOns?.clear()}
+function clearPreparedTryOns(){preparedTryOns?.clear();poseCache.clear();analysisCache.clear();resolvedSources.clear();loaded.clear();patchCache.clear()}
+const warmBodies=new WeakMap();
+function quickSeedBody(base){
+ if(warmBodies.has(base))return warmBodies.get(base);
+ const {im,s,classes,pose,w,h}=base;
+ if(!im||!s||!classes||!pose)return null;
+ const labels=coarseSemantic(classes,w,h,pose,s.mask);if(!labels)return null;
+ const topAlpha=Uint8ClampedArray.from(labels,id=>id===3?255:0),bottomAlpha=Uint8ClampedArray.from(labels,id=>id===6?255:0),matte=Uint8ClampedArray.from(s.mask,x=>x?255:0),
+  light=Uint8Array.from(labels,(_,i)=>(im.d[i*4]*54+im.d[i*4+1]*183+im.d[i*4+2]*19)>>8);
+ const body={...base,im:undefined,s:undefined,classes:undefined,labels,topAlpha,bottomAlpha,matte,light,semanticQuality:"coarse",photoCanvas:im.c,detailScale:1,stageResolution:1};
+ warmBodies.set(base,body);return body
+}
+// Large patches of old fabric must not survive in a fast warm start.
+// Ignore narrow antialiasing/seam boundaries, check only the interior.
+function compatibleSeed(labels,alpha,w,h,kind){
+ if(!labels||labels.length!==w*h||alpha.length!==w*h*4)return false;
+ const relevant=id=>kind===2?id===5||id===6:id===3||id===4;
+ let old=0,outside=0,solid=0;
+ for(let y=3;y<h-3;y+=2)for(let x=3;x<w-3;x+=2){
+  const k=y*w+x,a=alpha[k*4+3];if(a>180)solid++;
+  if(!relevant(labels[k]))continue;old++;
+  if(a<64&&alpha[(k-3)*4+3]<64&&alpha[(k+3)*4+3]<64&&alpha[(k-w*3)*4+3]<64&&alpha[(k+w*3)*4+3]<64)outside++;
+ }
+ return solid>=120&&(!old||outside<Math.max(14,old*.035));
+}
 async function fashnInput(source,key,items,current,refine=false,reference=null){
  preparedTryOns??=ClosetteFashnStudio.partCache();
- const b=refine?await detailedBody(source,key,reference):await analyze(source,key);
+ // Use one pose/foreground pass. The native FASHN parser will perform its
+ // own higher-quality semantic analysis once; do not run it twice in JS.
+ const b=await analyzePose(source,key,reference);
  if(!current())return null;
  if(!b.pose||b.quality<.64||!["pose","crop","mirror"].includes(b.method))throw Error("Körperpunkte nicht zuverlässig erkannt. Bitte ein neues gerade aufgenommenes Foto wählen.");
  const pose=b.pose.map(q=>{const x=q[0]/b.w,y=q[1]/b.h,v=q[2];return [x,y,v].every(Number.isFinite)&&x>=0&&x<=1&&y>=0&&y<=1?[x,y,clamp(v,0,1)]:[0,0,0]});
- const parts=[];
+ const seedBody=refine?quickSeedBody(b):null,parts=[];let warm=!!seedBody;
  for(const item of ClosetteFashnStudio.order(items)){
   const rec=key==="front"?item:item.garmentViews?.[key];
   if(!rec)throw Error("Für die KI-Rückansicht fehlt das echte Rückseitenfoto von "+item.name+".");
-  const partKey=[refine?source:null,refine?reference:null,key,refine,finish,detailQuality,item.id,item.category,item.type,item.name,item.color,sourceKey(rec),rec.fit3d?.atlas];
-  const hit=preparedTryOns.get(partKey);if(hit){parts.push(hit);continue}
+  const partKey=[refine?source:null,refine?reference:null,key,refine,"raw","pose-v2",item.id,item.category,item.type,item.name,item.color,sourceKey(rec),rec.fit3d?.atlas];
+  const hit=preparedTryOns.get(partKey);if(hit){parts.push(hit);warm&&=!!hit.prior;continue}
   const clothSource=await resolveSource(rec,item);if(!current())return null;
   if(!clothSource?.im||clothSource.kind==="aligned")throw Error("Bitte "+item.name+" erneut freistellen.");
-  const im=clothSource.im,scale=Math.min(1,1200/Math.max(im.w,im.h)),c=make(im.w*scale,im.h*scale);c.getContext("2d").drawImage(im.c,0,0,c.width,c.height);
+  const im=clothSource.im,scale=Math.min(1,1200/Math.max(im.w,im.h));
+  // Tight crops can have no transparent border even when segmented. Pad the
+  // true product cutout; native model requires transparency and adds its own
+  // white product background. This does not invent pixels.
+  const pad=Math.max(2,Math.round(Math.max(im.w,im.h)*scale*.025)),c=make(im.w*scale+pad*2,im.h*scale+pad*2);
+  c.getContext("2d").drawImage(im.c,pad,pad,c.width-pad*2,c.height-pad*2);
   const part={photo:c.toDataURL("image/png"),kind:ClosetteFashnStudio.kind(item)};
-  if(refine){
-   // A registered transparent fabric layer is used ONLY to initialise the
-   // diffusion state. It is never shown as the final result or conditioning.
-   const fit=await render(source,key,[item],{},reference,{isCurrent:current});
-   if(!current())return null;
-   if(fit.untracked||fit.cancelled||!fit.boxes[item.id]||fit.canvas.width!==b.w||fit.canvas.height!==b.h)throw Error("Stoffform für "+item.name+" nicht sicher erkannt. Bitte KI HD versuchen.");
-   const scale=Math.min(1,1200/Math.max(b.w,b.h)),seed=make(b.w*scale,b.h*scale);
-   seed.getContext("2d").drawImage(fit.canvas,0,0,seed.width,seed.height);
-   part.prior=seed.toDataURL("image/png");
+  if(seedBody&&warm){
+   try{
+    const fit=await render(source,key,[item],{},reference,{isCurrent:current,body:seedBody,style:"raw"});
+    if(!current())return null;
+    if(!fit.untracked&&!fit.cancelled&&fit.boxes[item.id]&&fit.canvas.width===b.w&&fit.canvas.height===b.h&&compatibleSeed(seedBody.labels,fit.canvas.getContext("2d").getImageData(0,0,b.w,b.h).data,b.w,b.h,part.kind)){
+     part.prior=fit.canvas.toDataURL("image/png");
+    }
+   }catch(e){console.warn("Fast seed skipped",e)}
+   warm&&=!!part.prior;
   }
   if(!current())return null;preparedTryOns.put(partKey,part);parts.push(part);
  }
- return {base:source,source,view:key,items,parts,pose,reference};
+ return {base:source,source,view:key,items,parts,pose,reference,warm:warm&&parts.every(p=>!!p.prior)};
 }
 // Render only the generated foreground with its NEW semantic matte. Reuse
 // original body framing, never the old source silhouette or overlaid shirt.
 async function fashnResult(job,generated){
- const b=await detailedBody(job.source,job.view,job.reference),{w,h}=b;
- if(!b.rect||!b.mask)return null;
- let base=portraits.get(b);if(!base){await studio(job.source,job.view,{canvas:make(2,2),boxes:{}},job.reference);base=portraits.get(b)}
- if(!base)return null;
- const pic=await image(generated,1200);if(!registeredAspect(pic.w,pic.h,w,h))return null;
- const {W,H,dx,dy,scale,scaleX,scaleY}=base,canvas=make(W,H),g=canvas.getContext("2d"),grad=g.createLinearGradient(0,0,0,H);
+ const b=await analyzePose(job.source,job.view,job.reference),pic=await image(generated,1100);
+ if(!b.rect||!registeredAspect(pic.w,pic.h,b.w,b.h))return null;
+ const sx=pic.w/b.w,sy=pic.h/b.h,rect=b.rect.map((v,k)=>v*(k%2?sy:sx)),fit=stageTransform(rect,pic.w,pic.h,1.35);
+ if(!fit)return null;
+ const {W,H,dx,dy,scale,scaleX,scaleY}=fit;
+ const canvas=make(W,H),g=canvas.getContext("2d"),grad=g.createLinearGradient(0,0,0,H);
  grad.addColorStop(0,"#ffffff");grad.addColorStop(.83,"#fafaf9");grad.addColorStop(1,"#f1f2ef");g.fillStyle=grad;g.fillRect(0,0,W,H);
- g.save();g.translate(W/2,H*.94-2);g.scale(W*.21,H*.019);const shadow=g.createRadialGradient(0,0,0,0,0,1);shadow.addColorStop(0,"#23272134");shadow.addColorStop(1,"#23272100");g.fillStyle=shadow;g.fillRect(-1,-1,2,2);g.restore();
- g.imageSmoothingQuality="high";g.drawImage(pic.c,dx,dy,w*scale,h*scale);
- return {canvas,boxes:{},studio:true,scale,scaleX,scaleY};
+ let foreground=null;
+ // The current native FASHN bridge already returns a semantically reviewed
+ // transparent cutout. Keep its alpha and skip a redundant segmentation.
+ const info=alphaInfo(pic);
+ if(info.valid&&info.transparent>.015){
+  const mask=Uint8Array.from({length:pic.w*pic.h},(_,i)=>pic.d[i*4+3]>100?1:0),shape=silhouette(mask,pic.w,pic.h);
+  if(shape&&Math.abs(shape.h-(rect[3]-rect[1]))<pic.h*.16)foreground=pic.c;
+ }
+ // Segment the GENERATED outfit. Never crop new clothes with the old
+ // outfit's silhouette or overlay the old body photo on the generated image.
+ try{
+  const matte=foreground?null:await globalThis.ClosetteGarmentAI?.personMatte(pic.c),shape=matte&&silhouette(Uint8Array.from(matte,a=>a>=128?1:0),pic.w,pic.h);
+  if(shape&&Math.abs(shape.h-(rect[3]-rect[1]))<pic.h*.16&&Math.abs((shape.t+shape.b)-(rect[1]+rect[3]))<pic.h*.22){
+   const cut=make(pic.w,pic.h),ctx=cut.getContext("2d"),px=ctx.createImageData(pic.w,pic.h);
+   for(let i=0;i<shape.mask.length;i++)px.data[i*4+3]=shape.mask[i]?matte[i]:0;
+   ctx.putImageData(px,0,0);ctx.globalCompositeOperation="source-in";ctx.drawImage(pic.c,0,0);foreground=cut;
+  }
+ }catch(e){console.warn("Generated matte unavailable",e)}
+ if(foreground){
+  g.save();g.translate(W/2,H*.94-2);g.scale(W*.21,H*.019);const shadow=g.createRadialGradient(0,0,0,0,0,1);shadow.addColorStop(0,"#23272134");shadow.addColorStop(1,"#23272100");g.fillStyle=shadow;g.fillRect(-1,-1,2,2);g.restore();
+  g.imageSmoothingQuality="high";g.drawImage(foreground,dx,dy,pic.w*scale,pic.h*scale);
+ }else{
+  // Preserve the real generated image when segmentation is uncertain.
+  // Fit the complete image into the view instead of clipping it by old clothes.
+  const s=Math.min(W/pic.w,H/pic.h);
+  g.imageSmoothingQuality="high";g.drawImage(pic.c,(W-pic.w*s)/2,(H-pic.h*s)/2,pic.w*s,pic.h*s);
+ }
+ return {canvas,boxes:{},studio:true,scale,scaleX,scaleY,generatedMatte:!!foreground};
 }
 // Feed the installed MIRROR model a locally dressed reference, using the
 // existing garment cutout. The rendered pants are never sent as the shirt.
@@ -1713,7 +1776,7 @@ function preserveOccluders(data,w,h,labels,items){
  return changed;
 }
 async function render(source,key,items,adjustments={},reference=null,options={}){
- const style=finish,b=await detailedBody(source,key,reference),c=make(b.w,b.h),g=c.getContext("2d"),boxes={},missing=[],assets={};
+ const style=options.style||finish,b=options.body||await detailedBody(source,key,reference),c=make(b.w,b.h),g=c.getContext("2d"),boxes={},missing=[],assets={};
  const live=()=>!options.isCurrent||options.isCurrent();if(!live())return {canvas:c,boxes,missing,assets,cancelled:true};
  if(!b.pose||!getTorso(b,key))return {canvas:c,boxes,untracked:true,missing:items.map(i=>i.id),estimated:false};
  let estimated=false,meshes=0,sleeveFraction=.59;
@@ -1758,5 +1821,5 @@ async function render(source,key,items,adjustments={},reference=null,options={})
  const remaining=b.semanticQuality==="coarse"?[]:oldFabricRemaining(b.labels,final.data,c.width,c.height,items.map(i=>ClosetteGarmentFit.expectedKind(i)));
  return {canvas:c,boxes,untracked:false,estimated,missing,remaining,assets,meshes,semanticQuality:b.semanticQuality,method:b.method,quality:b.quality,passes:b.passes}
 }
-globalThis.ClosettePhotoFit={setFinish:v=>{finish=v},setQuality:v=>{detailQuality=v==="fast"?"fast":"high"},soften,studio,studioNeural,fashnInput,fashnResult,clearPreparedTryOns,neuralOutfitSeed,neuralOutfitResult,analyze,render,drawPiece,fabricSurface,sourceFor,diagnostics:{repairShoulderCaps,mergeTopPixels,joinRegularShoulders,reduceFlatTeeCreases,regularFrontTee,centralTorsoExtents,fitRegularTorsoRows,torsoLightField,measureBottomCut,coarseSemantic,alignedSemantic,preserveOccluders,measureTopCut,matchingReference,registerToGuide,alphaInfo,flatForeground,hasForeground,stageTransform,registeredAspect,silhouette,contourPose,transferredPose,poseScore,getTorso,torsoRows,legRows,pantSource,rasterizeBand,rowProfile,shirtRegistration,pantShape,registeredPants,suppressDrape,oldFabricRemaining,guidedMaps,ankleContact,pantEnd,settleCuffRows,wrapCuff,contactShadow}};
+globalThis.ClosettePhotoFit={setFinish:v=>{finish=v},setQuality:v=>{detailQuality=v==="fast"?"fast":"high"},soften,studio,studioNeural,fashnInput,fashnResult,clearPreparedTryOns,neuralOutfitSeed,neuralOutfitResult,analyze,analyzePose,render,drawPiece,fabricSurface,sourceFor,diagnostics:{compatibleSeed,quickSeedBody,repairShoulderCaps,mergeTopPixels,joinRegularShoulders,reduceFlatTeeCreases,regularFrontTee,centralTorsoExtents,fitRegularTorsoRows,torsoLightField,measureBottomCut,coarseSemantic,alignedSemantic,preserveOccluders,measureTopCut,matchingReference,registerToGuide,alphaInfo,flatForeground,hasForeground,stageTransform,registeredAspect,silhouette,contourPose,transferredPose,poseScore,getTorso,torsoRows,legRows,pantSource,rasterizeBand,rowProfile,shirtRegistration,pantShape,registeredPants,suppressDrape,oldFabricRemaining,guidedMaps,ankleContact,pantEnd,settleCuffRows,wrapCuff,contactShadow}};
 })();

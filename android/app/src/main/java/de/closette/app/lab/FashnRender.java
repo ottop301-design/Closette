@@ -77,11 +77,22 @@ final class FashnRender {
             Part part=parts[i];progress.update("Bereite Kleidungsstück "+(i+1)+"/"+parts.length+" vor",0,0);
             MirrorTryOn.Image prior=profile==FashnSamplingCore.Profile.REFINE?part.prior():null;
             boolean replace=profile==FashnSamplingCore.Profile.REFINE&&FashnPhotoPrepare.requiresFullUpper(current,prior,labels,part.kind());
+            boolean discardPrior=false;
             while(true){
                 FashnSamplingCore.Profile pass=replace?FashnSamplingCore.Profile.MOBILE:profile;
                 if(replace)progress.update("Altes Oberteil entfernen – vollständige KI-Neuberechnung",0,0);
                 long prepStart=System.nanoTime();
-                FashnPhotoPrepare.Prepared input=FashnPhotoPrepare.prepare(current,part.photo(),labels,pose,part.kind(),prior,!replace);
+                FashnPhotoPrepare.Prepared input;
+                try {
+                    input=FashnPhotoPrepare.prepare(current,part.photo(),labels,pose,part.kind(),discardPrior?null:prior,!replace);
+                } catch(IllegalArgumentException invalidPrior) {
+                    // A low-resolution warm start is only an optimization. If
+                    // its registration fails, use the real original photo and
+                    // the full cold mobile pass instead of abandoning the outfit.
+                    String reason=invalidPrior.getMessage();
+                    if(prior==null||discardPrior||reason==null||!reason.startsWith("Stoffform"))throw invalidPrior;
+                    discardPrior=true;replace=true;cancel(stopped);continue;
+                }
                 prepMs+=(System.nanoTime()-prepStart)/1_000_000;
                 FashnSamplingCore core=new FashnSamplingCore(backend,pass);
                 final int offset=completed,units=pass.workUnits(),total=offset+units+(parts.length-i-1)*profile.workUnits();
