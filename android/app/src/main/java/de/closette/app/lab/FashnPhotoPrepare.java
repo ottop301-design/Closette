@@ -115,6 +115,21 @@ final class FashnPhotoPrepare {
         }
         return fit(0,0,w,h);
     }
+    // Expand after mask ownership decisions to keep new hems/sleeves inside
+    // the generator viewport.
+    static Frame containMask(Frame f,int w,int h,float[] mask){
+        if(mask.length!=w*h)throw new IllegalArgumentException("Mask dimensions");
+        int l=f.left(),t=f.top(),r=l+f.width(),b=t+f.height();
+        boolean outside=false;
+        for(int y=0;y<h;y++)for(int x=0;x<w;x++){
+            if(mask[y*w+x]<=0)continue;
+            if(x<l||x>=r||y<t||y>=b){outside=true;l=Math.min(l,x);r=Math.max(r,x+1);t=Math.min(t,y);b=Math.max(b,y+1);}
+        }
+        if(!outside)return f;
+        int pad=Math.max(2,Math.round(Math.min(w,h)*.014f));
+        l=Math.max(0,l-pad);t=Math.max(0,t-pad);r=Math.min(w,r+pad);b=Math.min(h,b+pad);
+        return fit(l,t,r-l,b-t);
+    }
     static Frame fit(int l,int t,int w,int h){float scale=Math.min((float)W/w,(float)H/h);int dw=Math.max(1,Math.round(w*scale)),dh=Math.max(1,Math.round(h*scale));return new Frame(l,t,w,h,(W-dw)/2,(H-dh)/2,dw,dh);}
     static boolean in(Frame f,int x,int y){return x>=f.dx()&&x<f.dx()+f.dw()&&y>=f.dy()&&y<f.dy()+f.dh();}
     static int srcX(Frame f,int x){return f.left()+Math.min(f.width()-1,Math.max(0,(int)((x-f.dx()+.5f)*f.width()/f.dw())));}
@@ -166,6 +181,7 @@ final class FashnPhotoPrepare {
             if(kind==2)extendLowerPrior(original,prior,labels,mask,pose);
             validatePrior(original,prior,mask,pose,kind);
         }
+        f=containMask(f,w,h,mask);
         int transparent=0;for(int px:garment.pixels)if((px>>>24)<64)transparent++;if(transparent<garment.pixels.length/100)throw new IllegalArgumentException("Bitte ein freigestelltes Kleidungsfoto verwenden");
         // FASHN's released segmentation-free conditioning is the original
         // photograph. Do not recolor the person or paint a gray torso.
@@ -452,3 +468,4 @@ final class FashnPhotoPrepare {
         }return new MirrorTryOn.Image(w,h,pixels);
     }
 }
+

@@ -196,3 +196,7 @@ main#content>*{flex-shrink:0;max-width:100%;min-width:0}
 .outfit-search{margin:12px 0;min-width:0}.outfit-search input{flex:1;min-width:0}.outfit-search .mini-icon{flex:none}
 
 .profile-measures-note{grid-column:1/-1;margin:2px 0 0}.body-photo-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+
+
+/* Keep angle label away from the shoes. */
+.model-frame.is-avatar .model-view-label{top:8px;bottom:auto;left:8px;transform:none;padding:4px 7px}

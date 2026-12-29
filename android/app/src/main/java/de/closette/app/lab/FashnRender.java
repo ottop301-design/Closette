@@ -13,7 +13,8 @@ final class FashnRender {
     final PreviewCache cache=new PreviewCache();
     private final FashnDiskCache disk;
     private final FashnPrefixCache prefix=new FashnPrefixCache();
-    void clearCache(){cache.clear();prefix.clear();}
+    private final FashnBodyCache bodyCache=new FashnBodyCache();
+    void clearCache(){cache.clear();prefix.clear();bodyCache.clear();}
     void clearStoredCache(){clearCache();disk.clear();}
     interface Progress{void update(String msg,int done,int total);}
     record Part(MirrorTryOn.Image photo,int kind,MirrorTryOn.Image prior){Part(MirrorTryOn.Image photo,int kind){this(photo,kind,null);}}
@@ -38,7 +39,8 @@ final class FashnRender {
         if(!ready()||parts.length<1||parts.length>2||!view.equals("front")&&!view.equals("back"))throw new IllegalArgumentException("KI-Modelle oder Fotos fehlen");
         if(parts.length==2&&(parts[0].kind()!=2||parts[1].kind()==2))throw new IllegalArgumentException("Kleidungsreihenfolge ungültig");
         float[][] pose=parsePose(poseJson);
-        StringBuilder key=new StringBuilder("fashn-v8:").append(profile.name()).append(':').append(PreviewCache.fingerprint(original)).append(':').append(view).append(':').append(poseJson);
+        String bodyFingerprint=PreviewCache.fingerprint(original);
+        StringBuilder key=new StringBuilder("fashn-v9-dev:").append(profile.name()).append(':').append(bodyFingerprint).append(':').append(view).append(':').append(poseJson);
         String pantsKey=null;
         for(int i=0;i<parts.length;i++){
             Part part=parts[i];key.append(':').append(part.kind()).append(':').append(PreviewCache.fingerprint(part.photo()));
@@ -47,7 +49,10 @@ final class FashnRender {
         }
         MirrorTryOn.Image stored=cache.get(key.toString());if(stored==null)stored=disk.get(key.toString());
         if(stored!=null){cancel(stopped);return new Result(stored,true,0,"Gespeichertes Ergebnis");}
+        long started=System.nanoTime();
         store.verify((msg,done,total)->{if(!stopped.getAsBoolean())progress.update(msg+(total>0?" · "+Math.round(100.0*done/total)+" %":""),0,0);});
+        long verifiedMs=(System.nanoTime()-started)/1_000_000;
+        long prepMs=0,parseMs=0,reviewMs=0;StringBuilder tokenReport=new StringBuilder();
         cancel(stopped);File parser=parserStore.require(VerifiedModelStore.Model.FASHN_PARSER);
         FashnOrtBackend backend=new FashnOrtBackend(context,store);backend.memoryGuard();
         backend.prepareCompact(stopped,message->progress.update(message,0,0));
@@ -57,7 +62,11 @@ final class FashnRender {
         int[] originalLabels,labels;MirrorTryOn.Image current;int first;
         if(hit==null){
             progress.update("Körper wird erkannt",0,0);
-            originalLabels=parse(parser,original);labels=originalLabels;current=original;first=0;
+            String bodyKey=parser.getAbsolutePath()+":"+parser.length()+":"+parser.lastModified()+":"+bodyFingerprint;
+            originalLabels=bodyCache.get(bodyKey);
+            if(originalLabels==null){long parseStart=System.nanoTime();originalLabels=parse(parser,original);parseMs+=(System.nanoTime()-parseStart)/1_000_000;cancel(stopped);bodyCache.put(bodyKey,originalLabels);}
+            else progress.update("Körperkonturen aus vorheriger Anprobe übernommen",0,0);
+            labels=originalLabels;current=original;first=0;
         }else{
             originalLabels=hit.originalLabels();labels=hit.labels();current=hit.image();first=1;
             progress.update("Bereits berechnete Hose übernommen",profile.workUnits(),parts.length*profile.workUnits());
@@ -71,7 +80,9 @@ final class FashnRender {
             while(true){
                 FashnSamplingCore.Profile pass=replace?FashnSamplingCore.Profile.MOBILE:profile;
                 if(replace)progress.update("Altes Oberteil entfernen – vollständige KI-Neuberechnung",0,0);
+                long prepStart=System.nanoTime();
                 FashnPhotoPrepare.Prepared input=FashnPhotoPrepare.prepare(current,part.photo(),labels,pose,part.kind(),prior,!replace);
+                prepMs+=(System.nanoTime()-prepStart)/1_000_000;
                 FashnSamplingCore core=new FashnSamplingCore(backend,pass);
                 final int offset=completed,units=pass.workUnits(),total=offset+units+(parts.length-i-1)*profile.workUnits();
                 String stage=(replace?"KI ersetzt altes Oberteil ":pass==FashnSamplingCore.Profile.REFINE?"KI verfeinert Kleidungsstück ":"KI berechnet Kleidungsstück ")+(index+1)+"/"+parts.length;
@@ -79,9 +90,11 @@ final class FashnRender {
                 float[] output=core.renderDetailed(input.input(),42,stopped,(step,done)->
                     progress.update(stage+" · Schritt "+step+"/"+pass.steps,offset+done,total));
                 completed+=units;
+                if(tokenReport.length()>0)tokenReport.append(" / ");tokenReport.append(core.personTokenCount()).append("+").append(core.garmentTokenCount());
                 progress.update("Bild wird auf Passform und Konturen geprüft",0,0);
                 cancel(stopped);MirrorTryOn.Image candidate=FashnPhotoPrepare.restore(current,input,output);
-                backend.memoryGuard();int[] revised=parse(parser,candidate);
+                backend.memoryGuard();long parseStart=System.nanoTime();int[] revised=parse(parser,candidate);parseMs+=(System.nanoTime()-parseStart)/1_000_000;
+                long reviewStart=System.nanoTime();
                 try {
                     MirrorTryOn.Image accepted=FashnPhotoPrepare.review(current,candidate,input,revised);
                     // Recover only in-fabric detail; geometry stays generative.
@@ -89,10 +102,12 @@ final class FashnRender {
                     current=detailed==accepted?accepted:FashnPhotoPrepare.review(current,detailed,input,revised);
                     for(int j=0;j<revised.length;j++)if(input.mask()[j]==0)revised[j]=labels[j];
                     labels=revised;
+                    reviewMs+=(System.nanoTime()-reviewStart)/1_000_000;
                     break;
                 } catch(FashnPhotoPrepare.OldUpperException oldUpper){
                     // Exactly one cold retry, and only for this known failure.
                     // Keep the original pass inputs intact. Never show a rejected result.
+                    reviewMs+=(System.nanoTime()-reviewStart)/1_000_000;
                     if(replace||pass!=FashnSamplingCore.Profile.REFINE)throw oldUpper;
                     cancel(stopped);replace=true;
                 }
@@ -100,6 +115,7 @@ final class FashnRender {
             if(i==0&&pantsKey!=null){cancel(stopped);prefix.put(pantsKey,current,labels,originalLabels);}
         }
         cancel(stopped);progress.update("Bild wird fertiggestellt",0,0);MirrorTryOn.Image result=FashnPhotoPrepare.cutout(current,labels,originalLabels);
-        cache.put(key.toString(),result);disk.put(key.toString(),result);return new Result(result,false,backend.peakPssKb(),backend.diagnostics());
+        cache.put(key.toString(),result);disk.put(key.toString(),result);return new Result(result,false,backend.peakPssKb(),backend.diagnostics()+String.format(java.util.Locale.GERMAN," · Modellprüfung %.1f s · Maske %.1f s · Körperparser %.1f s · Ergebnisprüfung %.1f s · Tokens %s",verifiedMs/1000.,prepMs/1000.,parseMs/1000.,reviewMs/1000.,tokenReport));
     }
 }
+

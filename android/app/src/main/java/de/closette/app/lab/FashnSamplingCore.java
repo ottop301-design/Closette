@@ -117,6 +117,39 @@ public final class FashnSamplingCore {
         for(int i=0;i<TOKENS;i++){int x=i%GW,y=i/GW;selected[i]=(near[i]&&inner[i])||(fg[i]&&x%2==0&&y%2==0)||(x%6==0&&y%6==0)||(fg[i]&&y<=dense);}
         return indices(selected);
     }
+    /** Adaptive reference tokens: retain textile details and outlines; only
+     * used for warm-start refinement. Never drop any person edit tokens. */
+    static int[] garmentTokensAdaptive(float[] alpha,float[] rgb){
+        if(rgb.length!=3*PIXELS)throw new IllegalArgumentException("Garment dimensions");
+        int[] baseline=garmentTokens(alpha);
+        boolean[] fg=patchMask(alpha,.1f),near=dilate(fg),inv=new boolean[TOKENS];
+        int top=GH,bot=-1,left=GW,right=-1;
+        for(int i=0;i<TOKENS;i++){
+            inv[i]=!fg[i];
+            if(fg[i]){int x=i%GW,y=i/GW;top=Math.min(top,y);bot=Math.max(bot,y);left=Math.min(left,x);right=Math.max(right,x);}
+        }
+        boolean[] inner=dilate(inv),selected=new boolean[TOKENS];
+        float center=(left+right)*.5f,span=right-left+1;
+        for(int i=0;i<TOKENS;i++){
+            int x=i%GW,y=i/GW;
+            boolean central=y<=top+(bot-top)*.57f&&y>=top+(bot-top)*.09f&&Math.abs(x-center)<=span*.20f;
+            boolean keep=near[i]&&inner[i]||fg[i]&&(central||x%2==0&&y%2==0)||x%8==0&&y%8==0;
+            if(!keep&&fg[i]){
+                float loR=2,loG=2,loB=2,hiR=-2,hiG=-2,hiB=-2;int count=0;
+                for(int yy=y*P;yy<(y+1)*P;yy++)for(int xx=x*P;xx<(x+1)*P;xx++){
+                    int k=yy*W+xx;if(alpha[k]<=.75f)continue;count++;
+                    loR=Math.min(loR,rgb[k]);hiR=Math.max(hiR,rgb[k]);loG=Math.min(loG,rgb[PIXELS+k]);hiG=Math.max(hiG,rgb[PIXELS+k]);loB=Math.min(loB,rgb[2*PIXELS+k]);hiB=Math.max(hiB,rgb[2*PIXELS+k]);
+                }
+                keep=count>=24&&Math.max(hiR-loR,Math.max(hiG-loG,hiB-loB))>.32f;
+            }
+            selected[i]=keep;
+        }
+        int[] candidate=indices(selected);
+        return candidate.length<=baseline.length*.95f?candidate:baseline;
+    }
+    private int lastPersonTokens,lastGarmentTokens;
+    int personTokenCount(){return lastPersonTokens;}
+    int garmentTokenCount(){return lastGarmentTokens;}
     static Tensor rotary(int[] tokens){
         float[] out=new float[tokens.length*64*4];int cursor=0;
         for(int token:tokens){
@@ -217,7 +250,8 @@ public final class FashnSamplingCore {
         for(float v:noise)if(!Float.isFinite(v))throw new IllegalArgumentException("Invalid noise");
         cancel(stopped);
         float[] x=initial(in,noise,profile);
-        int[] ix=personTokens(in.editMask()),ig=garmentTokens(in.garmentAlpha());
+        int[] ix=personTokens(in.editMask()),ig=profile==Profile.REFINE?garmentTokensAdaptive(in.garmentAlpha(),in.garment()):garmentTokens(in.garmentAlpha());
+        lastPersonTokens=ix.length;lastGarmentTokens=ig.length;
         int nx=ix.length,ng=ig.length;
         Tensor xp=rotary(ix),pe=rotary(join(ig,ix));
         Tensor[] g=new Tensor[2];
@@ -229,6 +263,7 @@ public final class FashnSamplingCore {
         cancel(stopped);
         Tensor[][] vectors=backend.categorySchedule(in.category(),profile,stopped);
         if(vectors.length!=profile.steps)throw new IllegalArgumentException("Category schedule");
+        float[][] personInputs={makePersonInput(x,in,true),profile.guided>0?makePersonInput(x,in,false):null};
         for(int step=0;step<profile.steps;step++){
             cancel(stopped);int paths=step<profile.guided?2:1;
             float t0=profile.time(step),t1=profile.time(step+1);
@@ -237,7 +272,8 @@ public final class FashnSamplingCore {
             try(Session s=backend.open("embed_person")){
                 for(int j=0;j<paths;j++){
                     cancel(stopped);
-                    vx[j]=embedding(s,makePersonInput(x,in,j==0),7,ix);
+                    System.arraycopy(x,0,personInputs[j],0,3*PIXELS);
+                    vx[j]=embedding(s,personInputs[j],7,ix);
                 }
             }
             if(vectors[step].length!=paths)throw new IllegalArgumentException("Category paths");
@@ -281,3 +317,4 @@ public final class FashnSamplingCore {
         return x;
     }
 }
+

@@ -53,7 +53,7 @@ function cleanViewRecord(i){
  return {original:validPhoto(i.original)||validPhoto(i.photo),photo:validPhoto(i.photo),cutout:validPhoto(i.cutout),useCutout:!!(i.useCutout&&validPhoto(i.cutout)),captureMode:i.captureMode==="worn"?"worn":"flat",threshold:clamp(Number(i.threshold)||16,12,105),selection:ClosetteWornScan.cleanSelection(i.selection),crop:cleanCrop(i.crop),manualQuad:cleanQuad(i.manualQuad),fit3d:cleanFit(i.fit3d),color:validColor(i.color)};
 }
 function cleanGarmentViews(v){const a={};for(const key of ["right","back","left"]){const q=cleanViewRecord(v?.[key]);if(q?.photo)a[key]=q}return a}
-function cleanTexture4(t){return t?.version===5&&validPhoto(t.photo)&&Array.isArray(t.flags)&&t.flags.length===4?{version:5,photo:t.photo,flags:t.flags.map(x=>x===1?1:0),count:clamp(Number(t.count)||1,1,4),estimated:clamp(Number(t.estimated)||0,0,3)}:null}
+function cleanTexture4(t){return t?.version===6&&validPhoto(t.photo)&&Array.isArray(t.flags)&&t.flags.length===4?{version:6,photo:t.photo,flags:t.flags.map(x=>x===1?1:0),count:clamp(Number(t.count)||0,0,4),estimated:clamp(Number(t.estimated)||0,0,4)}:null}
 function sanitize(input){
   if(!input||![1,2,3,4,5].includes(input.version)||!Array.isArray(input.items)||!Array.isArray(input.outfits)||!input.profile)throw Error("Ungültige Closette-Sicherung");
   const base=initial(),ids=new Set(),p=input.profile;
@@ -111,7 +111,7 @@ function avatarProfileSettings(){
 }
 function garmentSlot(i){
  const k=ClosetteGarmentFit.expectedKind(i);
- if(["tank","tee","long","jacket","dress","jumpsuit","bra"].includes(k))return ["top",i.fit3d?.kind||k];
+ if(["tank","tee","long","jacket","dress","jumpsuit","bra"].includes(k))return ["top",k==="tank"||i.form3d&&i.form3d!=="auto"?k:i.fit3d?.kind||k];
  if(["pants","short","skirt"].includes(k))return ["bottom",k];
  if(k==="shoes")return ["shoes","shoes"];
  if(k==="sock")return ["socks","sock"];
@@ -119,20 +119,21 @@ function garmentSlot(i){
 }
 const fitJobs=new Map(),fitFailures=new Set();let fitQueue=Promise.resolve();
 function fitEligible(i){return !!(i.cutout&&i.useCutout)}
-function needsTexture(i){return !!garmentSlot(i)&&!!i.photo&&!i.texture4}
+function staleForm(i){return i.fit3d?.kind!==ClosetteGarmentFit.expectedKind(i)&&(!!i.form3d&&i.form3d!=="auto"||ClosetteGarmentFit.expectedKind(i)==="tank")}
+function needsTexture(i){return !!garmentSlot(i)&&!!i.photo&&i.texture4?.version!==6}
 function hasMissingViewFit(i){return Object.values(i.garmentViews||{}).some(v=>v?.cutout&&v.useCutout&&!v.fit3d)}
 const ownPoseCache=new Map();
 function scheduleOwnPose(){/* PhotoFit caches the full silhouette and pose itself. */}
 function ensureFits(){
  scheduleOwnPose();
  for(const i of pieces()){
-  if((!fitEligible(i)||i.fit3d)&&(ownMode()||!needsTexture(i))&&!hasMissingViewFit(i)||fitJobs.has(i.id)||fitFailures.has(i.id))continue;
+  if((!fitEligible(i)||i.fit3d&&!staleForm(i))&&(ownMode()||!needsTexture(i))&&!hasMissingViewFit(i)||fitJobs.has(i.id)||fitFailures.has(i.id))continue;
   const job={item:i,source:i.cutout||i.photo};fitJobs.set(i.id,job);
   fitQueue=fitQueue.catch(()=>{}).then(async()=>{
    try{
     if(getItem(i.id)!==i)return;
     const hadFit=!!i.fit3d;
-    if(fitEligible(i)&&!i.fit3d)i.fit3d=await ClosetteGarmentFit.normalize({...i,garmentView:"front"},i.manualQuad);
+    if(fitEligible(i)&&(!i.fit3d||staleForm(i))){i.texture4=null;i.fit3d=await ClosetteGarmentFit.normalize({...i,garmentView:"front"},i.manualQuad)}
     if(getItem(i.id)!==i||job.source!==(i.cutout||i.photo))return;
     const pair=garmentSlot(i);
     for(const key of ["right","back","left"]){
@@ -151,8 +152,8 @@ function avatarSettings(){
  const arr=pieces().sort((a,b)=>layerOrder(a)-layerOrder(b)),garments={};
  for(const i of arr){
   const pair=garmentSlot(i);if(!pair)continue;const [slot,kind]=pair,def=defaultPos(i),p=state.positions[i.id]||def;
-  const normalized=fitEligible(i)&&i.fit3d?.atlas,multi=i.texture4;
-  garments[slot]={id:i.id,kind,style:[i.category,i.type,i.name].join(" "),color:i.color,ease:/jogging|hoodie|oversize|baggy|wide|locker|cargo/i.test(i.category+" "+i.name+" "+i.type)?.019:/jacke|pullover/i.test(i.category)?.010:0,autoLength:i.fit3d?.bodyLength||null,photo:multi?.photo||normalized||(i.cutout&&i.useCutout?i.cutout:i.photo),atlas:!!normalized&&!multi&&i.fit3d?.format==="top",multi:!!multi,viewFlags:multi?.flags||[0,0,0,0],fit:{width:p.w/def.w,height:p.h/def.h,x:(p.x-def.x)/def.w,y:(p.y-def.y)/def.h}};
+  const multi=i.texture4?.version===6?i.texture4:null;
+  garments[slot]={id:i.id,kind,style:[i.category,i.type,i.name].join(" "),color:i.color,ease:/jogging|hoodie|oversize|baggy|wide|locker|cargo/i.test(i.category+" "+i.name+" "+i.type)?.019:/jacke|pullover/i.test(i.category)?.010:0,autoLength:i.fit3d?.bodyLength||null,photo:multi?.photo||"",atlas:false,multi:!!multi,textured6:!!multi,viewFlags:multi?.flags||[0,0,0,0],fit:{width:p.w/def.w,height:p.h/def.h,x:(p.x-def.x)/def.w,y:(p.y-def.y)/def.h}};
  }
  if(["dress","jumpsuit"].includes(garments.top?.kind))delete garments.bottom;
  return {...avatarProfileSettings(),garments};
@@ -1159,3 +1160,4 @@ window.addEventListener("pagehide",()=>{neuralStudio.detach();clearTimeout(profi
  catch(e){db=null;try{let saved=localStorage.getItem("closette-local-v1");if(saved)state=sanitize(JSON.parse(saved))}catch{}console.warn("Local database unavailable",e)}
  view=navs.some(n=>n[0]===location.hash.slice(1))?location.hash.slice(1):"studio";render(0);initUpdates();
 })();
+

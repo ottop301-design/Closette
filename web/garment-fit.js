@@ -76,7 +76,7 @@ function expectedKind(item){
  if(cat==="BH")return "bra";
  if(cat==="Weste")return "tank";
  if(/jacke|blazer|mantel|parka|bomber/i.test(name))return "jacket";
- if(/tanktop|unterhemd|^top$/i.test(cat)||/tanktop/i.test(name))return "tank";
+ if(/tanktop|unterhemd|^top$/i.test(cat)||/tank[ -]?top|träger(?:shirt|top)|muskelshirt|ärmellos/i.test(name))return "tank";
  if(/pullover|hoodie|langarm|sweatshirt|strickjacke|bluse|hemd/i.test(cat))return "long";
  if(/T-Shirt|Poloshirt|Sportoberteil|Body/i.test(cat))return "tee";
  return "accessory";
@@ -297,3 +297,4 @@ async function scanPose(source,seed){
 async function guessRegion(source,seed){return (await scanPose(source,seed))?.category||null}
 globalThis.ClosetteGarmentFit={normalize,keepOriginal,register,expectedKind,guessRegion,scanPose,bodyLandmarks,bodyCandidates};
 })();
+
